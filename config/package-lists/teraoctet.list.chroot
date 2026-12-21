@@ -1,0 +1,44 @@
+# Bureau GNOME minimal (pas le meta-paquet "gnome" : trop lourd)
+gdm3
+gnome-shell
+gnome-session
+gnome-control-center
+gnome-shell-extension-user-theme
+gnome-shell-extension-dashtodock
+gnome-shell-extension-blur-my-shell
+gnome-shell-extension-appindicator
+xdg-user-dirs-gtk
+dconf-cli
+
+# Applis de base
+nautilus
+gnome-console
+gnome-text-editor
+gnome-system-monitor
+loupe
+papers
+firefox-esr
+firefox-esr-l10n-fr
+
+# Systeme
+network-manager
+pipewire-audio
+wireplumber
+bluez
+locales
+sudo
+
+# Polices
+fonts-inter
+fonts-noto-color-emoji
+
+# Installeur graphique
+calamares
+calamares-settings-debian
+
+# Outils de construction du theme (retires a la fin du hook)
+git
+sassc
+libxml2-utils
+libglib2.0-dev-bin
+librsvg2-bin

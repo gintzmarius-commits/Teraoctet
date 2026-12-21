@@ -1,0 +1,31 @@
+name: Construire l'ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      # La construction demande ~10 Go : on retire des outils inutiles du runner.
+      - name: Liberer de la place
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      # live-build d'Ubuntu est une version modifiee : on construit dans un vrai Debian.
+      - name: Construire dans Debian trixie
+        run: |
+          docker run --rm --privileged -v "$PWD:/build" -w /build debian:trixie \
+            sh -c "apt-get update && apt-get install -y live-build && sh ./build.sh"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teraoctet-iso
+          path: teraoctet-amd64.hybrid.iso
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error

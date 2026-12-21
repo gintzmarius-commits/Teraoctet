@@ -1,0 +1,33 @@
+#!/bin/sh
+# Personnalisation de Teraoctet, executee dans le systeme pendant la construction.
+set -e
+
+# --- Theme facon macOS : WhiteSur (GTK + shell, icones, curseurs) ---
+cd /tmp
+for repo in WhiteSur-gtk-theme WhiteSur-icon-theme WhiteSur-cursors; do
+  git clone --depth 1 "https://github.com/vinceliuice/$repo.git"
+done
+(cd WhiteSur-gtk-theme && ./install.sh)
+(cd WhiteSur-icon-theme && ./install.sh)
+(cd WhiteSur-cursors && ./install.sh)
+rm -rf /tmp/WhiteSur-*
+
+# --- Installeur Calamares aux couleurs de Teraoctet ---
+B=/etc/calamares/branding/teraoctet
+rsvg-convert -w 256 -h 256 "$B/logo.svg" -o "$B/logo.png"
+sed -i 's/^branding: .*/branding: teraoctet/' /etc/calamares/settings.conf
+D=/usr/share/applications/calamares-install-debian.desktop
+sed -i '/^Name\[/d; s/^Name=.*/Name=Installer Teraoctet/' "$D"
+cp "$B/logo.png" /usr/share/pixmaps/install-debian.png
+
+# --- Nom du systeme ---
+# shortcut: une mise a jour de base-files remet "Debian" ; a passer dans un paquet teraoctet-base plus tard.
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Teraoctet 1.0 (Calanque)"/; s/^NAME=.*/NAME="Teraoctet"/' /usr/lib/os-release
+
+# --- Reglages GNOME par defaut (fichiers dans /etc/dconf) ---
+dconf update
+
+# --- Menage : outils de construction inutiles au quotidien ---
+apt-get purge -y git sassc libxml2-utils libglib2.0-dev-bin librsvg2-bin
+apt-get autoremove -y --purge
+apt-get clean

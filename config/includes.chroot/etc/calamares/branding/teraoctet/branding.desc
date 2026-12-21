@@ -1,0 +1,44 @@
+---
+componentName:  teraoctet
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo:  true
+
+windowExpanding: normal
+windowSize:      960px,600px
+windowPlacement: center
+
+sidebar:    widget
+navigation: widget
+
+strings:
+    productName:         Teraoctet
+    shortProductName:    Teraoctet
+    version:             1.0
+    shortVersion:        1.0
+    versionedName:       Teraoctet 1.0 "Calanque"
+    shortVersionedName:  Teraoctet 1.0
+    # Garde "debian" : le GRUB signe (Secure Boot) cherche sa config dans EFI/debian.
+    bootloaderEntryName: debian
+    productUrl:          ""
+    supportUrl:          ""
+    knownIssuesUrl:      ""
+    releaseNotesUrl:     ""
+    donateUrl:           ""
+
+# logo.png est genere depuis logo.svg pendant la construction.
+images:
+    productIcon:    "logo.png"
+    productLogo:    "logo.png"
+    productWelcome: "logo.png"
+
+style:
+    SidebarBackground:        "#F5F5F7"
+    SidebarText:              "#1D1D1F"
+    SidebarTextCurrent:       "#FFFFFF"
+    SidebarBackgroundCurrent: "#0A84FF"
+
+slideshow: [ "/etc/calamares/branding/teraoctet/logo.png" ]
+
+uploadServer:
+    type: "none"
