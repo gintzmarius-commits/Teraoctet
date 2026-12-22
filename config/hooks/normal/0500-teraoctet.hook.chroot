@@ -1,21 +1,45 @@
 #!/bin/sh
 # Personnalisation de Teraoctet, executee dans le systeme pendant la construction.
-set -e
+set -ex
+
+# Absentes du chroot : sans USER ni TERM, l'installeur WhiteSur s'arrete sans message.
+export USER=root HOME=/root TERM=linux
+
+B=/etc/calamares/branding/teraoctet
 
 # --- Theme facon macOS : WhiteSur (GTK + shell, icones, curseurs) ---
 cd /tmp
 for repo in WhiteSur-gtk-theme WhiteSur-icon-theme WhiteSur-cursors; do
   git clone --depth 1 "https://github.com/vinceliuice/$repo.git"
 done
-(cd WhiteSur-gtk-theme && ./install.sh)
+
+# Pas de logo Apple (marque deposee) : on met le notre a la place avant l'installation.
+for d in activities activities-black; do
+  A="WhiteSur-gtk-theme/src/assets/gnome-shell/$d"
+  cp "$A/activities-simple.svg" "$A/activities-apple.svg"
+done
+echo '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M2 2h12v3H9.5v9h-3V5H2z" fill="#363636"/></svg>' > /tmp/t-symbolic.svg
+find WhiteSur-icon-theme/src -type f \( -name 'start-here*.svg' -o -name 'folder-apple*.svg' -o -name tapple.svg \) | while read -r f; do
+  case "$f" in
+    *-symbolic.svg) cp /tmp/t-symbolic.svg "$f" ;;
+    *) cp "$B/logo.svg" "$f" ;;
+  esac
+done
+
+(cd WhiteSur-gtk-theme && ./install.sh --silent-mode)
 (cd WhiteSur-icon-theme && ./install.sh)
 (cd WhiteSur-cursors && ./install.sh)
-rm -rf /tmp/WhiteSur-*
+rm -rf /tmp/WhiteSur-* /tmp/t-symbolic.svg
+
+# Les reglages GNOME pointent sur ces themes : mieux vaut echouer ici que livrer une ISO sans theme.
+test -f /usr/share/themes/WhiteSur-Light/gnome-shell/gnome-shell.css
+test -f /usr/share/icons/WhiteSur/index.theme
+test -d /usr/share/icons/WhiteSur-cursors/cursors
 
 # --- Installeur Calamares aux couleurs de Teraoctet ---
-B=/etc/calamares/branding/teraoctet
 rsvg-convert -w 256 -h 256 "$B/logo.svg" -o "$B/logo.png"
-sed -i 's/^branding: .*/branding: teraoctet/' /etc/calamares/settings.conf
+sed -i 's/^branding:.*/branding: teraoctet/' /etc/calamares/settings.conf
+grep -q '^branding: teraoctet' /etc/calamares/settings.conf
 D=/usr/share/applications/calamares-install-debian.desktop
 sed -i '/^Name\[/d; s/^Name=.*/Name=Installer Teraoctet/' "$D"
 cp "$B/logo.png" /usr/share/pixmaps/install-debian.png
