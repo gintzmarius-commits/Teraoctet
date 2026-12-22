@@ -9,8 +9,10 @@ $old    = 'C:\Users\gintz\Desktop\Teraoctet\Versions'
 $id, $num = & $gh run list -R $repo -w build-iso.yml -s success -L 1 --json databaseId,number --jq '.[0].databaseId,.[0].number'
 if (-not $id) { throw "Aucun build reussi pour l'instant." }
 
-$desc = "$PSScriptRoot\config\includes.chroot\etc\calamares\branding\teraoctet\branding.desc"
-$version = (Select-String -Path $desc -Pattern '^\s+shortVersion:\s+(\S+)').Matches[0].Groups[1].Value
+# Prefixe \\?\ : ce chemin peut depasser la limite Windows de 260 caracteres.
+$desc = [IO.File]::ReadAllText("\\?\$PSScriptRoot\config\includes.chroot\etc\calamares\branding\teraoctet\branding.desc")
+$version = [regex]::Match($desc, '(?m)^\s+shortVersion:\s+(\S+)').Groups[1].Value
+if (-not $version) { throw "Version introuvable dans branding.desc." }
 $name = "Teraoctet-$version-build$num.iso"
 if (Test-Path (Join-Path $latest $name)) { "Deja a jour : $name"; return }
 
