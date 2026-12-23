@@ -1,0 +1,12 @@
+[Unit]
+Description=Mise a jour des applis de la Boutique
+Wants=network-online.target
+After=network-online.target
+# Pas sur la cle USB : tout y est en memoire et perdu a l arret.
+ConditionPathExists=!/run/live
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/libexec/teraoctet-applis

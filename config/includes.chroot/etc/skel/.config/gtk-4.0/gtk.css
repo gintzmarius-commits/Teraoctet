@@ -1,3 +1,4 @@
-/* Deposes au demarrage par /usr/libexec/teraoctet-graphismes ; verre.css manque sur les PC anciens. */
+/* Le style des fenetres est depose au demarrage dans /run : les applis de la Boutique peuvent le lire la-bas.
+   teraoctet.css est ecrit par Parametres (arrondi, taille des boutons). */
 @import url("file:///run/teraoctet/interface.css");
-@import url("file:///run/teraoctet/verre.css");
+@import url("teraoctet.css");

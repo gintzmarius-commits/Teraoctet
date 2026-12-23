@@ -103,3 +103,17 @@ class VM:
             self.qmp("screendump", filename=f)
             images.append((t, pathlib.Path(f).read_bytes()[-L * H * 3:]))
         return images
+
+    def film(self, nom, n=20):
+        """Planche des images d'une animation, quatre par ligne."""
+        from PIL import Image
+        vues = []
+        for i in range(n):
+            f = f"/tmp/film-{i}.ppm"
+            self.qmp("screendump", filename=f)
+            vues.append(f)
+        planche = Image.new("RGB", (4 * 480, -(-n // 4) * 270))
+        for i, f in enumerate(vues):
+            planche.paste(Image.open(f).resize((480, 270)), (i % 4 * 480, i // 4 * 270))
+        planche.save(SORTIE / f"{nom}.jpg", quality=88)
+        print("film", nom, flush=True)

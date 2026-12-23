@@ -1,36 +1,27 @@
 import Clutter from 'gi://Clutter';
-import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
 import St from 'gi://St';
 
-import * as AppDisplay from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as LoginDialog from 'resource:///org/gnome/shell/gdm/loginDialog.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as UserWidget from 'resource:///org/gnome/shell/ui/userWidget.js';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const OUVERTURE_MS = 280;
-
-// L'icone cliquee saute deux fois, au lieu du zoom qui s'efface de GNOME.
-function rebond(icone, hauteur, reste) {
-    icone.ease({
-        translation_y: -hauteur,
-        duration: 170,
-        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        onComplete: () => icone.ease({
-            translation_y: 0,
-            duration: 170,
-            mode: Clutter.AnimationMode.EASE_IN_QUAD,
-            onComplete: () => {
-                if (reste > 0)
-                    rebond(icone, hauteur / 2, reste - 1);
-            },
-        }),
-    });
-}
+import {Barre} from './barre.js';
+import {Dock} from './dock.js';
+import {LEGER} from './outils.js';
+import {Recents} from './recents.js';
+import {reglages, toutArreter} from './ressorts.js';
+import {Tiroir} from './tiroir.js';
+import {Vols} from './vols.js';
 
 export default class Teraoctet extends Extension {
     enable() {
-        // Ecran de connexion : photo ronde au centre, nom dessous.
+        // Menus et fenêtres du système blancs, noirs seulement en thème sombre.
+        Main.sessionMode.connectObject('updated', () => this._clair(), this);
+        this._clair();
+
+        // Écran de connexion : photo ronde au centre, nom dessous.
         if (Main.sessionMode.isGreeter) {
             this._injections = new InjectionManager();
             this._injections.overrideMethod(UserWidget.UserWidget.prototype, '_init', init => function (user) {
@@ -43,52 +34,64 @@ export default class Teraoctet extends Extension {
             return;
         }
 
-        // PC ancien : voir /usr/libexec/teraoctet-graphismes.
-        const leger = GLib.file_test('/run/teraoctet/leger', GLib.FileTest.EXISTS);
-        // Le bureau d'abord : la vue d'ensemble s'ouvre parfois malgre le reglage du dock.
-        this._pretId = Main.layoutManager.connect('startup-complete', () => {
-            Main.overview.hide();
-        });
-
         // GNOME coupe ses animations sans carte graphique (machine virtuelle) : on les garde.
-        this._sansGpu = !leger && !global.backend.is_rendering_hardware_accelerated();
+        this._sansGpu = !LEGER && !global.backend.is_rendering_hardware_accelerated();
         if (this._sansGpu)
             St.Settings.get().uninhibit_animations();
 
-        this._injections = new InjectionManager();
-        this._injections.overrideMethod(AppDisplay.AppIcon.prototype, 'animateLaunch', () => function () {
-            rebond(this.icon, 12, 1);
-        });
+        reglages.settings = new Gio.Settings({schema_id: 'org.teraoctet'});
+        this.dock = new Dock({tiroir: () => this.tiroir.bascule()});
+        this.vols = new Vols(this.dock);
+        this.tiroir = new Tiroir(this.dock);
+        this.recents = new Recents(this.dock, this.vols);
+        this.barre = new Barre(this.dock, this.recents);
+        this.tiroir.avant = () => this.recents.ferme();
+        this.recents.avant = () => this.tiroir.ferme();
 
-        // GNOME fait surgir les fenetres d'un point en bas : on les ouvre depuis leur centre.
-        // Il prepare l'etat de depart avant ce signal et lance l'animation juste apres.
-        this._mapId = global.window_manager.connect('map', (_wm, actor) => {
-            if (!Main.wm._mapping.has(actor))
-                return;
-            actor.set_pivot_point(0.5, 0.5);
-            actor.scale_x = actor.scale_y = 0.9;
-            actor.ease = params => {
-                delete actor.ease;
-                actor.ease({
-                    ...params,
-                    duration: OUVERTURE_MS,
-                    mode: Clutter.AnimationMode.EASE_OUT_QUINT,
-                });
-            };
-        });
+        // La vue d'ensemble de GNOME laisse la place au tiroir et à « toutes les fenêtres ».
+        const o = Main.overview;
+        o.toggle = () => this.recents.ouvert ? this.recents.ferme() : this.tiroir.bascule();
+        o.show = etat => etat === 2 ? this.tiroir.ouvre() : this.recents.ouvre();
+        o.showApps = () => this.tiroir.ouvre();
+        if (o._swipeTracker)
+            o._swipeTracker.enabled = false;
+        // Le bureau d'abord : sans cela, la session s'ouvre sur la vue d'ensemble.
+        if (Main.layoutManager._startingUp) {
+            this._avait = Main.sessionMode.hasOverview;
+            Main.sessionMode.hasOverview = false;
+            Main.layoutManager.connectObject('startup-complete', () => {
+                Main.sessionMode.hasOverview = this._avait;
+                this.dock.maj();
+            }, this);
+        }
+    }
+
+    _clair() {
+        if (Main.sessionMode.colorScheme === 'prefer-light')
+            return;
+        Main.sessionMode.colorScheme = 'prefer-light';
+        St.Settings.get().notify('color-scheme');
     }
 
     disable() {
-        if (this._pretId)
-            Main.layoutManager.disconnect(this._pretId);
-        this._pretId = null;
+        // unlock-dialog : le verrouillage garde l'extension en marche, pour que le bureau revienne tel quel.
+        Main.sessionMode.disconnectObject(this);
+        Main.layoutManager.disconnectObject(this);
+        this._injections?.clear();
+        this._injections = null;
+        if (!this.dock)
+            return;
+        for (const n of ['toggle', 'show', 'showApps'])
+            delete Main.overview[n];
+        if (Main.overview._swipeTracker)
+            Main.overview._swipeTracker.enabled = true;
+        for (const m of [this.barre, this.recents, this.tiroir, this.vols, this.dock])
+            m.detruit();
+        this.barre = this.recents = this.tiroir = this.vols = this.dock = null;
+        toutArreter();
+        reglages.settings = null;
         if (this._sansGpu)
             St.Settings.get().inhibit_animations();
         this._sansGpu = false;
-        if (this._mapId)
-            global.window_manager.disconnect(this._mapId);
-        this._mapId = null;
-        this._injections?.clear();
-        this._injections = null;
     }
 }

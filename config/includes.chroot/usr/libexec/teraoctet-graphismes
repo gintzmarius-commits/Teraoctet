@@ -1,5 +1,5 @@
 #!/bin/sh
-# Avant l'ouverture du bureau : verre complet, ou verre leger si le PC est ancien.
+# Avant l'ouverture du bureau : dock en verre, ou dock sans flou si le PC est ancien.
 # Pour forcer : ajouter teraoctet=leger ou teraoctet=verre aux options de demarrage.
 set -eu
 faible=0 forte=0
@@ -19,16 +19,9 @@ case " $(cat /proc/cmdline) " in
     *" teraoctet=verre "*) leger=0 ;;
 esac
 
+# /run est le seul endroit que les applis Flathub ont le droit de lire (voir flatpak override dans le hook).
 mkdir -p /run/teraoctet
 rm -f /run/teraoctet/*
 cp /usr/share/teraoctet/interface.css /run/teraoctet/
-F=/etc/dconf/db/local.d/50-leger
-if [ $leger = 1 ]; then
-    touch /run/teraoctet/leger
-    cp /usr/share/teraoctet/leger.dconf $F
-else
-    cp /usr/share/teraoctet/verre.css /run/teraoctet/
-    rm -f $F
-fi
-dconf update
+if [ $leger = 1 ]; then touch /run/teraoctet/leger; fi
 echo "mode : $([ $leger = 1 ] && echo leger || echo verre)"

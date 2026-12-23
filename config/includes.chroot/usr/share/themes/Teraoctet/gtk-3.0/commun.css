@@ -1,0 +1,19 @@
+/* Applis GTK 3 (Firefox, LibreOffice...) : memes boutons et memes coins que les autres fenetres. */
+headerbar, .titlebar { min-height: 46px; padding: 0 12px 0 14px; border: none; box-shadow: none; background-image: none; background-color: @fond_teraoctet; }
+headerbar.default-decoration, .default-decoration.titlebar { min-height: 40px; }
+window, .background, .view, iconview, notebook > stack:not(:only-child), notebook > header { background-color: @fond_teraoctet; }
+decoration { border-radius: 22px; box-shadow: 0 0 0 1px alpha(#0b1b40, 0.07), 0 6px 16px alpha(#06143a, 0.13), 0 20px 40px alpha(#06143a, 0.24); }
+decoration:backdrop { box-shadow: 0 0 0 1px alpha(#0b1b40, 0.07), 0 6px 16px transparent, 0 12px 30px alpha(#06143a, 0.2); }
+.maximized decoration, .fullscreen decoration, .tiled decoration { border-radius: 0; box-shadow: none; }
+.titlebar:not(headerbar), headerbar { border-radius: 22px 22px 0 0; }
+.maximized .titlebar, .fullscreen .titlebar, .tiled .titlebar, .maximized headerbar { border-radius: 0; }
+headerbar button.titlebutton, .titlebar button.titlebutton, button.titlebutton {
+  min-width: 14px; min-height: 14px; padding: 0; margin: 0 4.5px; border: none; border-radius: 99px; outline: none;
+  background-image: none; box-shadow: inset 0 0 0 1px alpha(black, 0.1); color: transparent; -gtk-icon-shadow: none; -gtk-icon-transform: scale(0.62);
+}
+button.titlebutton.close { background-color: #ff5f57; }
+button.titlebutton.minimize { background-color: #febc2e; }
+button.titlebutton.maximize { background-color: #28c840; }
+button.titlebutton:hover { color: alpha(black, 0.6); }
+menu, .menu, .context-menu, popover.background { border-radius: 16px; background-color: @fond_teraoctet; }
+menu menuitem, .menu menuitem { border-radius: 10px; padding: 7px 12px; }

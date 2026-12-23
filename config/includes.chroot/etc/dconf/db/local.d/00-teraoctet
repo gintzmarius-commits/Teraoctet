@@ -1,104 +1,42 @@
 # Reglages par defaut de Teraoctet (chaque utilisateur peut les changer)
 
 [org/gnome/desktop/interface]
-gtk-theme='WhiteSur-Light'
-icon-theme='WhiteSur'
+gtk-theme='Teraoctet'
+icon-theme='Teraoctet'
 cursor-theme='WhiteSur-cursors'
-font-name='Inter 11'
-document-font-name='Inter 11'
+font-name='Figtree 11'
+document-font-name='Figtree 11'
+monospace-font-name='Cascadia Mono 11'
 color-scheme='default'
+accent-color='blue'
 enable-hot-corners=false
+clock-show-date=false
+show-battery-percentage=true
 
 [org/gnome/mutter]
 center-new-windows=true
+dynamic-workspaces=false
 
 [org/gnome/desktop/wm/preferences]
 button-layout='close,minimize,maximize:'
-titlebar-font='Inter Bold 11'
+titlebar-font='Figtree Semi-Bold 11'
+num-workspaces=1
 
 [org/gnome/desktop/background]
-picture-uri='file:///usr/share/backgrounds/teraoctet/default.png'
-picture-uri-dark='file:///usr/share/backgrounds/teraoctet/default.png'
+picture-uri='file:///usr/share/backgrounds/teraoctet/aube.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/teraoctet/aube.jpg'
 picture-options='zoom'
 
 [org/gnome/desktop/screensaver]
-picture-uri='file:///usr/share/backgrounds/teraoctet/default.png'
+picture-uri='file:///usr/share/backgrounds/teraoctet/aube.jpg'
 
 [org/gnome/shell]
-enabled-extensions=['user-theme@gnome-shell-extensions.gcampax.github.com', 'dash-to-dock@micxgx.gmail.com', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'teraoctet@teraoctet', 'ubuntu-appindicators@ubuntu.com']
-favorite-apps=['org.gnome.Nautilus.desktop', 'firefox-esr.desktop', 'org.gnome.Software.desktop', 'org.gnome.Console.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Settings.desktop', 'calamares-install-debian.desktop']
+enabled-extensions=['teraoctet@teraoctet', 'ubuntu-appindicators@ubuntu.com']
+favorite-apps=['org.gnome.Nautilus.desktop', 'firefox-esr.desktop', 'org.teraoctet.Boutique.desktop', 'org.teraoctet.Photos.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.Console.desktop', 'org.teraoctet.Parametres.desktop', 'calamares-install-debian.desktop']
 
-[org/gnome/shell/extensions/user-theme]
-# Barre et menus en verre fonce : il faut les textes clairs du theme sombre, meme en mode clair.
-name='WhiteSur-Dark'
+[org/gnome/nautilus/icon-view]
+default-zoom-level='medium'
 
-[org/gnome/shell/extensions/dash-to-dock]
-dock-position='BOTTOM'
-dock-fixed=true
-extend-height=false
-dash-max-icon-size=48
-running-indicator-style='DEFAULT'
-custom-theme-shrink=true
-click-action='minimize-or-previews'
-show-mounts=false
-disable-overview-on-startup=true
-
-[org/gnome/shell/extensions/ncom/github/hermes83/compiz-alike-magic-lamp-effect]
-duration=320.0
-x-tiles=15.0
-y-tiles=20.0
-
-# Verre liquide. "teraoctet" : barre et dock ; "menu" et "fenetre" : plus de flou pour lire le texte.
-[org/gnome/shell/extensions/blur-my-shell]
-# Version des reglages ci-dessous : sans elle, l'extension tente une migration et plante.
-settings-version=15
-rounded-blur-notice-dismissed=true
-pipelines={'teraoctet': {'name': <'Verre'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'teraoctet_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'teraoctet_r'>, 'params': <{'blur_radius': <4.0>, 'tint': <0.12>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'menu_clair': {'name': <'Verre des menus'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'menu_clair_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'menu_clair_r'>, 'params': <{'blur_radius': <16.0>, 'tint': <0.5>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'menu_sombre': {'name': <'Verre des menus (sombre)'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'menu_sombre_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'menu_sombre_r'>, 'params': <{'blur_radius': <16.0>, 'tint': <0.35>, 'tint_color': <(0.1, 0.1, 0.12, 1.0)>}>}>]>}, 'fenetre': {'name': <'Verre des fenetres'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'fenetre_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'fenetre_r'>, 'params': <{'blur_radius': <28.0>, 'tint': <0.05>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'pipeline_default': {'name': <'Flou'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_default_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <0.7>}>}>]>}, 'pipeline_default_light': {'name': <'Flou clair'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_default_light_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <1.0>}>}>]>}, 'pipeline_backdrop': {'name': <'Arriere-plan'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_backdrop_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <0.85>}>}>]>}}
-
-[org/gnome/shell/extensions/blur-my-shell/panel]
-pipeline-light='teraoctet'
-pipeline-dark='teraoctet'
-
-[org/gnome/shell/extensions/blur-my-shell/dash-to-dock]
-pipeline-light='teraoctet'
-pipeline-dark='teraoctet'
-
-[org/gnome/shell/extensions/blur-my-shell/popup]
-pipeline-light='menu_clair'
-pipeline-dark='menu_sombre'
-
-[org/gnome/shell/extensions/blur-my-shell/appfolder]
-pipeline-light='menu_clair'
-pipeline-dark='menu_sombre'
-
-[org/gnome/shell/extensions/blur-my-shell/screenshot]
-pipeline-light='menu_clair'
-pipeline-dark='menu_sombre'
-
-[org/gnome/shell/extensions/blur-my-shell/overview]
-pipeline-light='pipeline_default'
-pipeline-dark='pipeline_default'
-
-[org/gnome/shell/extensions/blur-my-shell/lockscreen]
-pipeline-light='pipeline_default'
-pipeline-dark='pipeline_default'
-
-# Les fenetres GNOME sont translucides (voir ~/.config/gtk-4.0/gtk.css), leur texte reste opaque.
-[org/gnome/shell/extensions/blur-my-shell/applications]
-blur=true
-pipeline-light='fenetre'
-pipeline-dark='fenetre'
-opacity=255
-dynamic-opacity=false
-blur-on-overview=true
-# Toutes les fenetres, sauf celles toujours opaques (navigateur, video, jeux) ou le flou couterait pour rien.
-enable-all=true
-blacklist=['firefox*', 'chrom*', 'google-chrome*', 'steam*', '*.exe', 'mpv', 'vlc', 'org.videolan.VLC', 'discord']
-
-# Console en verre (voir aussi gtk.css : les palettes personnalisees de la version 48 ne se chargent pas).
-[org/gnome/Console]
-transparency=true
-
-# Sans cela, l'editeur peint sa barre d'une couleur opaque.
 [org/gnome/TextEditor]
-recolor-window=false
+restore-session=false
+highlight-current-line=false

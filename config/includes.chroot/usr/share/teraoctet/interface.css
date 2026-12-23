@@ -1,62 +1,85 @@
-/* Style des fenetres GNOME, sur tous les PC. Le verre vient en plus (verre.css). */
+/* Les fenetres de Teraoctet : blanches et pleines, noires en theme sombre. Meme regle pour toutes les applis GNOME.
+   Les couleurs partent de --view-bg-color, que chaque theme definit lui-meme. */
+:root {
+  --window-radius: 22px;
+  --feu: 14px;
+  --accent-bg-color: #1b66f5;
+  --creux: color-mix(in srgb, #7f95bf 10%, var(--view-bg-color));
+  --creux2: color-mix(in srgb, #7f95bf 20%, var(--view-bg-color));
+  --ligne: color-mix(in srgb, #7f95bf 17%, var(--view-bg-color));
+  --choix: color-mix(in srgb, #1b66f5 11%, var(--view-bg-color));
+  --window-bg-color: var(--view-bg-color);
+  --headerbar-bg-color: var(--view-bg-color);
+  --headerbar-backdrop-color: var(--view-bg-color);
+  --headerbar-shade-color: transparent;
+  --sidebar-bg-color: var(--view-bg-color);
+  --sidebar-backdrop-color: var(--view-bg-color);
+  --sidebar-border-color: var(--ligne);
+  --sidebar-shade-color: transparent;
+  --secondary-sidebar-bg-color: var(--view-bg-color);
+  --secondary-sidebar-backdrop-color: var(--view-bg-color);
+  --secondary-sidebar-border-color: var(--ligne);
+  --popover-bg-color: var(--view-bg-color);
+  --dialog-bg-color: var(--view-bg-color);
+  --card-bg-color: var(--creux);
+  --card-shade-color: var(--ligne);
+}
 
-/* Pastilles de fenetre : le signe n'apparait qu'au survol. */
+window.csd { box-shadow: 0 0 0 1px rgb(11 27 64 / 7%), 0 6px 16px rgb(6 20 58 / 13%), 0 22px 44px rgb(6 20 58 / 24%); outline: none; }
+window.csd:backdrop { box-shadow: 0 0 0 1px rgb(11 27 64 / 7%), 0 6px 16px transparent, 0 12px 30px rgb(6 20 58 / 20%); }
+window.csd.maximized, window.csd.fullscreen { box-shadow: none; }
+
+/* Barre de titre */
+headerbar:not(.default-decoration), window:not(.ssd-frame) > headerbar.titlebar:not(.default-decoration), window:not(.ssd-frame) > .titlebar headerbar:not(.default-decoration) { min-height: 56px; box-shadow: none; }
+headerbar.default-decoration { min-height: 44px; box-shadow: none; }
+headerbar:not(.default-decoration) > windowhandle > box { padding: 7px 12px 7px 16px; }
+headerbar.default-decoration > windowhandle > box { padding: 5px 12px 5px 16px; }
+headerbar:backdrop > windowhandle { filter: none; }
+headerbar .title { font-size: 17px; font-weight: 600; }
+
+/* Boutons rouge, jaune et vert : le signe n'apparait qu'au survol. */
 windowcontrols { border-spacing: 0; }
-windowcontrols > button { min-width: 14px; padding: 0 4px; margin: 0; background: none; box-shadow: none; }
-windowcontrols > button > image {
-  min-width: 14px; min-height: 14px; padding: 0; border-radius: 99px; -gtk-icon-size: 10px;
-  color: transparent; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%);
+windowcontrols.start { margin-right: 6px; }
+windowcontrols > button, headerbar.default-decoration windowcontrols > button { min-width: var(--feu); min-height: 24px; padding: 0 4.5px; margin: 0; background: none; box-shadow: none; }
+windowcontrols > button > image, headerbar.default-decoration windowcontrols > button > image {
+  min-width: var(--feu); min-height: var(--feu); padding: 0; border-radius: 99px; -gtk-icon-size: calc(var(--feu) - 4px);
+  color: transparent; box-shadow: inset 0 0 0 0.75px rgb(0 0 0 / 12%); transition: color 120ms, transform 120ms;
 }
 windowcontrols > button.close > image { background-color: #ff5f57; }
 windowcontrols > button.minimize > image { background-color: #febc2e; }
 windowcontrols > button.maximize > image { background-color: #28c840; }
-windowcontrols:hover > button > image { color: rgb(0 0 0 / 65%); }
-windowcontrols > button:active > image { filter: brightness(0.8); }
-window:backdrop windowcontrols:not(:hover) > button > image { background-color: rgb(128 128 128 / 35%); }
+windowcontrols:hover > button > image { color: rgb(0 0 0 / 58%); }
+windowcontrols > button:active > image { transform: scale(0.8); }
 
-/* Barre laterale : icones de couleur, ligne choisie en bleu. */
-.navigation-sidebar > row { border-radius: 9px; }
-.sidebar-pane .navigation-sidebar > row image,
-placessidebar row image.sidebar-icon { color: var(--accent-color); }
-.sidebar-pane .navigation-sidebar > row:selected { background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
-.sidebar-pane .navigation-sidebar > row:selected image { color: var(--accent-fg-color); }
-.sidebar-pane .navigation-sidebar > row:selected .dim-label { opacity: 1; }
-
-/* Le titre, tronque a cote des pastilles, repete celui du contenu. */
+/* Listes de gauche */
+.navigation-sidebar { padding: 4px 6px; }
+.navigation-sidebar > row { min-height: 40px; border-radius: 14px; padding: 0 12px; }
+.navigation-sidebar > row:hover { background-color: var(--creux); }
+.navigation-sidebar > row:selected, .navigation-sidebar > row:selected:hover, .navigation-sidebar > row:selected:active { background-color: var(--choix); color: var(--accent-color); font-weight: 600; }
 .sidebar-pane headerbar .title { opacity: 0; }
 
-/* Parametres : une tuile de couleur par reglage. */
-.sidebar-pane list.navigation-sidebar > row > grid > image {
-  color: white; background-color: #0a78e8; border-radius: 7px; padding: 5px; margin: -5px 0 -5px -2px;
-}
-.sidebar-pane list.navigation-sidebar > row:nth-child(6n+2) > grid > image { background-color: #3a62e0; }
-.sidebar-pane list.navigation-sidebar > row:nth-child(6n+3) > grid > image { background-color: #7a4fe0; }
-.sidebar-pane list.navigation-sidebar > row:nth-child(6n+4) > grid > image { background-color: #e0445f; }
-.sidebar-pane list.navigation-sidebar > row:nth-child(6n+5) > grid > image { background-color: #1f9a55; }
-.sidebar-pane list.navigation-sidebar > row:nth-child(6n) > grid > image { background-color: #6b6f7b; }
+/* Blocs, champs, boutons */
+.card, list.content, list.boxed-list, .boxed-list-separate > row { background-color: var(--creux); border-radius: 20px; box-shadow: none; }
+list.content > row, list.boxed-list > row { border-color: var(--ligne); }
+list.content > row:first-child, list.boxed-list > row:first-child { border-top-left-radius: 20px; border-top-right-radius: 20px; }
+list.content > row:last-child, list.boxed-list > row:last-child { border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; }
+button.text-button:not(.flat), button.image-text-button:not(.flat), splitbutton { border-radius: 99px; }
+button.text-button:not(.flat) { padding-left: 18px; padding-right: 18px; }
+button.image-button:not(.circular):not(.flat), headerbar button.image-button { border-radius: 99px; }
+entry { border-radius: 14px; background-color: var(--creux); }
+entry.search { border-radius: 99px; min-height: 36px; padding: 0 12px; }
+.view child:selected, gridview > child:selected, flowbox > flowboxchild:selected { background-color: var(--choix); }
+gridview > child, flowbox > flowboxchild { border-radius: 18px; }
 
-/* Menus : la ligne survolee est pleine, comme un bouton. */
-popover.menu modelbutton:hover, popover.menu modelbutton:selected { background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
-popover.menu modelbutton { border-radius: 8px; }
+/* Menus */
+popover > contents { border-radius: 22px; padding: 8px; box-shadow: 0 0 0 1px rgb(11 27 64 / 6%), 0 14px 40px rgb(6 20 58 / 24%); border: none; }
+popover.menu > contents { padding: 8px; }
+popover.menu modelbutton { min-height: 36px; padding: 0 14px; border-radius: 15px; }
+popover.menu modelbutton:hover, popover.menu modelbutton:selected { background-color: var(--creux); }
+popover > arrow { background: none; border: none; }
+tooltip { border-radius: 15px; background-color: var(--view-bg-color); color: var(--view-fg-color); box-shadow: 0 6px 20px rgb(6 20 58 / 20%); padding: 6px 13px; }
+tooltip.background { background-color: var(--view-bg-color); }
+floating-sheet > sheet, dialog.floating sheet { border-radius: 28px; }
 
-/* Champs de recherche en capsule. */
-entry.search { border-radius: 99px; }
-
-/* Logiciels */
-.featured-carousel carousel, .featured-tile { border-radius: 18px; }
-.category-tile, .category-tile:hover, .category-tile:active { font-weight: 700; color: white; }
-.category-tile.category-tile-iconless, .category-tile.category-tile-iconless:hover { color: inherit; font-weight: 600; }
-.category-tile { border-radius: 14px; }
-.category-tile.category-create { background: linear-gradient(#f0537a, #c92f5c); }
-.category-tile.category-work { padding: 20px 10px; background: linear-gradient(#2f8bf5, #0a5bd6); }
-.category-tile.category-play { background: linear-gradient(#8a68f5, #5a3fdc); }
-.category-tile.category-socialize { background: linear-gradient(#e87524, #c4500f); }
-.category-tile.category-learn { background: linear-gradient(#23a562, #137a45); }
-.category-tile.category-develop { background: linear-gradient(#626978, #3b4050); }
-.category-tile:hover { filter: brightness(1.08); }
-.category-tile:active { filter: brightness(0.92); }
-listview.magasin { background: none; }
-listview.magasin > row { min-height: 0; padding: 0; margin: 1px 0; }
-listview.magasin > row > box { padding: 8px 10px; border-spacing: 10px; }
-listview.magasin .badge { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 0 7px; background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
-listview.magasin > row:selected .badge { background-color: white; color: var(--accent-bg-color); }
+/* Fichiers : le chemin prend la place du titre. */
+.nautilus-window .nautilus-path-bar, .nautilus-path-bar { background-color: var(--creux); border-radius: 99px; }

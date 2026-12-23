@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Store
+Name[fr]=Boutique
+Comment=Install and update apps
+Comment[fr]=Installer et mettre à jour des applis
+Exec=/usr/bin/teraoctet-boutique %U
+Icon=org.teraoctet.Boutique
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.teraoctet.Boutique
+Categories=GTK;System;PackageManager;
+Keywords=applications;logiciels;installer;store;jeux;software;
+MimeType=application/vnd.flatpak.ref;application/vnd.debian.binary-package;application/x-deb;x-scheme-handler/appstream;

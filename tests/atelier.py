@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Banc d'essai : greffe les fichiers du projet sur une ISO deja construite, puis photographie. ~6 min au lieu de 25."""
-import subprocess, time
+"""Banc d'essai : greffe les fichiers du projet sur une ISO deja construite, puis photographie. ~10 min au lieu de 30."""
+import pathlib, subprocess, time
 
 from vm import L, SORTIE, VM
 
@@ -8,83 +8,94 @@ TAR, DISQUE = "/tmp/greffe.tar", "/tmp/disque.qcow2"
 subprocess.run(["tar", "cf", TAR, "--owner=0", "--group=0", "-C", "config/includes.chroot", "."], check=True)
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", DISQUE, "30G"], check=True)
 GREFFE = ["-drive", f"file={TAR},format=raw,if=virtio,readonly=on"]
-CHARGER = ("tar xf /dev/vdb -C / --no-same-permissions; export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y -qq librsvg2-bin console-setup 2>&1 | tail -3; "
-           "sh /usr/share/teraoctet/preparer.sh; chmod 755 /usr/libexec/teraoctet-graphismes; systemctl restart teraoctet-graphismes; "
-           "for f in .face .config/gtk-4.0/gtk.css; do install -D -o user -g user /etc/skel/$f /home/user/$f; done; systemctl restart gdm")
+PAQUETS = " ".join(l for l in pathlib.Path("config/package-lists/teraoctet.list.chroot").read_text().split("\n") if l and l[0] != "#")
+CHARGER = ("rm -rf /usr/share/gnome-shell/extensions/teraoctet@teraoctet; tar xf /dev/vdb -C / --no-same-permissions; export DEBIAN_FRONTEND=noninteractive; "
+           f"apt-get update -qq; apt-get purge -y -qq gnome-software 2>&1 | tail -1; apt-get install -y -qq --no-install-recommends {PAQUETS} 2>&1 | tail -3; "
+           "sh /usr/share/teraoctet/preparer.sh 2>&1 | tail -25; systemctl daemon-reload; systemctl restart teraoctet-graphismes; "
+           "cp -rT /etc/skel /home/user; chown -R user:user /home/user; systemctl restart gdm")
 journal = []
-# Petit ecran des PC anciens.
-vm = VM("petit", disque=DISQUE, options=GREFFE, taille=(1366, 768))
-vm.pret(); time.sleep(10)
-vm.sh(CHARGER, 240)
-time.sleep(10); vm.pret(); time.sleep(20); vm.touches("esc"); time.sleep(2)
-vm.clic(802, 732); time.sleep(20); vm.capture("p0-bienvenue")
-for i, nom in enumerate(("emplacement", "clavier", "partitions"), 1):
-    vm.touches("alt", "s"); time.sleep(6); vm.capture(f"p{i}-{nom}")
-vm.touches("alt", "f4"); time.sleep(3); vm.capture("p4-quitter")
-vm.sh("pkill calamares"); time.sleep(2)
-vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.sh("loginctl lock-sessions"); time.sleep(5)
-vm.touches("spc"); time.sleep(3); vm.capture("p5-verrouillage")
-vm.fin()
+
+
+def note(titre, texte):
+    journal.append(f"===== {titre}\n{texte}")
+    print(journal[-1], flush=True)
 
 
 vm = VM("atelier", disque=DISQUE, options=GREFFE)
 vm.pret(); time.sleep(10)
-journal.append(vm.sh(CHARGER, 240)); print(journal[0], flush=True)
+note("greffe", vm.sh(CHARGER, 420))
 time.sleep(10); vm.pret(); time.sleep(20)
-vm.touches("esc"); time.sleep(2); vm.touches("esc"); time.sleep(3)
+
+
+def erreurs(titre):
+    note(titre, vm.sh("journalctl -b --no-pager -o cat --since '-4min' | grep -iE 'JS ERROR|Traceback|Error:|gtk.css|interface.css|Theme pars|segfault|coredump|stylesheet|CRITICAL|WARNING \\*\\*' -A5 | tail -70"))
 
 
 def fermer():
     vm.touches("alt", "f4"); time.sleep(1.5)
 
 
-def voir(commande, nom, attente=7, garder=False):
+def voir(commande, nom, attente=6, garder=False):
     vm.lancer(commande); time.sleep(attente); vm.capture(nom)
     if not garder:
         fermer()
 
 
-vm.clic(L - 60, 14); time.sleep(3); vm.capture("a1-reglages-rapides"); vm.touches("esc"); time.sleep(1)
-vm.clic(1199, 1044); time.sleep(4); vm.capture("a2-grille")
-for c in "fic":
+vm.capture("a0-bureau")
+vm.clic(L - 60, 17); time.sleep(2); vm.capture("a1-reglages-rapides"); vm.touches("esc"); time.sleep(1)
+vm.clic(24, 17); time.sleep(2); vm.capture("a2-menu-t"); vm.touches("esc"); time.sleep(1)
+vm.clic(1500, 500, "right"); time.sleep(2); vm.capture("a3-menu-bureau"); vm.touches("esc"); time.sleep(1)
+vm.touches("meta_l"); vm.film("a4-tiroir", 16); time.sleep(2); vm.capture("a5-tiroir")
+for c in "not":
     vm.touches(c); time.sleep(0.2)
-time.sleep(4); vm.capture("a3-recherche"); vm.touches("esc"); time.sleep(1); vm.touches("esc"); time.sleep(1); vm.touches("esc"); time.sleep(2)
-voir("nautilus", "b1-fichiers", garder=True)
-voir("gnome-control-center", "b2-parametres"); fermer()
-voir("gnome-text-editor", "b3-editeur"); voir("kgx", "b4-console")
-voir("gnome-software", "c1-explorer", 50, True)
-vm.souris(1100, 700); vm.qmp("input-send-event", events=[{"type": "btn", "data": {"down": b, "button": "wheel-down"}} for _ in range(8) for b in (True, False)])
-time.sleep(4); vm.capture("c2-explorer-bas")
-voir("gnome-software --mode=installed", "c3-installees", 12, True)
-voir("gnome-software --mode=updates", "c4-mises-a-jour", 12, True)
-voir("gnome-software --search=video", "c5-recherche", 20, True)
-voir("gnome-software --details=org.videolan.VLC", "c6-fiche", 15)
+time.sleep(2); vm.capture("a6-recherche"); vm.touches("esc"); time.sleep(1); vm.touches("esc"); time.sleep(2)
+erreurs("bureau")
+
+vm.lancer("nautilus"); vm.film("b0-ouvrir", 24); time.sleep(5); vm.capture("b1-fichiers")
+vm.touches("meta_l", "h"); vm.film("b2-reduire", 24); time.sleep(2); vm.capture("b3-reduit")
+vm.lancer("nautilus"); time.sleep(4)
+vm.lancer("teraoctet-parametres"); time.sleep(5); vm.capture("b4-parametres")
+for p in ("fenetres", "dock", "anim", "ecran", "reseau", "reste", "infos"):
+    vm.lancer(f"teraoctet-parametres {p}"); time.sleep(2.5); vm.capture(f"b5-{p}")
+vm.touches("meta_l", "up"); time.sleep(3); vm.capture("b6-plein")
+vm.souris(960, 1079); time.sleep(2); vm.capture("b7-plein-dock"); vm.souris(960, 400); time.sleep(1.5)
+vm.touches("meta_l", "down"); time.sleep(2)
+vm.lancer("gnome-calculator"); time.sleep(4)
+vm.touches("alt", "tab"); time.sleep(1); vm.touches("ctrl"); time.sleep(1)
+vm.clic(1590, 17); time.sleep(3); vm.capture("b8-toutes-les-fenetres"); vm.touches("esc"); time.sleep(2)
+erreurs("fenetres")
+for _ in range(3):
+    fermer()
+voir("firefox-esr", "c1-navigateur", 12); voir("gnome-text-editor", "c2-notes"); voir("kgx", "c3-console")
+voir("gnome-calculator", "c4-calculatrice"); voir("gnome-clocks", "c5-horloge"); voir("gnome-calendar", "c6-calendrier", 8)
+voir("gnome-control-center", "c7-centre", 6); fermer()
+vm.user("bash -c 'cp /usr/share/backgrounds/teraoctet/{aube,midi,nuit}.jpg ~/Images/; cp /usr/share/teraoctet/images/toile.jpg ~/Images/'"); time.sleep(1)
+voir("teraoctet-photos", "c8-photos", 6, True); vm.clic(960, 540); time.sleep(2); vm.capture("c9-photo"); fermer()
+erreurs("applis")
+
+vm.lancer("teraoctet-boutique"); time.sleep(6); vm.capture("d1-boutique")
+time.sleep(60); vm.capture("d2-boutique-catalogue")
+vm.lancer("teraoctet-boutique jeux"); time.sleep(4); vm.capture("d3-jeux")
+vm.lancer("teraoctet-boutique maj"); time.sleep(8); vm.capture("d4-maj")
+vm.lancer("teraoctet-boutique appstream://org.gimp.GIMP"); time.sleep(8); vm.capture("d5-fiche")
+for c in "musique":
+    vm.touches(c); time.sleep(0.2)
+time.sleep(4); vm.capture("d6-recherche"); fermer()
+erreurs("boutique")
 vm.user("gsettings set org.gnome.desktop.interface color-scheme prefer-dark"); time.sleep(2)
-voir("gnome-control-center", "d1-parametres-sombre"); voir("nautilus", "d2-fichiers-sombre")
-voir("gnome-software --mode=overview", "d3-logiciels-sombre", 15)
+voir("teraoctet-parametres", "e1-sombre", 5, True); voir("nautilus", "e2-sombre-fichiers", 6, True)
+vm.clic(L - 60, 17); time.sleep(2); vm.capture("e3-sombre-reglages"); vm.touches("esc"); time.sleep(1); fermer(); fermer()
 vm.user("gsettings reset org.gnome.desktop.interface color-scheme"); time.sleep(2)
 
-vm.clic(1079, 1044); time.sleep(20); vm.capture("e0-bienvenue")
-for nom in ("e1-emplacement", "e2-clavier", "e3-partitions"):
+vm.lancer("calamares-install-debian"); time.sleep(20); vm.capture("f0-bienvenue")
+for nom in ("f1-ville", "f2-clavier", "f3-disque"):
     vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
-vm.clic(711, 306); time.sleep(4); vm.capture("e4-effacer")
-vm.touches("alt", "s"); time.sleep(5); vm.capture("e5-utilisateur")
-for mot in ("teo", None, None, None, "tresordunord", None, "tresordunord"):  # mot de passe de la VM d'essai
-    for c in mot or ["tab"]:
-        vm.touches(c); time.sleep(0.15)
-time.sleep(3); vm.capture("e6-utilisateur-rempli")
-vm.touches("alt", "s"); time.sleep(5); vm.capture("e7-resume")
-vm.touches("alt", "i"); time.sleep(4); vm.capture("e8-confirmation")
-vm.touches("ret"); time.sleep(40); vm.capture("e9-installation")
-
-journal += [
-    vm.sh("journalctl -b --no-pager | grep -iE 'JS ERROR|gtk.css|interface.css|verre.css|Theme pars|segfault|coredump|gnome-software|GtkBuilder|GResource' -A4 | tail -120"),
-    vm.sh("grep -iE 'qml|qss|stylesheet|warn|error' /root/.cache/calamares/session.log | tail -40")]
-# Ecran de connexion : on coupe l'ouverture automatique de session.
-vm.sh("pkill calamares; rm -f /etc/gdm3/daemon.conf; systemctl restart gdm"); time.sleep(25); vm.capture("f1-connexion")
-vm.touches("ret"); time.sleep(4); vm.capture("f2-mot-de-passe")
-journal.append(vm.sh("journalctl -b --no-pager | grep -E 'JS ERROR|Extension' -A6 | tail -40"))
+note("installeur", vm.sh("grep -iE 'qml|qss|stylesheet|warn|error' /root/.cache/calamares/session.log | tail -50; ls /root/.cache/calamares"))
+vm.sh("pkill calamares"); time.sleep(2)
+vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.sh("loginctl lock-sessions"); time.sleep(5); vm.capture("g1-verrouille")
+vm.touches("spc"); time.sleep(3); vm.capture("g2-mot-de-passe")
+vm.sh("rm -f /etc/gdm3/daemon.conf; systemctl restart gdm"); time.sleep(25); vm.capture("g3-connexion")
+vm.touches("ret"); time.sleep(4); vm.capture("g4-connexion-mdp")
+erreurs("fin")
 vm.fin()
-texte = "\n=====\n".join(journal).replace("\r", "")
-(SORTIE / "journal.txt").write_text(texte)
-print(texte)
+(SORTIE / "journal.txt").write_text("\n".join(journal).replace("\r", ""))

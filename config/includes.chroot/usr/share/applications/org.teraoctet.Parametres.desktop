@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Name[fr]=Paramètres
+Comment=Make Teraoctet yours
+Comment[fr]=Régler Teraoctet à ton goût
+Exec=/usr/bin/teraoctet-parametres %U
+Icon=org.teraoctet.Parametres
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.teraoctet.Parametres
+Categories=GTK;Settings;
+Keywords=réglages;configuration;wifi;fond;écran;settings;préférences;

@@ -1,7 +1,7 @@
 {
   "uuid": "teraoctet@teraoctet",
   "name": "Teraoctet",
-  "description": "Animations, points du dock et ecran de connexion de Teraoctet.",
+  "description": "Dock, panneau des applis, barre et animations de Teraoctet.",
   "shell-version": ["48"],
   "session-modes": ["user", "gdm", "unlock-dialog"],
   "url": "https://github.com/gintzmarius-commits/Teraoctet"

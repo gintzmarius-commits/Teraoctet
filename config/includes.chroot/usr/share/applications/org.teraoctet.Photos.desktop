@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+Name[fr]=Photos
+Comment=Your pictures
+Comment[fr]=Tes images
+Exec=/usr/bin/teraoctet-photos %U
+Icon=org.teraoctet.Photos
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.teraoctet.Photos
+Categories=GTK;Graphics;Viewer;
+Keywords=images;galerie;photos;

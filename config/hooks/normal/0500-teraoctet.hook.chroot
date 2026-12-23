@@ -1,89 +1,25 @@
 #!/bin/sh
 # Personnalisation de Teraoctet, executee dans le systeme pendant la construction.
 set -ex
-
-# Absentes du chroot : sans USER ni TERM, l'installeur WhiteSur s'arrete sans message.
-export USER=root HOME=/root TERM=linux
-
-VERSION="3.0 (Aurore)"
-B=/etc/calamares/branding/teraoctet
+VERSION="4.0"
 T=/usr/share/teraoctet
 
-# Versions figees : la meme construction donne toujours le meme systeme.
+# --- Curseurs (version figee : la meme construction donne toujours le meme systeme) ---
 cd /tmp
-recuperer() { # depot commit
-  git init -q "$(basename "$1")"
-  git -C "$(basename "$1")" fetch -q --depth 1 "https://github.com/$1.git" "$2"
-  git -C "$(basename "$1")" checkout -q FETCH_HEAD
-}
-recuperer vinceliuice/WhiteSur-gtk-theme d5782652d412137e26fb8ff55b55a5572e4c6995
-recuperer vinceliuice/WhiteSur-icon-theme 73d8040da51a9ed74e47c7366e7e9ff437601a5c
-recuperer vinceliuice/WhiteSur-cursors e190baf618ed95ee217d2fd45589bd309b37672b
-recuperer aunetx/blur-my-shell 8b0c5df8158140fa8d190a517b5c0cefc9e86942
-recuperer hermes83/compiz-alike-magic-lamp-effect 69f0a5a17b554c9ce0119dace7044b9d6917c399
-
-# --- Theme facon macOS : WhiteSur (GTK + shell, icones, curseurs) ---
-# Pas de logo Apple ni de Finder (marques deposees) : on met les notres avant l'installation.
-for d in activities activities-black; do
-  A="WhiteSur-gtk-theme/src/assets/gnome-shell/$d"
-  cp "$A/activities-simple.svg" "$A/activities-apple.svg"
-done
-find WhiteSur-icon-theme -type f \( -name 'start-here*.svg' -o -name 'folder-apple*.svg' -o -name tapple.svg \) | while read -r f; do
-  case "$f" in
-    *-symbolic.svg) cp $T/t-symbolic.svg "$f" ;;
-    *) cp "$B/logo.svg" "$f" ;;
-  esac
-done
-find WhiteSur-icon-theme -type f -name 'file-manager.svg' -exec cp $T/fichiers.svg {} \;
-find WhiteSur-icon-theme -type f -name 'system-file-manager-symbolic.svg' -exec cp $T/fichiers-symbolic.svg {} \;
-# Meme chose pour le "A" de l'App Store : magasin d'applis et dossier Modeles.
-find WhiteSur-icon-theme -type f -name 'softwarecenter.svg' -exec cp $T/logiciels.svg {} \;
-find WhiteSur-icon-theme -type f \( -name 'software-store-symbolic.svg' -o -name 'gnome-software-symbolic.svg' \) -exec cp $T/logiciels-symbolic.svg {} \;
-find WhiteSur-icon-theme -type f -name '*folder-templates*.svg' | while read -r f; do
-  d=$(echo "$f" | sed 's/folder-templates/folder-documents/')
-  if [ -e "$d" ]; then cp "$d" "$f"; else rm "$f"; fi
-done
-
-(cd WhiteSur-gtk-theme && ./install.sh --silent-mode)
-(cd WhiteSur-icon-theme && ./install.sh)
-(cd WhiteSur-cursors && ./install.sh)
-
-# --- Verre liquide et animation "lampe magique" (plus recents que ceux de Debian) ---
-X=/usr/share/gnome-shell/extensions
-make -C blur-my-shell build
-make -C blur-my-shell install PREFIX=/usr
-L="$X/compiz-alike-magic-lamp-effect@hermes83.github.com"
-mkdir -p "$L"
-cp -r compiz-alike-magic-lamp-effect/*.js compiz-alike-magic-lamp-effect/metadata.json compiz-alike-magic-lamp-effect/LICENSE "$L/"
-cp compiz-alike-magic-lamp-effect/schemas/*.gschema.xml /usr/share/glib-2.0/schemas/
-glib-compile-schemas /usr/share/glib-2.0/schemas
-
-rm -rf /tmp/WhiteSur-* /tmp/blur-my-shell /tmp/compiz-alike-magic-lamp-effect
-
-# Les reglages GNOME pointent sur ces fichiers : mieux vaut echouer ici que livrer une ISO sans theme.
-test -d /usr/share/themes/WhiteSur-Light/gtk-3.0
-test -f /usr/share/themes/WhiteSur-Dark/gnome-shell/gnome-shell.css
+git init -q curseurs
+git -C curseurs fetch -q --depth 1 https://github.com/vinceliuice/WhiteSur-cursors.git e190baf618ed95ee217d2fd45589bd309b37672b
+git -C curseurs checkout -q FETCH_HEAD
+(cd curseurs && USER=root HOME=/root TERM=linux ./install.sh)
+rm -rf curseurs
 test -d /usr/share/icons/WhiteSur-cursors/cursors
-cmp /usr/share/icons/WhiteSur/apps/scalable/org.gnome.Nautilus.svg $T/fichiers.svg
-cmp /usr/share/icons/WhiteSur/apps/scalable/org.gnome.Software.svg $T/logiciels.svg
-test -f "$X/blur-my-shell@aunetx/effects/refraction/refraction.js"
-test -f "$L/extension.js"
 
-# --- Images ---
+# --- Icones, images, styles, raccourcis, installeur ---
 sh $T/preparer.sh
-W=/usr/share/backgrounds/teraoctet
-rsvg-convert "$W/default.svg" -o "$W/default.png"
-# Ecran de connexion : le meme fond, floute. Le flou assombrit les bords : on deborde puis on recadre.
-sed 's|viewBox="0 0 3840 2160"|viewBox="-100 -100 4040 2360"|; s|width="3840" height="2160" fill|x="-200" y="-200" width="4240" height="2660" fill|; s|</defs>|<filter id="f" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="60"/></filter></defs><g filter="url(#f)">|; s|</svg>|</g></svg>|' "$W/default.svg" | rsvg-convert -w 2020 -h 1180 -o "$W/flou.png"
-echo '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080" viewBox="110 65 1800 1012.5"><image xlink:href="flou.png" width="2020" height="1180"/></svg>' > "$W/cadre.svg"
-rsvg-convert "$W/cadre.svg" -o "$W/connexion.png"
-rm "$W/flou.png" "$W/cadre.svg"
-install -D -m 644 "$B/logo.svg" /usr/share/icons/hicolor/scalable/apps/teraoctet.svg
 
 # --- Animation de demarrage ---
 P=/usr/share/plymouth/themes
 cp $P/spinner/*.png $P/teraoctet/
-rsvg-convert -w 160 -h 160 "$B/logo.svg" -o $P/teraoctet/watermark.png
+rsvg-convert -w 160 -h 160 /usr/share/icons/Teraoctet/scalable/apps/teraoctet.svg -o $P/teraoctet/watermark.png
 # Debian remplace le logo des themes "two-step" par celui-ci en preparant le demarrage :
 # le detournement fait qu'il prend toujours le notre, meme apres une mise a jour.
 L64=/usr/share/desktop-base/debian-logos/logo-text-version-64.png
@@ -93,33 +29,12 @@ cp $P/teraoctet/watermark.png "$L64"
 plymouth-set-default-theme teraoctet
 update-initramfs -u -k all
 
-# --- Ecran de connexion ---
-rsvg-convert -h 64 "$B/logo.svg" -o $T/logo-connexion.png
-cat >> /etc/gdm3/greeter.dconf-defaults <<'G'
-
-# Teraoctet
-[org/gnome/shell]
-enabled-extensions=['teraoctet@teraoctet']
-[org/gnome/login-screen]
-logo='/usr/share/teraoctet/logo-connexion.png'
-[org/gnome/desktop/interface]
-cursor-theme='WhiteSur-cursors'
-icon-theme='WhiteSur'
-font-name='Inter 11'
-G
-
-# --- Magasin d'applis : Flathub pret a l'emploi ---
+# --- Boutique : Flathub pret a l'emploi ---
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remotes --system | grep -q flathub
-# Les applis Flathub lisent aussi le style "verre" des fenetres.
-flatpak override --system --filesystem=xdg-config/gtk-4.0:ro --filesystem=/run/teraoctet:ro
-
-# --- Installeur Calamares aux couleurs de Teraoctet ---
-sed -i 's/^branding:.*/branding: teraoctet/' /etc/calamares/settings.conf
-grep -q '^branding: teraoctet' /etc/calamares/settings.conf
-D=/usr/share/applications/calamares-install-debian.desktop
-sed -i '/^Name\[/d; s/^Name=.*/Name=Installer Teraoctet/' "$D"
-cp "$B/logo.png" /usr/share/pixmaps/install-debian.png
+# Les applis Flathub lisent aussi le style des fenetres.
+flatpak override --system --filesystem=xdg-config/gtk-4.0:ro --filesystem=/run/teraoctet:ro --filesystem=~/.themes:ro
+systemctl enable teraoctet-graphismes.service teraoctet-applis.timer
 
 # --- Nom du systeme ---
 # Detournement : les mises a jour de base-files ecrivent a cote et laissent notre fichier.
@@ -129,12 +44,10 @@ sed "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Teraoctet $VERSION\"/; s/^NAME=.*/NAME=\"Te
 ln -sf ../usr/lib/os-release /etc/os-release
 grep -q '^NAME="Teraoctet"' /etc/os-release
 
-# --- Reglages GNOME par defaut (fichiers dans /etc/dconf) ---
-dconf update
-chmod 755 /usr/libexec/teraoctet-graphismes
-systemctl enable teraoctet-graphismes.service
-
 # --- Menage : outils de construction inutiles au quotidien ---
-apt-get purge -y git make gettext sassc libxml2-utils libglib2.0-dev-bin librsvg2-bin
+apt-get purge -y git librsvg2-bin
 apt-get autoremove -y --purge
 apt-get clean
+# Le menage ne doit rien emporter d'utile.
+for f in /usr/bin/calamares /usr/bin/flatpak /usr/bin/firefox-esr /usr/bin/nautilus /usr/bin/gnome-control-center; do test -x $f; done
+python3 -c "import gi; [gi.require_version(*v) for v in (('Gtk', '4.0'), ('Adw', '1'), ('Flatpak', '1.0'), ('NM', '1.0'))]"

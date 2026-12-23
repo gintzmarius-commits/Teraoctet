@@ -3,8 +3,6 @@ gdm3
 gnome-shell
 gnome-session
 gnome-control-center
-gnome-shell-extension-user-theme
-gnome-shell-extension-dashtodock
 gnome-shell-extension-appindicator
 xdg-user-dirs-gtk
 dconf-cli
@@ -14,15 +12,23 @@ nautilus
 gnome-console
 gnome-text-editor
 gnome-system-monitor
+gnome-calculator
+gnome-clocks
+gnome-calendar
 loupe
 papers
-gnome-software
-gnome-software-plugin-flatpak
-gnome-software-plugin-deb
-flatpak
 xdg-desktop-portal-gnome
 firefox-esr
 firefox-esr-l10n-fr
+
+# Boutique, Parametres et Photos (/usr/share/teraoctet/applis)
+flatpak
+python3-gi
+python3-gi-cairo
+gir1.2-gtk-4.0
+gir1.2-adw-1
+gir1.2-flatpak-1.0
+gir1.2-nm-1.0
 
 # Systeme
 network-manager
@@ -36,22 +42,21 @@ plymouth
 plymouth-themes
 plymouth-label
 
-# Polices
-fonts-inter
+# Polices (Figtree est dans le projet)
+fonts-cascadia-code
 fonts-noto-color-emoji
 
-# Installeur graphique
+# Installeur graphique, et de quoi afficher ses pages
 calamares
 calamares-settings-debian
+qml-module-qtquick2
+qml-module-qtquick-window2
+libqt5svg5
 
-# Outils de construction du theme (retires a la fin du hook)
+# Outils de construction (retires a la fin du hook)
 git
-make
-gettext
-sassc
-libxml2-utils
-libglib2.0-dev-bin
 librsvg2-bin
+gtk-update-icon-cache
 
 # Lettres sur le clavier dessine dans l'installeur (ckbcomp)
 console-setup

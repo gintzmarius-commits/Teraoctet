@@ -1,0 +1,141 @@
+/* Style du bureau. preparer.sh en tire stylesheet-light.css et stylesheet-dark.css :
+   chaque @nom@ devient la couleur claire ou sombre. */
+
+/* Dock */
+.teraoctet-dock-ombre { border-radius: 30px; background-color: rgba(6,20,58,0.01); box-shadow: 0 12px 34px 0 rgba(6,20,58,0.22); }
+.teraoctet-verre { border-radius: 30px; }
+.teraoctet-verre.leger { background-color: rgba(255,255,255,0.34); border: 1px solid rgba(255,255,255,0.42); }
+.teraoctet-icone { padding: 0; border-radius: 18px; background-color: transparent; }
+.teraoctet-icone:focus { box-shadow: 0 0 0 3px rgba(255,255,255,0.8); }
+.teraoctet-image { icon-shadow: 0 3px 5px rgba(6,22,64,0.29); }
+.teraoctet-point { width: 6px; height: 6px; border-radius: 3px; background-color: #ffffff; box-shadow: 0 1px 4px 0 rgba(6,22,64,0.55); }
+.teraoctet-pastille { border-radius: 3px; background-color: #ffffff; box-shadow: 0 1px 4px 0 rgba(6,22,64,0.55); }
+.socle .teraoctet-pastille { border-radius: 23px; background-color: rgba(255,255,255,0.32); border: 1px solid rgba(255,255,255,0.36); box-shadow: none; }
+.teraoctet-sep { background-color: rgba(255,255,255,0.42); }
+.sur .teraoctet-point, .sur .teraoctet-pastille { background-color: @temoin@; }
+.sur.socle .teraoctet-pastille { background-color: @socle@; border-color: @socle@; }
+.sur .teraoctet-sep { background-color: @socle@; }
+.sur .teraoctet-verre.leger { background-color: rgba(91,111,156,0.24); }
+.teraoctet-bulle { padding: 6px 13px; border-radius: 15px; background-color: @blanc@; color: @encre@; font-weight: 500; box-shadow: 0 6px 20px 0 rgba(6,20,58,0.2); }
+.teraoctet-menu { max-width: 24em; }
+
+/* Une fenêtre en vol */
+.teraoctet-ombre { border-radius: 22px; background-color: rgba(6,20,58,0.01); box-shadow: 0 24px 60px 0 rgba(6,20,58,0.28); }
+
+/* Toutes les applis */
+.teraoctet-tiroir { background-color: @blanc@; color: @encre@; border-radius: 34px; padding: 20px 26px; spacing: 12px; box-shadow: 0 24px 60px 0 rgba(6,20,58,0.3); }
+.teraoctet-cherche { width: 300px; height: 38px; min-height: 0; border-radius: 19px; padding: 0 14px; background-color: @creux@; color: @encre@; border: 2px solid transparent; box-shadow: none; }
+.teraoctet-cherche:focus, .teraoctet-cherche:hover { background-color: @creux@; box-shadow: none; }
+.teraoctet-cherche:focus { border-color: #1b66f5; }
+.teraoctet-cherche StIcon { color: @encre2@; margin-right: 8px; }
+.teraoctet-cherche StLabel.hint-text { color: @encre2@; }
+.teraoctet-grille { padding: 4px 0; }
+.teraoctet-case { padding: 9px 2px; border-radius: 20px; background-color: transparent; color: @encre@; }
+.teraoctet-case:focus { background-color: @creux@; }
+.teraoctet-case-boite { spacing: 7px; }
+.teraoctet-rien { color: @encre2@; margin-top: 120px; }
+
+/* Toutes les fenêtres */
+.teraoctet-voile { background-color: rgba(8,16,40,0.5); }
+.teraoctet-vue { border-radius: 20px; background-color: transparent; }
+.teraoctet-vue:hover, .teraoctet-vue:focus { box-shadow: 0 0 0 4px rgba(255,255,255,0.7); background-color: rgba(255,255,255,0.01); }
+.teraoctet-vue-nom { spacing: 9px; color: #ffffff; font-weight: 600; font-size: 12pt; }
+.teraoctet-vide { color: #ffffff; font-size: 15pt; font-weight: 600; }
+
+/* Barre du haut */
+#panel { height: 34px; background-color: transparent; color: #ffffff; font-weight: 600; transition-duration: 250ms; }
+#panel .panel-button, #panel .panel-button.clock-display { color: #ffffff; font-weight: 600; border: 3px solid transparent; border-radius: 17px; background-color: transparent; box-shadow: none; text-shadow: 0 1px 6px rgba(10,28,74,0.35); -natural-hpadding: 9px; -minimum-hpadding: 6px; }
+#panel .panel-button .system-status-icon { icon-size: 18px; padding: 0; margin: 0 3px; icon-shadow: 0 1px 6px rgba(10,28,74,0.35); }
+#panel .panel-button:hover, #panel .panel-button:focus, #panel .panel-button:active, #panel .panel-button:checked { background-color: rgba(255,255,255,0.18); box-shadow: none; color: #ffffff; }
+#panel .teraoctet-nom, #panel .teraoctet-nom:hover { background-color: transparent; -natural-hpadding: 4px; }
+#panel .panel-status-indicators-box { spacing: 5px; }
+.teraoctet-heure { margin-left: 4px; font-feature-settings: "tnum"; }
+#panel.teraoctet-plein { background-color: @blanc@; }
+#panel.teraoctet-plein .panel-button { color: @encre@; text-shadow: none; }
+#panel.teraoctet-plein .panel-button .system-status-icon { icon-shadow: none; }
+#panel.teraoctet-plein .panel-button:hover, #panel.teraoctet-plein .panel-button:focus, #panel.teraoctet-plein .panel-button:active, #panel.teraoctet-plein .panel-button:checked { background-color: @creux@; color: @encre@; }
+#panel.teraoctet-plein .teraoctet-nom:hover { background-color: transparent; }
+
+/* Menus : blancs, pleins, bien ronds */
+.popup-menu-boxpointer { -arrow-rise: 8px; }
+.background-menu { -arrow-rise: 0; }
+.popup-menu { min-width: 230px; color: @encre@; }
+.popup-menu-content { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 22px; padding: 8px; box-shadow: 0 18px 44px 0 rgba(6,20,58,0.26); }
+.popup-menu-item, .popup-menu-item:ltr, .popup-menu-item:rtl { min-height: 24px; padding: 7px 14px; border-radius: 15px; border-width: 0; font-weight: 400; color: @encre@; background-color: transparent; }
+.popup-menu-item:hover, .popup-menu-item:focus, .popup-menu-item:active, .popup-menu-item:selected { background-color: @creux@; color: @encre@; box-shadow: none; }
+.popup-menu-item:checked { background-color: @creux@; border-radius: 15px !important; }
+.popup-menu-item:insensitive { color: @encre2@; }
+.popup-sub-menu { background-color: transparent; border-width: 0; margin: 0 0 0 10px; }
+.popup-sub-menu .popup-menu-item { background-color: transparent; border-radius: 15px; }
+.popup-sub-menu .popup-menu-item:hover, .popup-sub-menu .popup-menu-item:focus { background-color: @creux@; }
+.popup-separator-menu-item, .popup-separator-menu-item:hover { min-height: 0; padding: 4px 14px; background-color: transparent; }
+.popup-separator-menu-item .popup-separator-menu-item-separator { background-color: @ligne@; }
+
+/* Réglages rapides */
+.popup-menu-content.quick-settings { border-radius: 32px; padding: 18px; width: 372px; }
+.quick-settings-grid { spacing-rows: 10px; spacing-columns: 10px; }
+.quick-settings .quick-toggle, .quick-settings .quick-toggle-has-menu { min-width: 0; max-width: none; min-height: 60px; border-radius: 30px; }
+.quick-settings .quick-toggle, .quick-settings .quick-toggle:checked, .quick-settings .quick-toggle:hover, .quick-settings .quick-toggle:focus, .quick-settings .quick-toggle:active, .quick-settings .quick-toggle:checked:hover, .quick-settings .quick-toggle:checked:focus, .quick-settings .quick-toggle:checked:active { background-color: @creux@; color: @encre@; border-width: 0; box-shadow: none; }
+.quick-settings .quick-toggle:hover, .quick-settings .quick-toggle:checked:hover { background-color: @creux2@; }
+.quick-settings .quick-toggle > StBoxLayout, .quick-settings .quick-toggle:ltr > StBoxLayout, .quick-settings .quick-toggle:rtl > StBoxLayout { padding: 0 9px; spacing: 11px; }
+.quick-settings .quick-toggle .quick-toggle-icon { icon-size: 20px; padding: 11px; border-radius: 21px; background-color: @puce@; color: @encre@; transition-duration: 200ms; }
+.quick-settings .quick-toggle:checked .quick-toggle-icon { background-color: #1b66f5; color: #ffffff; }
+.quick-settings .quick-toggle .quick-toggle-title { font-weight: 600; font-size: 1em; color: @encre@; }
+.quick-settings .quick-toggle .quick-toggle-subtitle { font-size: 0.86em; color: @encre2@; }
+.quick-settings .quick-toggle-has-menu .quick-toggle, .quick-settings .quick-toggle-has-menu .quick-toggle:ltr, .quick-settings .quick-toggle-has-menu .quick-toggle:rtl { border-radius: 30px 0 0 30px; }
+.quick-settings .quick-toggle-has-menu .quick-toggle:last-child { border-radius: 30px; }
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button, .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked, .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:focus { padding: 0 11px; border-radius: 0 30px 30px 0; border-width: 0; background-color: @creux@; color: @encre2@; box-shadow: none; }
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover, .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover { background-color: @creux2@; color: @encre@; }
+.quick-settings .quick-toggle-has-menu .quick-toggle-separator, .quick-settings .quick-toggle-has-menu:checked .quick-toggle-separator { width: 0; background-color: transparent; }
+.quick-settings .quick-toggle-menu { background-color: @blanc@; color: @encre@; border: 1px solid @ligne@; border-radius: 24px; padding: 10px; margin: 8px 0 0 0; box-shadow: 0 14px 36px 0 rgba(6,20,58,0.24); }
+.quick-settings .quick-toggle-menu .header .icon { background-color: @puce@; color: @encre@; }
+.quick-settings .quick-toggle-menu .header .icon.active { background-color: #1b66f5; color: #ffffff; }
+.quick-settings .quick-slider > StBoxLayout { spacing: 8px; }
+.quick-settings .quick-slider .icon-button, .quick-settings .quick-slider .icon-button:hover, .quick-settings .quick-slider .icon-button:focus { background-color: transparent; color: @encre2@; padding: 6px; box-shadow: none; }
+.quick-settings .quick-slider .slider-bin { padding: 0; min-height: 44px; border-radius: 22px; }
+.quick-settings .quick-slider .slider { min-height: 44px; color: #ffffff; -barlevel-height: 44px; -slider-handle-radius: 14px; -barlevel-background-color: @puce@; -barlevel-active-background-color: #1b66f5; }
+.quick-settings .quick-slider .slider:hover { color: #ffffff; }
+.background-apps-quick-toggle { min-height: 40px !important; }
+
+/* Notifications */
+.teraoctet-notifs { margin-top: 6px; padding: 12px 0 0 0; border-top: 1px solid @ligne@; background-color: transparent; }
+.teraoctet-notifs .message-list, .teraoctet-notifs .message-list:ltr, .teraoctet-notifs .message-list:rtl { width: 334px; max-height: 300px; border-width: 0; margin: 0; padding: 0; }
+.teraoctet-notifs .message-view:ltr, .teraoctet-notifs .message-view:rtl { margin: 0; }
+.teraoctet-notifs .message-list-placeholder { font-size: 1em; font-weight: 400; color: @encre2@; padding: 6px 0; }
+.teraoctet-notifs .message-list-placeholder > StIcon { icon-size: 0; margin: 0; }
+.teraoctet-notifs .message-list-controls { padding: 6px 0 0 0; }
+.message, .message:hover, .message:focus, .message:active { background-color: @creux@; color: @encre@; border: 1px solid transparent; border-radius: 22px; box-shadow: none; }
+.message:hover { background-color: @creux2@; }
+.message .message-title { font-weight: 600; }
+.notification-banner, .notification-banner:hover, .notification-banner:focus { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 26px; width: 26em; margin: 8px 10px; box-shadow: 0 14px 40px 0 rgba(6,20,58,0.26); }
+.notification-button, .notification-button:hover { border-radius: 14px; background-color: @creux2@; color: @encre@; }
+
+/* Fenêtres du système : mot de passe, éteindre… */
+.modal-dialog { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 30px; box-shadow: 0 24px 60px 0 rgba(6,20,58,0.3); }
+.modal-dialog .modal-dialog-button { border-radius: 20px; min-height: 26px; background-color: @creux@; color: @encre@; box-shadow: none; }
+.modal-dialog .modal-dialog-button:hover { background-color: @creux2@; }
+.modal-dialog .modal-dialog-button:default, .modal-dialog .modal-dialog-button:default:hover { background-color: #1b66f5; color: #ffffff; }
+.osd-window, .resize-popup { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 99px; box-shadow: 0 14px 40px 0 rgba(6,20,58,0.24); }
+.osd-window .level { -barlevel-background-color: @puce@; -barlevel-active-background-color: #1b66f5; }
+.switcher-list { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 34px; box-shadow: 0 24px 60px 0 rgba(6,20,58,0.3); }
+.switcher-list .item-box { border-radius: 24px; color: @encre@; }
+.switcher-list .item-box:selected { background-color: @choix@; color: @choixt@; }
+.switcher-arrow { color: @encre2@; }
+
+/* Verrouillage et connexion */
+.unlock-dialog-clock { color: #ffffff; spacing: 0; text-shadow: 0 2px 20px rgba(6,20,58,0.4); }
+.unlock-dialog-clock .unlock-dialog-clock-date { font-size: 17pt; font-weight: 500; color: #ffffff; }
+.unlock-dialog-clock .unlock-dialog-clock-time { font-size: 108pt; font-weight: 500; color: #ffffff; padding: 0; font-feature-settings: "tnum"; }
+.unlock-dialog-clock .unlock-dialog-clock-hint { font-weight: 500; font-size: 12pt; color: #ffffff; padding-top: 230px; }
+.unlock-dialog .login-dialog-prompt-entry, .login-dialog .login-dialog-prompt-entry { border-radius: 22px; min-height: 28px; padding: 8px 16px; background-color: #ffffff; color: #10182a; caret-color: #1b66f5; selection-background-color: #cfe0ff; border: 2px solid transparent; box-shadow: 0 8px 26px 0 rgba(6,20,58,0.24); }
+.unlock-dialog .login-dialog-prompt-entry:focus, .login-dialog .login-dialog-prompt-entry:focus { border-color: #7fb0ff; background-color: #ffffff; }
+.unlock-dialog .login-dialog-prompt-entry StIcon, .login-dialog .login-dialog-prompt-entry StIcon { color: #566178; }
+.login-dialog, .unlock-dialog { color: #ffffff; }
+.login-dialog .user-icon, .unlock-dialog .user-icon { box-shadow: 0 10px 34px 0 rgba(6,20,58,0.3); }
+.login-dialog .login-dialog-user-list-item, .login-dialog .login-dialog-user-list-item:focus, .login-dialog .login-dialog-user-list-item:hover { background-color: transparent; border-radius: 30px; box-shadow: none; }
+.login-dialog .login-dialog-user-list-item:focus, .login-dialog .login-dialog-user-list-item:hover { background-color: rgba(255,255,255,0.16); }
+#lockDialogGroup { background-color: #5b86e8; background-image: url("file:///usr/share/backgrounds/teraoctet/connexion.jpg"); background-size: cover; }
+.login-dialog .login-dialog-user-list-item { padding: 20px; }
+.login-dialog .user-widget.vertical, .unlock-dialog .user-widget.vertical { spacing: 14px; }
+.login-dialog .user-widget.vertical .user-icon, .unlock-dialog .user-widget.vertical .user-icon { icon-size: 104px; border-radius: 99px; border: 2px solid rgba(255,255,255,0.6); }
+.login-dialog .user-widget.vertical .user-widget-label { font-size: 17pt; font-weight: 600; text-align: center; color: #ffffff; }
