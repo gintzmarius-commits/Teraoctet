@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Banc d'essai : greffe les fichiers du projet sur une ISO deja construite, puis photographie. ~10 min au lieu de 30."""
-import pathlib, subprocess, time
+import pathlib, subprocess, sys, time
 
 from vm import L, SORTIE, VM
 
@@ -48,6 +48,25 @@ DOCK.update(applis=1228, corbeille=1293)
 def dock(nom):
     vm.clic(DOCK[nom], 1024); vm.souris(960, 700)
 
+
+def installeur():
+    vm.lancer("calamares-install-debian"); time.sleep(20); vm.capture("f0-bienvenue")
+    for nom in ("f1-ville", "f2-clavier", "f3-disque"):
+        vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
+    vm.clic(700, 415); time.sleep(3); vm.capture("f4-effacer"); vm.touches("alt", "s"); time.sleep(6); vm.capture("f5-compte")
+    # A la souris, de case en case (mot de passe de la VM d'essai).
+    for i, (y, t) in enumerate(((386, "teo"), (455, "tresordunord"), (523, "tresordunord"))):
+        vm.clic(960, y); time.sleep(0.5); vm.capture(f"f6-{i}-clic")
+        for c in t:
+            vm.touches(c); time.sleep(0.15)
+        time.sleep(1); vm.capture(f"f6-{i}-tape")
+    vm.touches("alt", "s"); time.sleep(4); vm.capture("f7-resume")
+    note("installeur", vm.sh("grep -iE 'qml|qss|stylesheet|warn|error' /root/.cache/calamares/session.log | tail -50; ls /root/.cache/calamares"))
+    (SORTIE / "journal.txt").write_text("\n".join(journal))
+
+
+if "installeur" in sys.argv:
+    installeur(); vm.fin(); sys.exit()
 
 vm.souris(960, 700); time.sleep(1); vm.capture("a0-bureau")
 vm.clic(L - 60, 17); time.sleep(2); vm.capture("a1-reglages-rapides"); vm.touches("esc"); time.sleep(1)
@@ -98,16 +117,7 @@ voir("teraoctet-parametres", "e1-sombre", 5, True); voir("nautilus", "e2-sombre-
 vm.clic(L - 60, 17); time.sleep(2); vm.capture("e3-sombre-reglages"); vm.touches("esc"); time.sleep(1); fermer(); fermer()
 vm.user("gsettings reset org.gnome.desktop.interface color-scheme"); time.sleep(2)
 
-vm.lancer("calamares-install-debian"); time.sleep(20); vm.capture("f0-bienvenue")
-for nom in ("f1-ville", "f2-clavier", "f3-disque"):
-    vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
-vm.clic(700, 415); time.sleep(3); vm.capture("f4-effacer"); vm.touches("alt", "s"); time.sleep(6); vm.capture("f5-compte")
-vm.clic(960, 386)
-for c in (*"teo", "tab", *"tresordunord", "tab", *"tresordunord"):  # mot de passe de la VM d'essai
-    vm.touches(c); time.sleep(0.2)
-time.sleep(1); vm.capture("f6-compte-rempli")
-vm.touches("alt", "s"); time.sleep(4); vm.capture("f7-resume")
-note("installeur", vm.sh("grep -iE 'qml|qss|stylesheet|warn|error' /root/.cache/calamares/session.log | tail -50; ls /root/.cache/calamares"))
+installeur()
 vm.sh("pkill calamares"); time.sleep(2)
 vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.sh("loginctl lock-sessions"); time.sleep(3); vm.souris(900, 500); time.sleep(1); vm.capture("g1-verrouille")
 vm.touches("spc"); time.sleep(3); vm.capture("g2-mot-de-passe")
