@@ -103,9 +103,10 @@ for nom in ("f1-ville", "f2-clavier", "f3-disque"):
     vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
 vm.clic(700, 415); time.sleep(3); vm.capture("f4-effacer"); vm.touches("alt", "s"); time.sleep(6); vm.capture("f5-compte")
 vm.clic(960, 386)
-for c in "teo":
+for c in (*"teo", "tab", *"tresordunord", "tab", *"tresordunord"):  # mot de passe de la VM d'essai
     vm.touches(c); time.sleep(0.2)
 time.sleep(1); vm.capture("f6-compte-rempli")
+vm.touches("alt", "s"); time.sleep(4); vm.capture("f7-resume")
 note("installeur", vm.sh("grep -iE 'qml|qss|stylesheet|warn|error' /root/.cache/calamares/session.log | tail -50; ls /root/.cache/calamares"))
 vm.sh("pkill calamares"); time.sleep(2)
 vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.sh("loginctl lock-sessions"); time.sleep(3); vm.souris(900, 500); time.sleep(1); vm.capture("g1-verrouille")

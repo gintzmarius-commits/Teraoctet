@@ -57,6 +57,8 @@ grep -q '^branding: teraoctet' /etc/calamares/settings.conf
 test "$(grep -c '^ *- [a-z]*q$' /etc/calamares/settings.conf)" = 9
 
 python3 $T/claviers.py
+# Ce lanceur pose une icone inutile dans un dossier "Desktop", en double de "Bureau".
+rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop
 cp "$B/logo.png" /usr/share/pixmaps/install-debian.png
 
 # --- Ecran de connexion ---

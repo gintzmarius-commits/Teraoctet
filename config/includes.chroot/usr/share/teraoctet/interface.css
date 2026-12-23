@@ -25,9 +25,10 @@
   --card-shade-color: var(--ligne);
 }
 
-window.csd { box-shadow: 0 0 0 1px rgb(11 27 64 / 7%), 0 6px 16px rgb(6 20 58 / 13%), 0 22px 44px rgb(6 20 58 / 24%); outline: none; }
-window.csd:backdrop { box-shadow: 0 0 0 1px rgb(11 27 64 / 7%), 0 6px 16px transparent, 0 12px 30px rgb(6 20 58 / 20%); }
-window.csd.maximized, window.csd.fullscreen { --window-radius: 0px; box-shadow: none; }
+/* Le lisere separe deux fenetres superposees, surtout noires sur noir. */
+window.csd { box-shadow: 0 6px 16px rgb(6 20 58 / 13%), 0 22px 44px rgb(6 20 58 / 24%); outline: 1px solid color-mix(in srgb, var(--view-fg-color) 10%, transparent); outline-offset: -1px; }
+window.csd:backdrop { box-shadow: 0 6px 16px transparent, 0 12px 30px rgb(6 20 58 / 20%); }
+window.csd.maximized, window.csd.fullscreen { --window-radius: 0px; box-shadow: none; outline: none; }
 
 /* Barre de titre */
 headerbar:not(.default-decoration), window:not(.ssd-frame) > headerbar.titlebar:not(.default-decoration), window:not(.ssd-frame) > .titlebar headerbar:not(.default-decoration) { min-height: 56px; box-shadow: none; }

@@ -20,7 +20,7 @@ lb config \
   --iso-volume "Teraoctet" \
   --iso-publisher "Teraoctet" \
   --image-name teraoctet \
-  --bootappend-live "boot=live components quiet splash $O" \
+  --bootappend-live "boot=live components quiet splash loglevel=3 vt.global_cursor_default=0 $O" \
   --bootappend-live-failsafe "boot=live components nomodeset vga=791 $O"
 
 # Menu de demarrage de la cle USB a notre nom.
@@ -32,7 +32,7 @@ grep -rlE "Live (system|Boot Menu)" $M /usr/lib/live/build | xargs sed -i "s/Liv
 # avec un mode de secours pour les cartes graphiques mal reconnues.
 sed -i "s/fail-safe mode/mode de secours/" $M/syslinux_common/live.cfg.in /usr/lib/live/build/binary_grub_cfg
 sed -i "/^play /d; /^insmod play/d" $M/grub-pc/config.cfg
-printf 'set timeout_style=hidden\nset timeout=2\n' >> $M/grub-pc/config.cfg
+printf 'set timeout_style=hidden\nset timeout=2\nif [ -e /boot/grub/splash.png ]; then background_image /boot/grub/splash.png; fi\n' >> $M/grub-pc/config.cfg
 sed -i "s/^timeout 0/timeout 20/" $M/isolinux/isolinux.cfg
 sed -i "1i menu hidden\nmenu autoboot Teraoctet" $M/syslinux_common/menu.cfg
 grep -q "^timeout 20" $M/isolinux/isolinux.cfg
