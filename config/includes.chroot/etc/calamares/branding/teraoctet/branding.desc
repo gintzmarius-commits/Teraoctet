@@ -14,10 +14,10 @@ navigation: widget
 strings:
     productName:         Teraoctet
     shortProductName:    Teraoctet
-    version:             2.0
-    shortVersion:        2.0
-    versionedName:       Teraoctet 2.0 "Mistral"
-    shortVersionedName:  Teraoctet 2.0
+    version:             2.1
+    shortVersion:        2.1
+    versionedName:       Teraoctet 2.1 "Mistral"
+    shortVersionedName:  Teraoctet 2.1
     # Garde "debian" : le GRUB signe (Secure Boot) cherche sa config dans EFI/debian.
     bootloaderEntryName: debian
     productUrl:          ""

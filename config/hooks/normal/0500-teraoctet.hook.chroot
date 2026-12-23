@@ -5,7 +5,7 @@ set -ex
 # Absentes du chroot : sans USER ni TERM, l'installeur WhiteSur s'arrete sans message.
 export USER=root HOME=/root TERM=linux
 
-VERSION="2.0 (Mistral)"
+VERSION="2.1 (Mistral)"
 B=/etc/calamares/branding/teraoctet
 T=/usr/share/teraoctet
 

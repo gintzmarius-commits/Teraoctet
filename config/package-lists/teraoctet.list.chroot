@@ -26,6 +26,7 @@ firefox-esr-l10n-fr
 
 # Systeme
 network-manager
+unattended-upgrades
 pipewire-audio
 wireplumber
 bluez

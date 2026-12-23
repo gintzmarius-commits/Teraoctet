@@ -40,6 +40,11 @@ for i in range(60):
 time.sleep(5); vm.capture("41-termine")
 verif = vm.sh("mkdir -p /m; mount -o ro /dev/vda1 /m && { grep -E '^PRETTY_NAME|^LOGO' /m/etc/os-release; grep -oE \"menuentry '[^']*'\" /m/boot/grub/grub.cfg; "
               "ls -l /m/etc/localtime /m/usr/bin/calamares; ls -a /m/home/teo; }; umount /m; grep -iE 'error|failed' /root/.cache/calamares/session.log | tail -20")
+# Mises a jour, vues depuis le systeme installe.
+verif += vm.sh("mount /dev/vda1 /m && for d in dev proc sys; do mount --bind /$d /m/$d; done; cp --remove-destination /etc/resolv.conf /tmp/r; mount --bind /tmp/r $(readlink -f /m/etc/resolv.conf) 2>/dev/null; "
+               "grep -rhE '^(deb|URIs|Suites)' /m/etc/apt/sources.list /m/etc/apt/sources.list.d; grep -n background_image /m/boot/grub/grub.cfg; "
+               "chroot /m apt-get update 2>&1 | tail -4; chroot /m apt-config dump | grep Periodic; chroot /m unattended-upgrade --dry-run -v 2>&1 | tail -12; "
+               "chroot /m apt list --upgradable 2>/dev/null; echo MAJ-FAIT; umount -R /m", 300)
 print("INSTALL", verif, flush=True)
 (SORTIE / "journal.txt").write_text(verif)
 vm.sh("sync"); vm.fin()
