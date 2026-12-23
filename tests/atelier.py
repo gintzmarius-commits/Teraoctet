@@ -22,6 +22,25 @@ def note(titre, texte):
 
 
 PETIT = "installeur" in sys.argv
+if PETIT:
+    # L'ISO telle quelle, demarree plusieurs fois a froid ; l'extension raconte ses vols.
+    V = "/usr/share/gnome-shell/extensions/teraoctet@teraoctet/vols.js"
+    ESPION = ("sed -i -e 's/^    finit() {$/    finit() { console.log(\"TERA finit \" + JSON.stringify([this.B, this.W, this.H, this.an.s.w.v, this.clone.width, this.acteur.width, this.acteur.height, this.acteur.x, this.acteur.y]));/' "
+              "-e 's/^    arrive() {$/    arrive() { console.log(\"TERA arrive\");/' -e 's/^    mesure() {$/    mesure() { console.log(\"TERA mesure \" + JSON.stringify(cadreDe(this.fen)));/' "
+              "-e 's/^    regle() {$/    regle() { { const b = this.fen.get_buffer_rect(), a = this.surface; console.log(\"TERA coins \" + [b.x, b.y, b.width, b.height, a.x, a.y, a.width, a.height, a.scale_x]); }/' " + V)
+    for essai in range(5):
+        p = f"/tmp/petit{essai}.qcow2"
+        subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", p, "30G"], check=True)
+        vm = VM(f"petit{essai}", disque=p, taille=(1366, 768))
+        vm.pret()
+        if essai:
+            note("espion", vm.sh("systemctl stop gdm; " + ESPION + "; grep -c TERA " + V + "; systemctl start gdm")); time.sleep(8); vm.pret()
+        time.sleep(25); vm.clic(1366 // 2 + 187, 768 - 56); debut = time.time()
+        while time.time() - debut < 34:
+            vm.capture(f"p{essai}-{(time.time() - debut) * 10:03.0f}"); time.sleep(1.5)
+        vm.souris(500, 300); time.sleep(2); vm.capture(f"p{essai}-souris")
+        note(f"essai {essai}", vm.sh("journalctl -b --no-pager -o short-precise | grep -E 'TERA|JS ERROR' | tail -60")); vm.fin()
+    (SORTIE / "journal.txt").write_text("\n".join(journal)); sys.exit()
 vm = VM("atelier", disque=DISQUE, options=GREFFE, taille=(1366, 768) if PETIT else (1920, 1080))
 vm.pret(); time.sleep(10)
 note("greffe", vm.sh(CHARGER, 420))
