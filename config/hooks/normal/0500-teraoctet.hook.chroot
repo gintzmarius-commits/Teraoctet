@@ -61,7 +61,8 @@ glib-compile-schemas /usr/share/glib-2.0/schemas
 rm -rf /tmp/WhiteSur-* /tmp/blur-my-shell /tmp/compiz-alike-magic-lamp-effect
 
 # Les reglages GNOME pointent sur ces fichiers : mieux vaut echouer ici que livrer une ISO sans theme.
-test -f /usr/share/themes/WhiteSur-Light/gnome-shell/gnome-shell.css
+test -d /usr/share/themes/WhiteSur-Light/gtk-3.0
+test -f /usr/share/themes/WhiteSur-Dark/gnome-shell/gnome-shell.css
 test -d /usr/share/icons/WhiteSur-cursors/cursors
 cmp /usr/share/icons/WhiteSur/apps/scalable/org.gnome.Nautilus.svg $T/fichiers.svg
 cmp /usr/share/icons/WhiteSur/apps/scalable/org.gnome.Software.svg $T/logiciels.svg
@@ -110,6 +111,8 @@ G
 # --- Magasin d'applis : Flathub pret a l'emploi ---
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remotes --system | grep -q flathub
+# Les applis Flathub lisent aussi le style "verre" des fenetres.
+flatpak override --system --filesystem=xdg-config/gtk-4.0:ro
 
 # --- Installeur Calamares aux couleurs de Teraoctet ---
 sed -i 's/^branding:.*/branding: teraoctet/' /etc/calamares/settings.conf

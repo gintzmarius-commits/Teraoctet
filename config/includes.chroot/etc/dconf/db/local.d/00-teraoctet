@@ -29,7 +29,8 @@ enabled-extensions=['user-theme@gnome-shell-extensions.gcampax.github.com', 'das
 favorite-apps=['org.gnome.Nautilus.desktop', 'firefox-esr.desktop', 'org.gnome.Software.desktop', 'org.gnome.Console.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Settings.desktop', 'calamares-install-debian.desktop']
 
 [org/gnome/shell/extensions/user-theme]
-name='WhiteSur-Light'
+# Barre et menus en verre fonce : il faut les textes clairs du theme sombre, meme en mode clair.
+name='WhiteSur-Dark'
 
 [org/gnome/shell/extensions/dash-to-dock]
 dock-position='BOTTOM'
@@ -52,7 +53,7 @@ y-tiles=20.0
 # Version des reglages ci-dessous : sans elle, l'extension tente une migration et plante.
 settings-version=15
 rounded-blur-notice-dismissed=true
-pipelines={'teraoctet': {'name': <'Verre'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'teraoctet_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'teraoctet_r'>, 'params': <{'blur_radius': <4.0>, 'tint': <0.12>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'menu_clair': {'name': <'Verre des menus'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'menu_clair_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'menu_clair_r'>, 'params': <{'blur_radius': <16.0>, 'tint': <0.5>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'menu_sombre': {'name': <'Verre des menus (sombre)'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'menu_sombre_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'menu_sombre_r'>, 'params': <{'blur_radius': <16.0>, 'tint': <0.5>, 'tint_color': <(0.1, 0.1, 0.12, 1.0)>}>}>]>}, 'fenetre': {'name': <'Verre des fenetres'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'fenetre_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'fenetre_r'>, 'params': <{'blur_radius': <28.0>, 'tint': <0.05>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'pipeline_default': {'name': <'Flou'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_default_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <0.7>}>}>]>}, 'pipeline_default_light': {'name': <'Flou clair'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_default_light_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <1.0>}>}>]>}, 'pipeline_backdrop': {'name': <'Arriere-plan'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_backdrop_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <0.85>}>}>]>}}
+pipelines={'teraoctet': {'name': <'Verre'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'teraoctet_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'teraoctet_r'>, 'params': <{'blur_radius': <4.0>, 'tint': <0.12>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'menu_clair': {'name': <'Verre des menus'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'menu_clair_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'menu_clair_r'>, 'params': <{'blur_radius': <16.0>, 'tint': <0.5>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'menu_sombre': {'name': <'Verre des menus (sombre)'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'menu_sombre_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'menu_sombre_r'>, 'params': <{'blur_radius': <16.0>, 'tint': <0.35>, 'tint_color': <(0.1, 0.1, 0.12, 1.0)>}>}>]>}, 'fenetre': {'name': <'Verre des fenetres'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'fenetre_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'fenetre_r'>, 'params': <{'blur_radius': <28.0>, 'tint': <0.05>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'pipeline_default': {'name': <'Flou'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_default_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <0.7>}>}>]>}, 'pipeline_default_light': {'name': <'Flou clair'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_default_light_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <1.0>}>}>]>}, 'pipeline_backdrop': {'name': <'Arriere-plan'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_backdrop_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <0.85>}>}>]>}}
 
 [org/gnome/shell/extensions/blur-my-shell/panel]
 pipeline-light='teraoctet'
@@ -90,4 +91,16 @@ pipeline-dark='fenetre'
 opacity=255
 dynamic-opacity=false
 blur-on-overview=true
-whitelist=['org.gnome.*']
+# Toutes les fenetres, sauf celles toujours opaques (navigateur, video, jeux) ou le flou couterait pour rien.
+enable-all=true
+blacklist=['firefox*', 'chrom*', 'google-chrome*', 'steam*', '*.exe', 'mpv', 'vlc', 'org.videolan.VLC', 'discord']
+
+# Console en verre : la palette d'origine, avec un fond translucide.
+[org/gnome/Console]
+transparency=true
+livery='7e4a0c7e-0000-4000-8000-7e4a0c7e0002'
+custom-liveries={'7e4a0c7e-0000-4000-8000-7e4a0c7e0002': <{'uuid': <'7e4a0c7e-0000-4000-8000-7e4a0c7e0002'>, 'name': <'Teraoctet'>, 'night': <{'foreground': <(1.0, 1.0, 1.0)>, 'background': <(0.08, 0.08, 0.1)>, 'transparency': <0.4>, 'colours': <[(0.141, 0.122, 0.192), (0.753, 0.110, 0.157), (0.180, 0.761, 0.494), (0.961, 0.761, 0.067), (0.118, 0.471, 0.894), (0.596, 0.255, 0.733), (0.039, 0.725, 0.863), (0.753, 0.749, 0.737), (0.369, 0.361, 0.392), (0.929, 0.200, 0.231), (0.341, 0.890, 0.537), (0.973, 0.894, 0.361), (0.318, 0.631, 1.000), (0.753, 0.380, 0.796), (0.310, 0.824, 0.992), (0.965, 0.961, 0.957)]>}>, 'day': <{'foreground': <(0.0, 0.0, 0.0)>, 'background': <(1.0, 1.0, 1.0)>, 'transparency': <0.35>, 'colours': <[(0.141, 0.122, 0.192), (0.753, 0.110, 0.157), (0.180, 0.761, 0.494), (0.961, 0.761, 0.067), (0.118, 0.471, 0.894), (0.596, 0.255, 0.733), (0.039, 0.725, 0.863), (0.753, 0.749, 0.737), (0.369, 0.361, 0.392), (0.929, 0.200, 0.231), (0.341, 0.890, 0.537), (0.973, 0.894, 0.361), (0.318, 0.631, 1.000), (0.753, 0.380, 0.796), (0.310, 0.824, 0.992), (0.965, 0.961, 0.957)]>}>}>}
+
+# Sans cela, l'editeur peint sa barre d'une couleur opaque.
+[org/gnome/TextEditor]
+recolor-window=false
