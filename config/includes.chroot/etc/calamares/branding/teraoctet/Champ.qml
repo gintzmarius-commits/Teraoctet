@@ -9,6 +9,19 @@ Rectangle {
     property string invite: ""
     property alias saisie: saisie
     signal change(string texte)
+
+    // La page est une fenetre dans la fenetre de Calamares. A chaque clic, GNOME rend le clavier a celle
+    // du dehors : la case le redemande, sinon un clic sur deux ne sert a rien.
+    function prend() { saisie.forceActiveFocus(); reprise.reste = 5; reprise.restart() }
+    Timer {
+        id: reprise
+        property int reste: 0
+        interval: 80; repeat: true
+        onTriggered: {
+            if (!saisie.activeFocus && saisie.focus) f.Window.window.requestActivate()
+            if (--reste <= 0) stop()
+        }
+    }
     width: parent ? parent.width : 480
     height: 58
     radius: 20
@@ -32,9 +45,8 @@ Rectangle {
         echoMode: f.secret ? TextInput.Password : TextInput.Normal
         onTextEdited: f.change(text)
         onActiveFocusChanged: console.log("FOCUS", f.invite, activeFocus, focus)
+        onVisibleChanged: if (!visible) reprise.stop()
         HoverHandler { cursorShape: Qt.IBeamCursor }
-        PointHandler { onActiveChanged: console.log("FOCUS appui", f.invite, active) }
-        readonly property bool fen: Window.active
-        onFenChanged: console.log("FOCUS fenetre", f.invite, fen)
+        PointHandler { onActiveChanged: if (active) f.prend() }
     }
 }

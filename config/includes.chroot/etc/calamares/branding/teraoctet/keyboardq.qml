@@ -9,7 +9,7 @@ Rectangle {
     property string langue: Qt.locale().name.substring(0, 2)
     readonly property bool fr: langue === "fr"
     readonly property var noms: Claviers.noms[langue] || ({})
-    function onActivate() { langue = Qt.locale().name.substring(0, 2); gauche.montre(); essai.saisie.forceActiveFocus() }
+    function onActivate() { langue = Qt.locale().name.substring(0, 2); gauche.montre(); essai.prend() }
 
     Column {
         anchors { fill: parent; margins: 24; leftMargin: parent.width / 2 - 320; rightMargin: parent.width / 2 - 320 }

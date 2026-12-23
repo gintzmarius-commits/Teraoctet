@@ -6,7 +6,7 @@ Rectangle {
     id: page
     color: "white"
     property bool fr: Qt.locale().name.substring(0, 2) === "fr"
-    function onActivate() { fr = Qt.locale().name.substring(0, 2) === "fr"; nom.saisie.forceActiveFocus() }
+    function onActivate() { fr = Qt.locale().name.substring(0, 2) === "fr"; nom.prend() }
 
     Column {
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 24 }
