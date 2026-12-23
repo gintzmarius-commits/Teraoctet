@@ -44,7 +44,6 @@ Rectangle {
         font.pixelSize: 18
         echoMode: f.secret ? TextInput.Password : TextInput.Normal
         onTextEdited: f.change(text)
-        onActiveFocusChanged: console.log("FOCUS", f.invite, activeFocus, focus)
         onVisibleChanged: if (!visible) reprise.stop()
         HoverHandler { cursorShape: Qt.IBeamCursor }
         PointHandler { onActiveChanged: if (active) f.prend() }
