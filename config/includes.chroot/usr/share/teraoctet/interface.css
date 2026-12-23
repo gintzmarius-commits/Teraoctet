@@ -23,7 +23,7 @@ placessidebar row image.sidebar-icon { color: var(--accent-color); }
 .sidebar-pane .navigation-sidebar > row:selected .dim-label { opacity: 1; }
 
 /* Le titre, tronque a cote des pastilles, repete celui du contenu. */
-.sidebar-pane headerbar windowtitle { opacity: 0; }
+.sidebar-pane headerbar .title { opacity: 0; }
 
 /* Parametres : une tuile de couleur par reglage. */
 .sidebar-pane list.navigation-sidebar > row > grid > image {
