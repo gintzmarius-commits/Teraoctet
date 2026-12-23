@@ -641,7 +641,11 @@ export class Dock {
             return;
         this.bloque = Main.sessionMode.isLocked || Main.sessionMode.currentMode !== 'user';
         const fs = this._fenetres(), dessus = fs.at(-1);
-        this.plein = !!dessus && (dessus.maximized_vertically && dessus.maximized_horizontally || dessus.is_fullscreen());
+        const plein = !!dessus && (dessus.maximized_vertically && dessus.maximized_horizontally || dessus.is_fullscreen());
+        // Petit écran (vieux PC) : une fenêtre trop haute pour tenir au-dessus du dock compte comme un plein écran,
+        // sinon il couvre ses boutons.
+        const e = this.ecran;
+        this.plein = plein || !!dessus && e.height < 900 * this.S && dessus.get_frame_rect().height > this.haut - e.y - Main.panel.height;
         const cache = this.plein && !this.montre && !this.panneau;
         this.anY.va({y: cache ? FUITE * this.S : 0}, vie().ui);
         this.anY.dessin(this.anY.s);
@@ -676,7 +680,7 @@ export class Dock {
         } else {
             this.anP.va({op: 0}, [.25, 1]);
         }
-        this.suivi?.(this.plein, actif);
+        this.suivi?.(plein, actif);
     }
 
     _pastille(s) {
