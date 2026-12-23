@@ -114,7 +114,7 @@ G
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remotes --system | grep -q flathub
 # Les applis Flathub lisent aussi le style "verre" des fenetres.
-flatpak override --system --filesystem=xdg-config/gtk-4.0:ro
+flatpak override --system --filesystem=xdg-config/gtk-4.0:ro --filesystem=/run/teraoctet:ro
 
 # --- Installeur Calamares aux couleurs de Teraoctet ---
 sed -i 's/^branding:.*/branding: teraoctet/' /etc/calamares/settings.conf
@@ -133,6 +133,8 @@ grep -q '^NAME="Teraoctet"' /etc/os-release
 
 # --- Reglages GNOME par defaut (fichiers dans /etc/dconf) ---
 dconf update
+chmod 755 /usr/libexec/teraoctet-graphismes
+systemctl enable teraoctet-graphismes.service
 
 # --- Menage : outils de construction inutiles au quotidien ---
 apt-get purge -y git make gettext sassc libxml2-utils libglib2.0-dev-bin librsvg2-bin

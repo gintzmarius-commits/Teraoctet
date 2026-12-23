@@ -1,0 +1,11 @@
+[Unit]
+Description=Choix des effets graphiques de Teraoctet
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/teraoctet-graphismes
+
+[Install]
+WantedBy=graphical.target

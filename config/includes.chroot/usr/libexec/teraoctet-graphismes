@@ -1,0 +1,33 @@
+#!/bin/sh
+# Avant l'ouverture du bureau : verre complet, ou verre leger si le PC est ancien.
+# Pour forcer : ajouter teraoctet=leger ou teraoctet=verre aux options de demarrage.
+set -eu
+faible=0 forte=0
+for d in /sys/bus/pci/devices/*; do
+    case "$(cat "$d/class")" in 0x03*) ;; *) continue ;; esac
+    # Pilotes libres des NVIDIA et des anciennes AMD : trop fragiles pour les gros effets.
+    case "$(modprobe -R "$(cat "$d/modalias")" 2>/dev/null || true)" in
+        *nouveau*|*radeon*) faible=1 ;;
+        *) forte=1 ;;
+    esac
+done
+leger=0
+[ $faible = 1 ] && [ $forte = 0 ] && leger=1
+grep -qw avx2 /proc/cpuinfo || leger=1   # processeur d'avant 2013-2015
+case " $(cat /proc/cmdline) " in
+    *" nomodeset "*|*" teraoctet=leger "*) leger=1 ;;
+    *" teraoctet=verre "*) leger=0 ;;
+esac
+
+mkdir -p /run/teraoctet
+rm -f /run/teraoctet/*
+F=/etc/dconf/db/local.d/50-leger
+if [ $leger = 1 ]; then
+    touch /run/teraoctet/leger
+    cp /usr/share/teraoctet/leger.dconf $F
+else
+    cp /usr/share/teraoctet/verre.css /run/teraoctet/
+    rm -f $F
+fi
+dconf update
+echo "mode : $([ $leger = 1 ] && echo leger || echo verre)"

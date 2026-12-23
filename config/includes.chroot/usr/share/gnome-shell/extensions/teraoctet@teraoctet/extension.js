@@ -32,18 +32,15 @@ export default class Teraoctet extends Extension {
         if (Main.sessionMode.isGreeter)
             return;
 
-        // Mode de secours (carte graphique mal reconnue) : ni flou ni animations.
-        const [, cmdline] = GLib.file_get_contents('/proc/cmdline');
-        const secours = new TextDecoder().decode(cmdline).includes('nomodeset');
+        // PC ancien : voir /usr/libexec/teraoctet-graphismes.
+        const leger = GLib.file_test('/run/teraoctet/leger', GLib.FileTest.EXISTS);
         // Le bureau d'abord : la vue d'ensemble s'ouvre parfois malgre le reglage du dock.
         this._pretId = Main.layoutManager.connect('startup-complete', () => {
             Main.overview.hide();
-            if (secours)
-                Main.extensionManager.disableExtension('blur-my-shell@aunetx');
         });
 
         // GNOME coupe ses animations sans carte graphique (machine virtuelle) : on les garde.
-        this._sansGpu = !secours && !global.backend.is_rendering_hardware_accelerated();
+        this._sansGpu = !leger && !global.backend.is_rendering_hardware_accelerated();
         if (this._sansGpu)
             St.Settings.get().uninhibit_animations();
 

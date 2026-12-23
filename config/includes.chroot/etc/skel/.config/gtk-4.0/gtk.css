@@ -1,10 +1,2 @@
-/* Verre dans les fenetres : le fond laisse voir le flou de Blur my Shell, le texte reste opaque. */
-window.background { background-color: alpha(var(--window-bg-color), 0.60); }
-.sidebar-pane, .content-pane { background-color: transparent; }
-.view, columnview, gridview, listview { background-color: alpha(var(--view-bg-color), 0.35); }
-window .top-bar.raised { background-color: alpha(var(--headerbar-bg-color), 0.45); }
-
-/* Console */
-window.terminal-window.translucent { background-color: transparent; }
-window.terminal-window .top-bar { background-color: alpha(var(--headerbar-bg-color), 0.55); }
-window.terminal-window vte-terminal { opacity: 0.82; }
+/* Absent sur les PC anciens : les fenetres restent opaques (voir /usr/libexec/teraoctet-graphismes). */
+@import url("file:///run/teraoctet/verre.css");

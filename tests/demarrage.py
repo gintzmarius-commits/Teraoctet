@@ -17,3 +17,13 @@ for nom, uefi in (("bios", False), ("uefi", True)):
     vm.touches("down"); time.sleep(1); vm.capture(f"63-{nom}-secours-choisi"); vm.touches("ret")
     time.sleep(100); vm.capture(f"64-{nom}-secours-bureau")
     vm.fin()
+
+# Verre leger des PC anciens.
+vm = VM("leger", extra="teraoctet=leger")
+vm.pret(); time.sleep(25)
+vm.lancer("nautilus"); time.sleep(8); vm.capture("65-leger-fichiers")
+vm.clic(1860, 14); time.sleep(3); vm.capture("66-leger-menu")
+etat = vm.sh("systemctl status teraoctet-graphismes --no-pager | tail -4; ls /run/teraoctet") + vm.user(
+    "bash -c 'for e in $(gnome-extensions list --enabled); do gnome-extensions info $e | grep -E \"State|@\"; done'")
+print("LEGER", etat, flush=True)
+vm.fin()
