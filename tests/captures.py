@@ -44,9 +44,10 @@ vm.user("gsettings reset org.gnome.desktop.interface color-scheme"); time.sleep(
 vm.clic(1079, 1044)
 # Rebond : hauteur du haut du T blanc de l'icone sur chaque image.
 hauteurs = []
-for t, px in vm.rafale(16):
+for t, px in vm.rafale(120):
     y = next((y for y in range(1000, 1060) if min(px[(y * L + 1079) * 3:(y * L + 1079) * 3 + 3]) > 240), None)
-    hauteurs.append((round(t, 2), y))
+    if not hauteurs or hauteurs[-1][1] != y:
+        hauteurs.append((round(t, 2), y))
 print("REBOND", hauteurs, flush=True)
 time.sleep(20); vm.capture("16-installeur")
 

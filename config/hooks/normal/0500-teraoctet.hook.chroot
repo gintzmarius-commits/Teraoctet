@@ -79,6 +79,8 @@ echo '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/199
 rsvg-convert "$W/cadre.svg" -o "$W/connexion.png"
 rm "$W/flou.png" "$W/cadre.svg"
 install -D -m 644 "$B/logo.svg" /usr/share/icons/hicolor/scalable/apps/teraoctet.svg
+# Photo de profil des nouveaux comptes, a la place du logo Debian.
+cp --remove-destination "$B/logo.png" /etc/skel/.face
 
 # --- Animation de demarrage ---
 P=/usr/share/plymouth/themes
