@@ -1,2 +1,3 @@
-/* Absent sur les PC anciens : les fenetres restent opaques (voir /usr/libexec/teraoctet-graphismes). */
+/* Deposes au demarrage par /usr/libexec/teraoctet-graphismes ; verre.css manque sur les PC anciens. */
+@import url("file:///run/teraoctet/interface.css");
 @import url("file:///run/teraoctet/verre.css");

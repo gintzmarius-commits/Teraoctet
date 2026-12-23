@@ -3,7 +3,9 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import * as AppDisplay from 'resource:///org/gnome/shell/ui/appDisplay.js';
+import * as LoginDialog from 'resource:///org/gnome/shell/gdm/loginDialog.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as UserWidget from 'resource:///org/gnome/shell/ui/userWidget.js';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const OUVERTURE_MS = 280;
@@ -28,9 +30,18 @@ function rebond(icone, hauteur, reste) {
 
 export default class Teraoctet extends Extension {
     enable() {
-        // Sur l'ecran de connexion, seule la feuille de style sert.
-        if (Main.sessionMode.isGreeter)
+        // Ecran de connexion : photo ronde au centre, nom dessous.
+        if (Main.sessionMode.isGreeter) {
+            this._injections = new InjectionManager();
+            this._injections.overrideMethod(UserWidget.UserWidget.prototype, '_init', init => function (user) {
+                init.call(this, user, Clutter.Orientation.VERTICAL);
+            });
+            this._injections.overrideMethod(LoginDialog.LoginDialog.prototype, '_showUserList', montrer => function () {
+                montrer.call(this);
+                this._notListedButton.x_align = Clutter.ActorAlign.CENTER;
+            });
             return;
+        }
 
         // PC ancien : voir /usr/libexec/teraoctet-graphismes.
         const leger = GLib.file_test('/run/teraoctet/leger', GLib.FileTest.EXISTS);

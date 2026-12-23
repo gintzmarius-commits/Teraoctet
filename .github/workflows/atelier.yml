@@ -1,0 +1,31 @@
+# Essai rapide du style : pousser sur la branche "atelier". Voir tests/atelier.py.
+name: Atelier
+
+on:
+  push:
+    branches: [atelier]
+
+jobs:
+  atelier:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: teraoctet-iso
+          run-id: 51353535638  # derniere ISO construite (gardee 7 jours)
+          github-token: ${{ github.token }}
+      - run: |
+          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui
+          mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
+          sudo python3 tests/atelier.py teraoctet-amd64.hybrid.iso /tmp/iso captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atelier
+          path: captures
+          retention-days: 3

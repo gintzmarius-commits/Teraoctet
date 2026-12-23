@@ -52,3 +52,6 @@ sassc
 libxml2-utils
 libglib2.0-dev-bin
 librsvg2-bin
+
+# Lettres sur le clavier dessine dans l'installeur (ckbcomp)
+console-setup

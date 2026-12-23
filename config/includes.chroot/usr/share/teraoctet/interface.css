@@ -1,0 +1,59 @@
+/* Style des fenetres GNOME, sur tous les PC. Le verre vient en plus (verre.css). */
+
+/* Pastilles de fenetre : le signe n'apparait qu'au survol. */
+windowcontrols { border-spacing: 0; }
+windowcontrols > button { min-width: 14px; padding: 0 4px; margin: 0; background: none; box-shadow: none; }
+windowcontrols > button > image {
+  min-width: 14px; min-height: 14px; padding: 0; border-radius: 99px; -gtk-icon-size: 10px;
+  color: transparent; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%);
+}
+windowcontrols > button.close > image { background-color: #ff5f57; }
+windowcontrols > button.minimize > image { background-color: #febc2e; }
+windowcontrols > button.maximize > image { background-color: #28c840; }
+windowcontrols:hover > button > image { color: rgb(0 0 0 / 65%); }
+windowcontrols > button:active > image { filter: brightness(0.8); }
+window:backdrop windowcontrols:not(:hover) > button > image { background-color: rgb(128 128 128 / 35%); }
+
+/* Barre laterale : icones de couleur, ligne choisie en bleu. */
+.navigation-sidebar > row { border-radius: 9px; }
+.sidebar-pane .navigation-sidebar > row image,
+placessidebar row image.sidebar-icon { color: var(--accent-color); }
+.sidebar-pane .navigation-sidebar > row:selected { background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
+.sidebar-pane .navigation-sidebar > row:selected image { color: var(--accent-fg-color); }
+.sidebar-pane .navigation-sidebar > row:selected .dim-label { opacity: 1; }
+
+/* Parametres : une tuile de couleur par reglage. */
+.sidebar-pane list.navigation-sidebar > row > grid > image {
+  color: white; background-color: #0a78e8; border-radius: 7px; padding: 5px; margin: -5px 0 -5px -2px;
+}
+.sidebar-pane list.navigation-sidebar > row:nth-child(6n+2) > grid > image { background-color: #3a62e0; }
+.sidebar-pane list.navigation-sidebar > row:nth-child(6n+3) > grid > image { background-color: #7a4fe0; }
+.sidebar-pane list.navigation-sidebar > row:nth-child(6n+4) > grid > image { background-color: #e0445f; }
+.sidebar-pane list.navigation-sidebar > row:nth-child(6n+5) > grid > image { background-color: #1f9a55; }
+.sidebar-pane list.navigation-sidebar > row:nth-child(6n) > grid > image { background-color: #6b6f7b; }
+
+/* Menus : la ligne survolee est pleine, comme un bouton. */
+popover.menu modelbutton:hover, popover.menu modelbutton:selected { background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
+popover.menu modelbutton { border-radius: 8px; }
+
+/* Champs de recherche en capsule. */
+entry.search { border-radius: 99px; }
+
+/* Logiciels */
+.featured-carousel, .featured-tile { border-radius: 18px; }
+.category-tile, .category-tile:hover, .category-tile:active { font-weight: 700; color: white; }
+.category-tile.category-tile-iconless, .category-tile.category-tile-iconless:hover { color: inherit; font-weight: 600; }
+.category-tile { border-radius: 14px; }
+.category-tile.category-create { background: linear-gradient(#f0537a, #c92f5c); }
+.category-tile.category-work { padding: 20px 10px; background: linear-gradient(#2f8bf5, #0a5bd6); }
+.category-tile.category-play { background: linear-gradient(#8a68f5, #5a3fdc); }
+.category-tile.category-socialize { background: linear-gradient(#e87524, #c4500f); }
+.category-tile.category-learn { background: linear-gradient(#23a562, #137a45); }
+.category-tile.category-develop { background: linear-gradient(#626978, #3b4050); }
+.category-tile:hover { filter: brightness(1.08); }
+.category-tile:active { filter: brightness(0.92); }
+listview.magasin { background: none; }
+listview.magasin > row { min-height: 0; padding: 0; margin: 1px 0; }
+listview.magasin > row > box { padding: 8px 10px; border-spacing: 10px; }
+listview.magasin .badge { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 0 7px; background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
+listview.magasin > row:selected .badge { background-color: white; color: var(--accent-bg-color); }

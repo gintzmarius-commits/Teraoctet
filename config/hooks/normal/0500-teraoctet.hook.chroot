@@ -5,7 +5,7 @@ set -ex
 # Absentes du chroot : sans USER ni TERM, l'installeur WhiteSur s'arrete sans message.
 export USER=root HOME=/root TERM=linux
 
-VERSION="2.2 (Mistral)"
+VERSION="3.0 (Aurore)"
 B=/etc/calamares/branding/teraoctet
 T=/usr/share/teraoctet
 
@@ -70,7 +70,7 @@ test -f "$X/blur-my-shell@aunetx/effects/refraction/refraction.js"
 test -f "$L/extension.js"
 
 # --- Images ---
-rsvg-convert -w 256 -h 256 "$B/logo.svg" -o "$B/logo.png"
+sh $T/preparer.sh
 W=/usr/share/backgrounds/teraoctet
 rsvg-convert "$W/default.svg" -o "$W/default.png"
 # Ecran de connexion : le meme fond, floute. Le flou assombrit les bords : on deborde puis on recadre.
@@ -79,8 +79,6 @@ echo '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/199
 rsvg-convert "$W/cadre.svg" -o "$W/connexion.png"
 rm "$W/flou.png" "$W/cadre.svg"
 install -D -m 644 "$B/logo.svg" /usr/share/icons/hicolor/scalable/apps/teraoctet.svg
-# Photo de profil des nouveaux comptes, a la place du logo Debian.
-cp --remove-destination "$B/logo.png" /etc/skel/.face
 
 # --- Animation de demarrage ---
 P=/usr/share/plymouth/themes

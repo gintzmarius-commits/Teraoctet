@@ -1,0 +1,7 @@
+#!/bin/sh
+# Logiciels avec la barre laterale de Teraoctet. Apres une mise a jour du programme,
+# le plan ne correspond peut-etre plus : on revient alors a la fenetre d'origine.
+P=/usr/share/teraoctet/logiciels
+[ "$(dpkg-query -W -f '${Version}' gnome-software)" = "$(cat $P/version)" ] &&
+    export G_RESOURCE_OVERLAYS=/org/gnome/Software=$P/plan
+exec /usr/bin/gnome-software.origine "$@"

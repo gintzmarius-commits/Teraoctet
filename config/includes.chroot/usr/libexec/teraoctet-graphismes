@@ -21,6 +21,7 @@ esac
 
 mkdir -p /run/teraoctet
 rm -f /run/teraoctet/*
+cp /usr/share/teraoctet/interface.css /run/teraoctet/
 F=/etc/dconf/db/local.d/50-leger
 if [ $leger = 1 ]; then
     touch /run/teraoctet/leger
