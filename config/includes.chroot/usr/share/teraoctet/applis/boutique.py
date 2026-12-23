@@ -80,9 +80,18 @@ CHOIX = {
 }
 RAYONS = [
     (T("Pour créer", "To create"), "org.gimp.GIMP org.blender.Blender org.darktable.Darktable org.shotcut.Shotcut org.musescore.MuseScore io.lmms.LMMS"),
-    (T("Pour l'école et le travail", "For school and work"), "org.mozilla.Thunderbird org.geogebra.GeoGebra net.ankiweb.Anki com.github.xournalpp.xournalpp md.obsidian.Obsidian com.visualstudio.code"),
+    (T("Pour l'école et le travail", "For school and work"), "net.thunderbird.Thunderbird org.mozilla.thunderbird org.geogebra.GeoGebra net.ankiweb.Anki com.github.xournalpp.xournalpp md.obsidian.Obsidian com.visualstudio.code"),
     (T("Pour discuter", "To chat"), "com.discordapp.Discord org.signal.Signal us.zoom.Zoom im.riot.Riot com.slack.Slack com.rtosta.zapzap"),
 ]
+# Deux mots en francais pour chaque appli mise en avant : Flathub n'a souvent que l'anglais.
+GENRES = {} if not FR else {
+    "org.gimp.GIMP": "Retouche photo", "org.blender.Blender": "Création 3D", "org.darktable.Darktable": "Photos RAW", "org.shotcut.Shotcut": "Montage vidéo facile", "org.musescore.MuseScore": "Partitions", "io.lmms.LMMS": "Composer de la musique",
+    "net.thunderbird.Thunderbird": "Mails", "org.mozilla.thunderbird": "Mails", "org.geogebra.GeoGebra": "Maths et géométrie", "net.ankiweb.Anki": "Cartes pour réviser", "com.github.xournalpp.xournalpp": "Notes au stylet", "md.obsidian.Obsidian": "Notes reliées", "com.visualstudio.code": "Éditeur de code",
+    "com.discordapp.Discord": "Salons vocaux et texte", "org.signal.Signal": "Messagerie privée", "us.zoom.Zoom": "Visioconférence", "im.riot.Riot": "Messagerie libre", "com.slack.Slack": "Messagerie d'équipe", "com.rtosta.zapzap": "WhatsApp sur le PC",
+    "com.valvesoftware.Steam": "Ta bibliothèque Steam", "org.luanti.luanti": "Monde de blocs", "org.supertuxproject.SuperTux": "Jeu de plateforme", "com.play0ad.zeroad": "Stratégie antique", "org.hedgewars.Hedgewars": "Bataille de hérissons", "org.openttd.OpenTTD": "Réseaux de transport",
+    "org.xonotic.Xonotic": "Jeu de tir rapide", "io.github.endless_sky.endless_sky": "Exploration spatiale", "com.github.Anuken.Mindustry": "Usines et défense", "com.heroicgameslauncher.hgl": "Jeux Epic, GOG et Amazon", "net.lutris.Lutris": "Tous tes jeux réunis",
+}
+NOMS = {"org.gimp.GIMP": "GIMP", "org.darktable.Darktable": "Darktable", "org.signal.Signal": "Signal"}
 JEUX = "net.supertuxkart.SuperTuxKart com.valvesoftware.Steam org.luanti.luanti org.supertuxproject.SuperTux com.play0ad.zeroad org.hedgewars.Hedgewars org.openttd.OpenTTD org.xonotic.Xonotic io.github.endless_sky.endless_sky com.github.Anuken.Mindustry com.heroicgameslauncher.hgl net.lutris.Lutris"
 ONGLETS = [("decouvrir", T("Découvrir", "Discover")), ("jeux", T("Jeux", "Games")), ("installees", T("Installées", "Installed")), ("maj", T("Mises à jour", "Updates"))]
 CACHE = os.path.join(GLib.get_user_cache_dir(), "teraoctet", "boutique.json")
@@ -229,7 +238,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             return CHOIX[i]
         a = self.applis.get(i)
         if a:
-            return a["nom"], a["quoi"], a["qui"], a["licence"], a["texte"]
+            return NOMS.get(i, a["nom"]), GENRES.get(i, a["quoi"]), a["qui"], a["licence"], a["texte"]
         n = self.installees.get(i, (i, "", ""))
         return n[0], n[1], "", "", n[1]
 

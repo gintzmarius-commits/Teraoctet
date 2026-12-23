@@ -1,10 +1,12 @@
 # Teraoctet
 
-Un Linux léger et beau, façon macOS, basé sur Debian 13 et GNOME.
+Un Linux léger et beau, basé sur Debian 13 et GNOME, avec son propre bureau.
 
-- Thème WhiteSur (fenêtres, icônes, curseurs), dock en bas, police Inter
-- Installeur graphique Calamares aux couleurs de Teraoctet
-- Tourne sur PC 64 bits, anciens ou récents (4 Go de RAM conseillés)
+- **Bureau** : dock en verre qui s'efface en plein écran, panneau des applis, toutes les fenêtres d'un geste, animations à ressorts entre l'icône et la fenêtre
+- **Fenêtres** blanches (ou noires), coins ronds, boutons rouge, jaune et vert en haut à gauche partout
+- **Applis maison** : Boutique (Flathub et fichiers `.deb`), Paramètres, Photos
+- **Installeur** Calamares avec ses propres pages
+- Tourne sur PC 64 bits, anciens ou récents (4 Go de RAM conseillés) ; sur un vieux PC le dock se passe de flou
 
 ## Construire l'ISO
 
@@ -16,13 +18,24 @@ Comptez 30 à 60 minutes, puis téléchargez `teraoctet-iso` en bas de la page d
 
 En local (Debian trixie, en root) : `sh ./build.sh`
 
+Un push sur `atelier` greffe les fichiers sur la dernière ISO et la photographie, sans tout reconstruire (`tests/atelier.py`).
+
 ## Structure
+
+Tout ce qui finit dans le système est sous `config/includes.chroot/`.
 
 | Fichier | Rôle |
 |---|---|
 | `build.sh` | Options de construction (live-build) |
 | `config/package-lists/teraoctet.list.chroot` | Paquets installés |
-| `config/hooks/normal/0500-teraoctet.hook.chroot` | Thème, installeur, nom du système |
-| `config/includes.chroot/etc/dconf/db/local.d/00-teraoctet` | Réglages GNOME par défaut (dock, thème, polices) |
-| `config/includes.chroot/etc/calamares/branding/teraoctet/` | Logo et couleurs de l'installeur |
-| `config/includes.chroot/usr/share/backgrounds/teraoctet/` | Fond d'écran |
+| `config/hooks/normal/0500-teraoctet.hook.chroot` | Démarrage, Flathub, nom du système |
+| `usr/share/teraoctet/preparer.sh` | Fabrique icônes, images et styles, règle l'installeur |
+| `usr/share/teraoctet/icones.py` | Dessine toutes les icônes |
+| `usr/share/teraoctet/interface.css` | Style des fenêtres GTK 4 (`usr/share/themes/Teraoctet` pour GTK 3) |
+| `usr/share/teraoctet/applis/` | Boutique, Paramètres, Photos |
+| `usr/share/gnome-shell/extensions/teraoctet@teraoctet/` | Dock, panneau des applis, barre, animations ; `feuille.css` pour les couleurs |
+| `usr/share/glib-2.0/schemas/org.teraoctet.gschema.xml` | Réglages propres à Teraoctet |
+| `etc/dconf/db/local.d/00-teraoctet` | Réglages par défaut du bureau |
+| `etc/calamares/branding/teraoctet/` | Pages de l'installeur |
+
+La police Figtree est sous licence SIL OFL 1.1 (`usr/share/fonts/truetype/figtree/OFL.txt`).

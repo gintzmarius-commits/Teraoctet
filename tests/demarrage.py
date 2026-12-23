@@ -18,7 +18,7 @@ for nom, uefi in (("bios", False), ("uefi", True)):
     time.sleep(100); vm.capture(f"64-{nom}-secours-bureau")
     vm.fin()
 
-# Verre leger des PC anciens.
+# Dock sans flou des PC anciens.
 vm = VM("leger", extra="teraoctet=leger")
 vm.pret(); time.sleep(25)
 vm.lancer("nautilus"); time.sleep(8); vm.capture("65-leger-fichiers")

@@ -1,5 +1,5 @@
 /* Style du bureau. preparer.sh en tire stylesheet-light.css et stylesheet-dark.css :
-   chaque @nom@ devient la couleur claire ou sombre. */
+   chaque nom entre arobases devient la couleur claire ou sombre. */
 
 /* Dock */
 .teraoctet-dock-ombre { border-radius: 30px; background-color: rgba(6,20,58,0.01); box-shadow: 0 12px 34px 0 rgba(6,20,58,0.22); }
