@@ -21,7 +21,8 @@ def note(titre, texte):
     print(journal[-1], flush=True)
 
 
-vm = VM("atelier", disque=DISQUE, options=GREFFE)
+PETIT = "installeur" in sys.argv
+vm = VM("atelier", disque=DISQUE, options=GREFFE, taille=(1366, 768) if PETIT else (1920, 1080))
 vm.pret(); time.sleep(10)
 note("greffe", vm.sh(CHARGER, 420))
 time.sleep(10); vm.pret(); time.sleep(20)
@@ -65,8 +66,14 @@ def installeur():
     (SORTIE / "journal.txt").write_text("\n".join(journal))
 
 
-if "installeur" in sys.argv:
-    installeur(); vm.fin(); sys.exit()
+if PETIT:
+    for essai in "ab":
+        vm.clic(1366 // 2 + 187, 768 - 56); debut = time.time()
+        for _ in range(26):
+            vm.capture(f"p{essai}-{(time.time() - debut) * 10:03.0f}"); time.sleep(0.8)
+        if essai == "a":
+            time.sleep(10); vm.capture("pa-fin"); vm.sh("pkill calamares"); time.sleep(4)
+    erreurs("petit ecran"); (SORTIE / "journal.txt").write_text("\n".join(journal)); vm.fin(); sys.exit()
 
 vm.souris(960, 700); time.sleep(1); vm.capture("a0-bureau")
 vm.clic(L - 60, 17); time.sleep(2); vm.capture("a1-reglages-rapides"); vm.touches("esc"); time.sleep(1)
