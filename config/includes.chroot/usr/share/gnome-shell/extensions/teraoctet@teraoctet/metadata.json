@@ -1,0 +1,8 @@
+{
+  "uuid": "teraoctet@teraoctet",
+  "name": "Teraoctet",
+  "description": "Animations, points du dock et ecran de connexion de Teraoctet.",
+  "shell-version": ["48"],
+  "session-modes": ["user", "gdm"],
+  "url": "https://github.com/gintzmarius-commits/Teraoctet"
+}

@@ -29,3 +29,25 @@ jobs:
           retention-days: 7
           compression-level: 0
           if-no-files-found: error
+
+  # Demarre l'ISO dans une machine virtuelle et photographie le bureau.
+  captures:
+    needs: iso
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: teraoctet-iso
+      - name: Photographier le bureau
+        run: |
+          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui
+          mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
+          sudo python3 tests/captures.py teraoctet-amd64.hybrid.iso /tmp/iso captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures
+          path: captures
+          retention-days: 7

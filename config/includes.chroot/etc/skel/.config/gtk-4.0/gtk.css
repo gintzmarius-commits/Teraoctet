@@ -1,0 +1,4 @@
+/* Verre dans les fenetres : le fond laisse voir le flou de Blur my Shell, le texte reste opaque. */
+window.background { background-color: alpha(var(--window-bg-color), 0.62); }
+.sidebar-pane, .content-pane { background-color: transparent; }
+.view, columnview, gridview, listview { background-color: alpha(var(--view-bg-color), 0.45); }

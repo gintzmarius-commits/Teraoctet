@@ -14,10 +14,10 @@ navigation: widget
 strings:
     productName:         Teraoctet
     shortProductName:    Teraoctet
-    version:             1.0
-    shortVersion:        1.0
-    versionedName:       Teraoctet 1.0 "Calanque"
-    shortVersionedName:  Teraoctet 1.0
+    version:             2.0
+    shortVersion:        2.0
+    versionedName:       Teraoctet 2.0 "Mistral"
+    shortVersionedName:  Teraoctet 2.0
     # Garde "debian" : le GRUB signe (Secure Boot) cherche sa config dans EFI/debian.
     bootloaderEntryName: debian
     productUrl:          ""
@@ -38,7 +38,8 @@ style:
     SidebarTextCurrent:       "#FFFFFF"
     SidebarBackgroundCurrent: "#0A84FF"
 
-slideshow: [ "/etc/calamares/branding/teraoctet/logo.png" ]
+slideshow: "show.qml"
+slideshowAPI: 2
 
 uploadServer:
     type: "none"

@@ -1,0 +1,26 @@
+/* Appli lancee : point bien visible. Appli au premier plan : il s'allonge et devient bleu. */
+#dashtodockContainer #dash .dash-item-container .overview-tile .app-grid-running-dot,
+#dashtodockContainer #dash.light-dash .dash-item-container .overview-tile .app-grid-running-dot,
+#dashtodockContainer #dash.dark-dash .dash-item-container .overview-tile .app-grid-running-dot {
+    width: 7px !important;
+    height: 7px !important;
+    border-radius: 7px !important;
+    background-color: #ffffff !important;
+    border: 1px solid rgba(0, 0, 0, 0.35) !important;
+    box-shadow: 0 0 5px rgba(255, 255, 255, 0.9) !important;
+}
+
+#dashtodockContainer #dash .dash-item-container .overview-tile.focused .app-grid-running-dot,
+#dashtodockContainer #dash.light-dash .dash-item-container .overview-tile.focused .app-grid-running-dot,
+#dashtodockContainer #dash.dark-dash .dash-item-container .overview-tile.focused .app-grid-running-dot {
+    width: 20px !important;
+    background-color: #0a84ff !important;
+    border-color: rgba(255, 255, 255, 0.9) !important;
+    box-shadow: 0 0 6px rgba(10, 132, 255, 0.9) !important;
+}
+
+/* Ecran de connexion */
+#lockDialogGroup {
+    background-image: url("file:///usr/share/backgrounds/teraoctet/connexion.png");
+    background-size: cover;
+}
