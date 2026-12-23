@@ -6,7 +6,7 @@ $repo   = 'gintzmarius-commits/Teraoctet'
 $latest = 'C:\Users\gintz\Desktop\Teraoctet\Latest Version'
 $old    = 'C:\Users\gintz\Desktop\Teraoctet\Versions'
 
-$id, $num = & $gh run list -R $repo -w build-iso.yml -s success -L 1 --json databaseId,number --jq '.[0].databaseId,.[0].number'
+$id, $num = & $gh run list -R $repo -w build-iso.yml -e push -s success -L 1 --json databaseId,number --jq '.[0].databaseId,.[0].number'
 if (-not $id) { throw "Aucun build reussi pour l'instant." }
 
 # Prefixe \\?\ : ce chemin peut depasser la limite Windows de 260 caracteres.
