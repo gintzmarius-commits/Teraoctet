@@ -15,18 +15,16 @@ def ecrire(texte):  # lettres placees au meme endroit en AZERTY et en QWERTY
         vm.touches(c); time.sleep(0.15)
 
 
-vm.clic(1079, 1044); time.sleep(20); vm.capture("30-bienvenue")
+vm.clic(1147, 1024); time.sleep(20); vm.capture("30-bienvenue")
 for nom in ("31-emplacement", "32-clavier", "33-partitions"):
     vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
-vm.clic(695, 291); time.sleep(4); vm.capture("34-effacer")
+vm.clic(700, 415); time.sleep(4); vm.capture("34-effacer")
 vm.touches("alt", "s"); time.sleep(5); vm.capture("35-utilisateur")
-ecrire("teo")
-for _ in range(3):
-    vm.touches("tab"); time.sleep(0.3)
-ecrire("tresordunord"); vm.touches("tab"); ecrire("tresordunord")  # mot de passe de la VM d'essai
+ecrire("teo"); vm.touches("tab"); time.sleep(0.3)
+ecrire("tresordunord"); vm.touches("tab"); time.sleep(0.3); ecrire("tresordunord")  # mot de passe de la VM d'essai
 time.sleep(3); vm.capture("36-utilisateur-rempli")
 vm.touches("alt", "s"); time.sleep(5); vm.capture("37-resume")
-vm.touches("alt", "i"); time.sleep(4); vm.capture("38-confirmation")
+vm.touches("alt", "s"); time.sleep(4); vm.capture("38-confirmation")
 vm.touches("ret"); time.sleep(5); vm.capture("39-installation")
 
 # Calamares demonte le disque en dernier : c'est le signe que l'installation est finie.

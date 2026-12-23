@@ -7,11 +7,11 @@ NOMS = {"firefox-esr": ("Navigateur", "Browser"), "org.gnome.TextEditor": ("Note
         "calamares-install-debian": ("Installer Teraoctet", "Install Teraoctet")}
 # Remplaces par nos applis, ou outils sans interet dans le panneau.
 CACHES = {"org.gnome.Settings", "org.gnome.Loupe", "org.gnome.Extensions", "nm-connection-editor", "org.gnome.Software", "org.gnome.Tour", "yelp", "im-config", "software-properties-gtk",
-          "org.freedesktop.MalcontentControl", "nm-applet", "firewall-config"}
+          "org.freedesktop.MalcontentControl", "org.gnome.GTK4ThemeSwitcher", "systemsettings", "kdesystemsettings", "vim"}
 LA.mkdir(parents=True, exist_ok=True)
 for f in ICI.glob("*.desktop"):
     t, nom = f.read_text(encoding="utf-8"), f.stem
-    if nom not in NOMS and nom not in CACHES and not re.search(r"^Name[^=]*=GNOME-GTK-T", t, re.M):
+    if nom not in NOMS and nom not in CACHES:
         continue
     tete, _, suite = t.partition("\n[")  # seulement le premier groupe, pas les actions
     if nom in NOMS:

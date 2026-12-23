@@ -33,7 +33,6 @@ export default class Teraoctet extends Extension {
             });
             // Le dossier personnel est privé : sans photo lisible, le T plutôt qu'une silhouette grise.
             this._injections.overrideMethod(UserWidget.Avatar.prototype, 'update', base => function () {
-                base.call(this);
                 const f = this._user?.get_icon_file();
                 let lisible = false;
                 try {
@@ -41,8 +40,13 @@ export default class Teraoctet extends Extension {
                 } catch {
                     // Pas le droit de la lire.
                 }
-                if (lisible)
+                if (lisible) {
+                    base.call(this);
                     return;
+                }
+                // Le même style à chaque appel : GNOME rappelle cette méthode dès que le style change.
+                const t = this._iconSize * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+                this.set_size(t, t);
                 this.child = null;
                 this.style = 'background-image: url("file:///usr/share/teraoctet/profil.png"); background-size: cover;';
             });

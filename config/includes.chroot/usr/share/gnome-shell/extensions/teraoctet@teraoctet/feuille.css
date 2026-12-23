@@ -132,6 +132,7 @@
 .unlock-dialog .login-dialog-prompt-entry, .login-dialog .login-dialog-prompt-entry { border-radius: 22px; min-height: 28px; padding: 8px 16px; background-color: #ffffff; color: #10182a; caret-color: #1b66f5; selection-background-color: #cfe0ff; border: 2px solid transparent; box-shadow: 0 8px 26px 0 rgba(6,20,58,0.24); outline: 47px solid transparent; }
 .unlock-dialog .login-dialog-prompt-entry:focus, .login-dialog .login-dialog-prompt-entry:focus { border-color: #7fb0ff; background-color: #ffffff; }
 .unlock-dialog .login-dialog-prompt-entry StIcon, .login-dialog .login-dialog-prompt-entry StIcon { color: #566178; }
+.unlock-dialog .login-dialog-prompt-entry .hint-text, .login-dialog .login-dialog-prompt-entry .hint-text { color: #566178; }
 .login-dialog, .unlock-dialog { color: #ffffff; }
 .login-dialog .user-icon, .unlock-dialog .user-icon { box-shadow: 0 10px 34px 0 rgba(6,20,58,0.3); outline: 61px solid transparent; }
 .login-dialog .login-dialog-user-list-item, .login-dialog .login-dialog-user-list-item:focus, .login-dialog .login-dialog-user-list-item:hover { background-color: transparent; border-radius: 30px; box-shadow: none; }

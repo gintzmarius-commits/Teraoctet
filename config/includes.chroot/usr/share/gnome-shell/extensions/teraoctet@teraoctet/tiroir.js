@@ -9,7 +9,7 @@ import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/a
 import {Anim, borne, fige, vie} from './ressorts.js';
 import {T, image, trait} from './outils.js';
 
-const LARGE = 780, HAUTE = 470, COLS = 6;
+const LARGE = 830, HAUTE = 470, COLS = 6;
 const simple = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export class Tiroir {

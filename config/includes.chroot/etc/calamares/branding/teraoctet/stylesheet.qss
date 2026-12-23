@@ -7,6 +7,9 @@ QScrollArea { border: none; background-color: #FFFFFF; }
 QScrollArea > QWidget > QWidget { background-color: #FFFFFF; }
 
 #ChoicePage QLabel, #ChoicePage QAbstractItemView, QScrollArea QAbstractItemView { background-color: #FFFFFF; border: none; }
+/* Chaque choix (effacer, a cote de Windows...) est un bloc gris, comme sur les autres pages. */
+#ChoicePage Calamares--Widgets--ClickableLabel { background-color: #F3F5F9; border-radius: 20px; padding: 12px 20px; margin: 5px 0 5px 6px; }
+#ChoicePage Calamares--Widgets--ClickableLabel:hover { background-color: #E7EBF3; }
 QToolTip { background: #FFFFFF; color: #10182A; border: 1px solid #E9EDF3; border-radius: 12px; padding: 6px 12px; }
 QDialog, QMessageBox { background-color: #FFFFFF; }
 

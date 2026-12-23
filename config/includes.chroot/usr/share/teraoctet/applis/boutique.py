@@ -323,7 +323,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             return Gtk.Image(icon_name=i, pixel_size=taille, css_classes=["icone"])
         o = Gtk.Overlay(child=Gtk.Image(icon_name="teraoctet-carreau", pixel_size=taille, css_classes=["icone"]), valign=Gtk.Align.CENTER)
         png = f"{self.icones}/{i}.png"
-        dessus = Gtk.Image.new_from_file(png) if self.icones and os.path.exists(png) else Gtk.Image(icon_name=i if self.theme.has_icon(i) else "application-x-executable")
+        dessus = Gtk.Image.new_from_file(png) if self.icones and os.path.exists(png) else Gtk.Image(icon_name=i if self.theme.has_icon(i) else "teraoctet-fen-symbolic")
         dessus.set_pixel_size(round(taille * .7))
         dessus.set_halign(Gtk.Align.CENTER)
         dessus.set_valign(Gtk.Align.CENTER)
