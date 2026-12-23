@@ -1,5 +1,6 @@
 // Champ de saisie : 58 px de haut, tout rond.
 import QtQuick 2.15
+import QtQuick.Window 2.15
 
 Rectangle {
     id: f
@@ -32,5 +33,8 @@ Rectangle {
         onTextEdited: f.change(text)
         onActiveFocusChanged: console.log("FOCUS", f.invite, activeFocus, focus)
         HoverHandler { cursorShape: Qt.IBeamCursor }
+        PointHandler { onActiveChanged: console.log("FOCUS appui", f.invite, active) }
+        readonly property bool fen: Window.active
+        onFenChanged: console.log("FOCUS fenetre", f.invite, fen)
     }
 }
