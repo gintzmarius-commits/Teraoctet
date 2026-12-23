@@ -88,7 +88,7 @@ gridview.mos > child { padding: 3px; border-radius: 18px; background: none; }
 
     def __init__(self, app):
         super().__init__(application=app, title="Photos", default_width=880, default_height=600)
-        self.set_size_request(480, 380)
+        self.set_size_request(580, 380)
         self.dossier = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or GLib.get_home_dir()
         self.liste = Gio.ListStore(item_type=Photo)
         self.choix = Gtk.NoSelection(model=self.liste)
@@ -96,7 +96,7 @@ gridview.mos > child { padding: 3px; border-radius: 18px; background: none; }
         f = Gtk.SignalListItemFactory()
         f.connect("setup", self._prepare)
         f.connect("bind", self._remplit)
-        self.grille = Gtk.GridView(model=self.choix, factory=f, min_columns=3, max_columns=6, single_click_activate=True, css_classes=["mos"])
+        self.grille = Gtk.GridView(model=self.choix, factory=f, min_columns=2, max_columns=8, single_click_activate=True, css_classes=["mos"])
         self.grille.connect("activate", lambda _g, n: self.agrandit(n))
         self.pile = Gtk.Stack(vexpand=True)
         self.pile.add_named(Gtk.ScrolledWindow(child=self.grille, hscrollbar_policy=Gtk.PolicyType.NEVER), "grille")
@@ -148,7 +148,7 @@ gridview.mos > child { padding: 3px; border-radius: 18px; background: none; }
     def _prepare(self, _f, item):
         p = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, css_classes=["vig"], overflow=Gtk.Overflow.HIDDEN)
         item.set_child(Gtk.AspectFrame(ratio=1.5, obey_child=False, child=p, hexpand=True))
-        p.set_size_request(120, 80)
+        p.set_size_request(255, 170)  # trois par ligne a la taille d ouverture
 
     def _remplit(self, _f, item):
         photo, im = item.get_item(), item.get_child().get_child()
