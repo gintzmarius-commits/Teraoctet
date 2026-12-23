@@ -24,7 +24,7 @@ vm.clic(*SUIVANT); time.sleep(5); vm.capture("35-utilisateur")
 ecrire("teo")
 for _ in range(3):
     vm.touches("tab"); time.sleep(0.3)
-ecrire("tototototo"); vm.touches("tab"); ecrire("tototototo")  # mot de passe de la VM d'essai
+ecrire("tresordunord"); vm.touches("tab"); ecrire("tresordunord")  # mot de passe de la VM d'essai
 time.sleep(3); vm.capture("36-utilisateur-rempli")
 vm.clic(*SUIVANT); time.sleep(5); vm.capture("37-resume")
 vm.clic(*SUIVANT); time.sleep(4); vm.capture("38-confirmation")

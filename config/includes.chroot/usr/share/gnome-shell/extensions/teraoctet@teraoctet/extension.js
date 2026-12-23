@@ -1,4 +1,5 @@
 import Clutter from 'gi://Clutter';
+import St from 'gi://St';
 
 import * as AppDisplay from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -30,6 +31,11 @@ export default class Teraoctet extends Extension {
         if (Main.sessionMode.isGreeter)
             return;
 
+        // GNOME coupe ses animations sans carte graphique (machine virtuelle) : on les garde.
+        this._sansGpu = !global.backend.is_rendering_hardware_accelerated();
+        if (this._sansGpu)
+            St.Settings.get().uninhibit_animations();
+
         this._injections = new InjectionManager();
         this._injections.overrideMethod(AppDisplay.AppIcon.prototype, 'animateLaunch', () => function () {
             rebond(this.icon, 12, 1);
@@ -54,6 +60,9 @@ export default class Teraoctet extends Extension {
     }
 
     disable() {
+        if (this._sansGpu)
+            St.Settings.get().inhibit_animations();
+        this._sansGpu = false;
         if (this._mapId)
             global.window_manager.disconnect(this._mapId);
         this._mapId = null;

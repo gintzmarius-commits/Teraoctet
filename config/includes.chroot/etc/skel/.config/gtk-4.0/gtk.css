@@ -2,7 +2,9 @@
 window.background { background-color: alpha(var(--window-bg-color), 0.60); }
 .sidebar-pane, .content-pane { background-color: transparent; }
 .view, columnview, gridview, listview { background-color: alpha(var(--view-bg-color), 0.35); }
+window .top-bar.raised { background-color: alpha(var(--headerbar-bg-color), 0.45); }
 
-/* Console : son fond est deja translucide (voir les reglages org/gnome/Console). */
+/* Console */
 window.terminal-window.translucent { background-color: transparent; }
 window.terminal-window .top-bar { background-color: alpha(var(--headerbar-bg-color), 0.55); }
+window.terminal-window vte-terminal { opacity: 0.82; }
