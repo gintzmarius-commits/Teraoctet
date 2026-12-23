@@ -31,7 +31,7 @@ def voir(commande, nom, attente=7, garder=False):
 
 
 vm.clic(L - 60, 14); time.sleep(3); vm.capture("a1-reglages-rapides"); vm.touches("esc"); time.sleep(1)
-vm.touches("meta_l", "a"); time.sleep(4); vm.capture("a2-grille")
+vm.clic(1199, 1044); time.sleep(4); vm.capture("a2-grille")
 for c in "fic":
     vm.touches(c); time.sleep(0.2)
 time.sleep(4); vm.capture("a3-recherche"); vm.touches("esc"); time.sleep(1); vm.touches("esc"); time.sleep(1); vm.touches("esc"); time.sleep(2)
@@ -53,7 +53,7 @@ vm.user("gsettings reset org.gnome.desktop.interface color-scheme"); time.sleep(
 vm.clic(1079, 1044); time.sleep(20); vm.capture("e0-bienvenue")
 for nom in ("e1-emplacement", "e2-clavier", "e3-partitions"):
     vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
-vm.clic(860, 330); time.sleep(4); vm.capture("e4-effacer")
+vm.clic(711, 306); time.sleep(4); vm.capture("e4-effacer")
 vm.touches("alt", "s"); time.sleep(5); vm.capture("e5-utilisateur")
 for mot in ("teo", None, None, None, "tresordunord", None, "tresordunord"):  # mot de passe de la VM d'essai
     for c in mot or ["tab"]:

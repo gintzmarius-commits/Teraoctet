@@ -2,7 +2,7 @@
 componentName:  teraoctet
 
 welcomeStyleCalamares: false
-welcomeExpandingLogo:  false
+welcomeExpandingLogo:  true
 
 windowExpanding: normal
 windowSize:      1080px,700px
@@ -16,7 +16,7 @@ strings:
     shortProductName:    Teraoctet
     version:             3.0
     shortVersion:        3.0
-    versionedName:       Teraoctet 3.0 "Aurore"
+    versionedName:       Teraoctet 3.0
     shortVersionedName:  Teraoctet 3.0
     # Garde "debian" : le GRUB signe (Secure Boot) cherche sa config dans EFI/debian.
     bootloaderEntryName: debian

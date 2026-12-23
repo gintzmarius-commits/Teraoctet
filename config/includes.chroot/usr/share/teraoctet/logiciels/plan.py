@@ -52,6 +52,13 @@ page[0].append(lire('<property name="icon-name">edit-find-symbolic</property>'))
 pages.remove(page)
 pages.insert(list(pages).index(remonter(ids["overview_page"], lambda n: n.tag == "child" and parent[n] is pages)) + 1, page)
 
+# Les autres pages (fiche d'une application, categories) n'ont pas de barre laterale : fond presque plein.
+for autre in list(racine.iter('object')):
+    if autre.get('class') == 'AdwToolbarView' and autre is not vue:
+        autre.append(lire('<style><class name="plein"/></style>'))
+
+recherche.find("property[@name='placeholder_text']").text = 'Search'
+
 LIGNE = """<?xml version="1.0" encoding="UTF-8"?>
 <interface><template class="GtkListItem"><property name="child"><object class="GtkBox">
 <binding name="visible"><lookup name="visible" type="AdwViewStackPage"><lookup name="item">GtkListItem</lookup></lookup></binding>

@@ -13,11 +13,11 @@ Item {
     property bool francais: false
     readonly property var textes: [
         ["Bienvenue", "Quelques questions, puis Teraoctet s'installe tout seul."],
-        ["Où êtes-vous ?", "Teraoctet règle l'heure et la langue selon votre ville."],
+        ["Où êtes-vous\u00a0?", "Teraoctet règle l'heure et la langue selon votre ville."],
         ["Votre clavier", "Tapez quelques lettres dans la case de test pour vérifier."],
-        ["Où l'installer ?", "« Effacer le disque » supprime tout ce qu'il contient, Windows compris."],
-        ["Votre compte", "Retenez bien votre mot de passe : il protège votre session."],
-        ["Tout est bon ?", "Rien n'est encore modifié. Tout commence quand vous cliquez sur Installer."],
+        ["Où l'installer\u00a0?", "«\u00a0Effacer le disque\u00a0» supprime tout ce qu'il contient, Windows compris."],
+        ["Votre compte", "Retenez bien votre mot de passe\u00a0: il protège votre session."],
+        ["Tout est bon\u00a0?", "Rien n'est encore modifié. Tout commence quand vous cliquez sur Installer."],
         ["Installation", "Comptez quelques minutes. Gardez l'ordinateur branché."],
         ["Terminé", "Suivez les indications à droite."]
     ]
@@ -30,7 +30,7 @@ Item {
     }
 
     Column {
-        x: 28
+        x: 24
         y: 32
         width: parent.width - 2 * x
         spacing: 12
@@ -72,7 +72,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 16
         radius: 16
-        color: "#73082350"
+        color: "#B3082350"
         border.color: "#40FFFFFF"
 
         Column {

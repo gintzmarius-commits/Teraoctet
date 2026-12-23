@@ -1,9 +1,11 @@
 /* Style de l'installeur. Couleurs : encre #1D1D1F, gris #6E6E73, filet #D2D2D7, bleu #0A6FE8. */
 * { font-family: "Inter"; font-size: 14px; color: #1D1D1F; }
 #mainApp { background-color: #FFFFFF; }
-#mainApp > QQuickWidget { min-width: 290px; max-width: 290px; }
-QStackedWidget { padding: 18px 22px 6px 22px; }
-QScrollArea, #scrollAreaWidgetContents { background: transparent; border: none; }
+#mainApp > QQuickWidget { min-width: 244px; max-width: 244px; }
+QStackedWidget { padding: 6px 6px 4px 6px; }
+QScrollArea { border: none; background-color: #FFFFFF; }
+QScrollArea > QWidget > QWidget { background-color: #FFFFFF; }
+#ChoicePage QLabel, #ChoicePage QAbstractItemView, QScrollArea QAbstractItemView { background-color: #FFFFFF; border: none; }
 QToolTip { background: #FFFFFF; color: #1D1D1F; border: 1px solid #D2D2D7; padding: 4px 8px; }
 QDialog, QMessageBox { background-color: #FFFFFF; }
 
@@ -74,4 +76,5 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #summaryItemTitle { font-size: 16px; font-weight: 600; padding-top: 6px; }
 #summaryItemBody { background-color: #F5F5F7; border-radius: 12px; padding: 6px; }
 #labelFullNameError, #labelUsernameError, #labelHostnameError, #labelUserPasswordError { color: #C4271B; }
-#hLine { color: #E5E5EA; }
+#hLine { border: none; background-color: #E5E5EA; max-height: 1px; }
+#LE_TestKeyboard { min-width: 260px; }

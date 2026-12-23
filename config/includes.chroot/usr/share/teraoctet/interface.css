@@ -22,6 +22,9 @@ placessidebar row image.sidebar-icon { color: var(--accent-color); }
 .sidebar-pane .navigation-sidebar > row:selected image { color: var(--accent-fg-color); }
 .sidebar-pane .navigation-sidebar > row:selected .dim-label { opacity: 1; }
 
+/* Le titre, tronque a cote des pastilles, repete celui du contenu. */
+.sidebar-pane headerbar windowtitle { opacity: 0; }
+
 /* Parametres : une tuile de couleur par reglage. */
 .sidebar-pane list.navigation-sidebar > row > grid > image {
   color: white; background-color: #0a78e8; border-radius: 7px; padding: 5px; margin: -5px 0 -5px -2px;
@@ -40,7 +43,7 @@ popover.menu modelbutton { border-radius: 8px; }
 entry.search { border-radius: 99px; }
 
 /* Logiciels */
-.featured-carousel, .featured-tile { border-radius: 18px; }
+.featured-carousel carousel, .featured-tile { border-radius: 18px; }
 .category-tile, .category-tile:hover, .category-tile:active { font-weight: 700; color: white; }
 .category-tile.category-tile-iconless, .category-tile.category-tile-iconless:hover { color: inherit; font-weight: 600; }
 .category-tile { border-radius: 14px; }

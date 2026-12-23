@@ -2,7 +2,7 @@
    Le contenu garde un fond presque plein, pour rester net a la lecture. */
 window.background { background-color: alpha(var(--window-bg-color), 0.62); }
 .sidebar-pane { background-color: transparent; }
-.content-pane { background-color: alpha(var(--window-bg-color), 0.80); }
+.content-pane, .plein { background-color: alpha(var(--window-bg-color), 0.80); }
 .view, columnview, gridview, listview, textview, textview > text { background-color: transparent; }
 textview.view, .content-pane .view:not(textview) { background-color: alpha(var(--view-bg-color), 0.70); }
 .content-pane .view .view { background-color: transparent; }

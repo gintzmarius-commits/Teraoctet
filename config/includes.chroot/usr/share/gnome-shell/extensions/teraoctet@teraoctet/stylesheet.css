@@ -94,3 +94,8 @@
 }
 .login-dialog .login-dialog-not-listed-button:hover,
 .login-dialog .login-dialog-not-listed-button:focus { background-color: rgba(8, 35, 80, 0.45); }
+
+.login-dialog .login-dialog-button.cancel-button,
+.login-dialog .login-dialog-button.login-dialog-session-list-button { background-color: rgba(255, 255, 255, 0.20); color: #ffffff; }
+.login-dialog .login-dialog-button.cancel-button:hover,
+.login-dialog .login-dialog-button.login-dialog-session-list-button:hover { background-color: rgba(255, 255, 255, 0.34); }
