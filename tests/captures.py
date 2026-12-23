@@ -76,7 +76,7 @@ vm.fin()
 # Petit ecran, courant sur les PC anciens : rien ne doit etre coupe dans l installeur.
 vm = VM("petit", taille=(1366, 768))
 vm.pret(); time.sleep(25)
-vm.lancer("gtk-launch calamares-install-debian"); time.sleep(20); vm.capture("20-petit-ecran-0")
+vm.clic(802, 732); time.sleep(20); vm.capture("20-petit-ecran-0")
 for i in (1, 2, 3):
     vm.touches("alt", "s"); time.sleep(6); vm.capture(f"20-petit-ecran-{i}")
 vm.fin()

@@ -9,7 +9,7 @@ BASE = "boot=live components quiet splash hostname=teraoctet user-fullname=Terao
 
 class VM:
     def __init__(self, nom, extra="", disque=None, installe=False, uefi=False, options=(), taille=(L, H)):
-        self.nom = nom
+        self.nom, self.taille = nom, taille
         self.qmp_f, self.ser_f = f"/tmp/{nom}.qmp", f"/tmp/{nom}.ser"
         demarrage = [] if installe else [
             "-kernel", str(next(MONTE.glob("live/vmlinuz*"))), "-initrd", str(next(MONTE.glob("live/initrd*"))),
@@ -47,8 +47,8 @@ class VM:
 
     def souris(self, x, y):
         self.qmp("input-send-event", events=[
-            {"type": "abs", "data": {"axis": "x", "value": int(x * 32767 / L)}},
-            {"type": "abs", "data": {"axis": "y", "value": int(y * 32767 / H)}}])
+            {"type": "abs", "data": {"axis": "x", "value": int(x * 32767 / self.taille[0])}},
+            {"type": "abs", "data": {"axis": "y", "value": int(y * 32767 / self.taille[1])}}])
 
     def clic(self, x, y, bouton="left"):
         self.souris(x, y); time.sleep(0.3)

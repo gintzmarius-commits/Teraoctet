@@ -18,8 +18,7 @@ QPushButton:pressed { background-color: #D5D5DB; }
 QPushButton:focus { border: 2px solid #7DB8FB; padding: 0 16px; min-height: 30px; }
 QPushButton:disabled { color: #A1A1A6; background-color: #F5F5F7; }
 #view-button-back, #view-button-next, #view-button-cancel { icon-size: 0px; min-width: 64px; margin-bottom: 12px; }
-#view-button-cancel { background-color: transparent; color: #4B4B50; margin-right: 16px; }
-#view-button-cancel:hover { background-color: #EDEDF0; }
+#view-button-cancel { margin-right: 14px; margin-left: 10px; }
 #view-button-next { background-color: #0A6FE8; color: #FFFFFF; font-weight: 600; }
 #view-button-next:hover { background-color: #0862D0; }
 #view-button-next:pressed { background-color: #0755B5; }

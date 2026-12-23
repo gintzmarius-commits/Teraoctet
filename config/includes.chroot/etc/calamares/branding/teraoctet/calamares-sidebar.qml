@@ -19,7 +19,7 @@ Item {
         ["Votre compte", "Retenez bien votre mot de passe\u00a0: il protège votre session."],
         ["Tout est bon\u00a0?", "Rien n'est encore modifié. Tout commence quand vous cliquez sur Installer."],
         ["Installation", "Comptez quelques minutes. Gardez l'ordinateur branché."],
-        ["Terminé", "Suivez les indications à droite."]
+        ["Terminé", "Cliquez sur «\u00a0Terminé\u00a0». Quand l'écran s'éteint, retirez la clé USB."]
     ]
     readonly property bool phrase: francais && etape >= 0 && etape < textes.length
 

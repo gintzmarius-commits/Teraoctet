@@ -12,6 +12,20 @@ CHARGER = ("tar xf /dev/vdb -C / --no-same-permissions; export DEBIAN_FRONTEND=n
            "sh /usr/share/teraoctet/preparer.sh; chmod 755 /usr/libexec/teraoctet-graphismes; systemctl restart teraoctet-graphismes; "
            "for f in .face .config/gtk-4.0/gtk.css; do install -D -o user -g user /etc/skel/$f /home/user/$f; done; systemctl restart gdm")
 journal = []
+# Petit ecran des PC anciens.
+vm = VM("petit", options=GREFFE, taille=(1366, 768))
+vm.pret(); time.sleep(10)
+vm.sh(CHARGER.replace("/dev/vdb", "/dev/vda"), 240)
+time.sleep(10); vm.pret(); time.sleep(20); vm.touches("esc"); time.sleep(2)
+vm.clic(802, 732); time.sleep(20); vm.capture("p0-bienvenue")
+for i, nom in enumerate(("emplacement", "clavier", "partitions"), 1):
+    vm.touches("alt", "s"); time.sleep(6); vm.capture(f"p{i}-{nom}")
+vm.touches("alt", "f4"); time.sleep(3); vm.capture("p4-quitter")
+vm.sh("pkill calamares"); time.sleep(2)
+vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.sh("loginctl lock-sessions"); time.sleep(5)
+vm.touches("spc"); time.sleep(3); vm.capture("p5-verrouillage")
+vm.fin()
+
 
 vm = VM("atelier", disque=DISQUE, options=GREFFE)
 vm.pret(); time.sleep(10)
