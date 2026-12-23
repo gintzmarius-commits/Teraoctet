@@ -34,6 +34,9 @@ picture-uri='file:///usr/share/backgrounds/teraoctet/aube.jpg'
 enabled-extensions=['teraoctet@teraoctet', 'ubuntu-appindicators@ubuntu.com']
 favorite-apps=['org.gnome.Nautilus.desktop', 'firefox-esr.desktop', 'org.teraoctet.Boutique.desktop', 'org.teraoctet.Photos.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.Console.desktop', 'org.teraoctet.Parametres.desktop', 'calamares-install-debian.desktop']
 
+[org/gnome/Console]
+theme='auto'
+
 [org/gnome/nautilus/icon-view]
 default-zoom-level='medium'
 

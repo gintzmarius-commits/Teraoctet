@@ -27,7 +27,7 @@
 
 window.csd { box-shadow: 0 0 0 1px rgb(11 27 64 / 7%), 0 6px 16px rgb(6 20 58 / 13%), 0 22px 44px rgb(6 20 58 / 24%); outline: none; }
 window.csd:backdrop { box-shadow: 0 0 0 1px rgb(11 27 64 / 7%), 0 6px 16px transparent, 0 12px 30px rgb(6 20 58 / 20%); }
-window.csd.maximized, window.csd.fullscreen { box-shadow: none; }
+window.csd.maximized, window.csd.fullscreen { --window-radius: 0px; box-shadow: none; }
 
 /* Barre de titre */
 headerbar:not(.default-decoration), window:not(.ssd-frame) > headerbar.titlebar:not(.default-decoration), window:not(.ssd-frame) > .titlebar headerbar:not(.default-decoration) { min-height: 56px; box-shadow: none; }
@@ -81,5 +81,17 @@ tooltip { border-radius: 15px; background-color: var(--view-bg-color); color: va
 tooltip.background { background-color: var(--view-bg-color); }
 floating-sheet > sheet, dialog.floating sheet { border-radius: 28px; }
 
-/* Fichiers : le chemin prend la place du titre. */
-.nautilus-window .nautilus-path-bar, .nautilus-path-bar { background-color: var(--creux); border-radius: 99px; }
+/* Fichiers : le chemin et la recherche. */
+#NautilusPathBar, #NautilusQueryEditor { background-color: var(--creux); border-radius: 99px; }
+
+/* Onglets du haut (Horloges, Agenda) */
+viewswitcher button.toggle { border-radius: 99px; }
+viewswitcher button.toggle:hover { background-color: var(--creux); }
+viewswitcher button.toggle:checked, viewswitcher button.toggle:checked:hover { background-color: var(--choix); color: var(--accent-color); }
+toggle-group { background-color: var(--creux); }
+
+/* Calculatrice : l'ecran sur le blanc de la fenetre, des touches de deux gris bleutes. */
+.display-container, clamp > .small .display-container, .display-container .history-view, .display-container .history-view list, .display-container .sourceview, .display-container .sourceview text { background-color: transparent; }
+.math-buttons button:not(.suggested-action):not(.destructive-action) { border-radius: 99px; background-color: var(--creux2); }
+.math-buttons button.number-button:not(.suggested-action) { background-color: var(--creux); }
+.math-buttons button:not(.suggested-action):not(.destructive-action):hover { background-color: color-mix(in srgb, #7f95bf 28%, var(--view-bg-color)); }

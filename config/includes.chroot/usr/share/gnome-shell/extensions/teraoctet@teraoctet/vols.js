@@ -38,7 +38,11 @@ if (bas.a >= 0.0)
   op = smoothstep(0.2, 0.92, clamp(bas.a * 1.6 - 0.6 * (1.0 - t), 0.0, 1.0));
 vec2 q = abs(p - cadre.xy - cadre.zw * 0.5) - cadre.zw * 0.5 + trait.x;
 float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - trait.x;
-cogl_color_out = vec4(mix(c.rgb, g, op), mix(c.a, cogl_color_in.a, op) * clamp(0.5 - d * trait.y, 0.0, 1.0));
+float m = clamp(0.5 - d * trait.y, 0.0, 1.0);
+if (haut.a < 0.0 && max(q.x, q.y) > trait.x)
+  m = 1.0;
+float a = mix(c.a, cogl_color_in.a, op) * m;
+cogl_color_out = vec4(mix(c.rgb, g, op) * a, a);
 `;
 
 const Peau = GObject.registerClass(
@@ -461,6 +465,33 @@ class Vol {
     }
 }
 
+// Installeur, Steam… : leurs fenêtres n'ont que les coins du haut ronds, on arrondit ceux du bas.
+class Coins {
+    constructor(acteur) {
+        this.fen = acteur.meta_window;
+        this.peau = new Peau();
+        this.surface = acteur.get_first_child();
+        this.surface.add_effect(this.peau);
+        this.fen.connectObject('size-changed', () => this.regle(), this);
+        acteur.connectObject('destroy', () => this.fen.disconnectObject(this), this);
+        this.regle();
+    }
+
+    regle() {
+        const f = this.fen.get_frame_rect(), b = this.fen.get_buffer_rect(), S = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        this.peau.enabled = !pleine(this.fen);
+        this.peau.regle({
+            taille: [b.width, b.height], cadre: [f.x - b.x, f.y - b.y, f.width, f.height], trait: [reglages.settings.get_int('coins') * S, 1, 0],
+            haut: [0, 0, 0, -1], bas: [0, 0, 0, -1],  // -1 : on garde l'ombre autour du cadre
+        });
+    }
+
+    detruit() {
+        this.fen.disconnectObject(this);
+        this.surface.remove_effect(this.peau);
+    }
+}
+
 // Rejoue une animation de GNOME avec une autre durée.
 const retime = (acteur, duree, mode, plus = {}) => {
     acteur.ease = p => {
@@ -506,9 +537,15 @@ export class Vols {
             return false;
         };
 
+        this.coins = new Map();
+        for (const a of global.get_window_actors())
+            this._arrondit(a);
         const gwm = this.gwm = global.window_manager;
         this.ids = [
-            gwm.connect('map', (_g, a) => this._part(a, true)),
+            gwm.connect('map', (_g, a) => {
+                this._arrondit(a);
+                this._part(a, true);
+            }),
             gwm.connect('unminimize', (_g, a) => this._part(a, false)),
             gwm.connect('minimize', (_g, a) => {
                 if (!this.prets.delete(a))
@@ -524,6 +561,14 @@ export class Vols {
                 retime(a, 380, m);
             }),
         ];
+    }
+
+    _arrondit(a) {
+        const f = a.meta_window;
+        if (f.get_client_type() !== Meta.WindowClientType.X11 || !f.decorated || !a.get_first_child() || this.coins.has(a))
+            return;
+        this.coins.set(a, new Coins(a));
+        a.connectObject('destroy', () => this.coins.delete(a), this);
     }
 
     _icone(fen) {
@@ -587,6 +632,10 @@ export class Vols {
         for (const id of this.ids)
             this.gwm.disconnect(id);
         delete Main.wm._shouldAnimateActor;
+        for (const [a, c] of this.coins) {
+            a.disconnectObject(this);
+            c.detruit();
+        }
         this.dessous.destroy();
         this.dessus.destroy();
     }

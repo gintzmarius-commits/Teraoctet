@@ -109,7 +109,7 @@ def ligne(titre, detail, fin=None):
 
 
 def bloc(*lignes):
-    return boite(*lignes, vertical=True, classes=["bloc"], margin_bottom=14)
+    return boite(*lignes, vertical=True, classes=["bloc"], margin_bottom=14, valign=Gtk.Align.START)
 
 
 def vide(titre, detail="", signe=None, *suite):

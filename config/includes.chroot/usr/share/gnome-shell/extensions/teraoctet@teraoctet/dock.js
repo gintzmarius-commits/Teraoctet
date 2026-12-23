@@ -50,7 +50,7 @@ float d = loin(p);
 c = mix(c, vec3(1.0), bord.x * clamp(d / forme.y + 1.5, 0.0, 1.0));
 c = mix(c, vec3(1.0), bord.y * clamp(loin(p - vec2(0.0, 1.5 * forme.y)) + 0.5, 0.0, 1.0));
 c = mix(c, vec3(1.0), bord.z * clamp(loin(p + vec2(0.0, forme.y)) + 0.5, 0.0, 1.0));
-cogl_color_out = vec4(c, cogl_color_in.a * clamp(0.5 - d, 0.0, 1.0));
+cogl_color_out = vec4(c, 1.0) * cogl_color_in.a * clamp(0.5 - d, 0.0, 1.0);
 `, false);
     }
 
@@ -423,6 +423,8 @@ export class Dock {
         if (!this.ecran)
             return;
         this.S = this.contexte.scale_factor;
+        // Ce calque n'a pas de taille dans GNOME : sans elle, sa copie sous le verre serait vide.
+        global.window_group.set_size(global.screen_width, global.screen_height);
         this.u = 0;
         this.range();
         this.maj();
@@ -722,6 +724,7 @@ export class Dock {
     }
 
     detruit() {
+        global.window_group.set_size(-1, -1);
         for (const o of [AppFavorites.getAppFavorites(), Shell.AppSystem.get_default(), global.display, global.window_manager, global.workspace_manager,
             Main.layoutManager, this.contexte, Main.sessionMode, reglages.settings, St.Settings.get()])
             o.disconnectObject(this);

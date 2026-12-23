@@ -5,12 +5,15 @@ Rectangle {
     id: l
     property alias model: vue.model
     property string role: "label"
+    property var noms: ({})  // traductions que Calamares n'a pas
     property int choisi: -1
     property string cleChoisie: ""
     property int rangIci: -1
     signal prend(int rang, string cle)
     radius: 20
     color: "#F3F5F9"
+    // Les noms des claviers ne suivent pas tout seuls un changement de langue.
+    function relit() { var m = vue.model; vue.model = null; vue.model = m }
     function montre() { if (rangIci >= 0) vue.positionViewAtIndex(rangIci, ListView.Center) }
     onHeightChanged: Qt.callLater(montre)
 
@@ -29,7 +32,7 @@ Rectangle {
             height: 40
             radius: 14
             color: ici ? "#1B66F5" : zone.containsMouse ? "#E7EBF3" : "transparent"
-            Txt { x: 14; width: parent.width - 28; elide: Text.ElideRight; wrapMode: Text.NoWrap; anchors.verticalCenter: parent.verticalCenter; text: model[l.role] || ""; color: parent.ici ? "white" : "#10182A"; font.weight: parent.ici ? Font.DemiBold : Font.Normal }
+            Txt { x: 14; width: parent.width - 28; elide: Text.ElideRight; wrapMode: Text.NoWrap; anchors.verticalCenter: parent.verticalCenter; text: l.noms[model[l.role]] || model[l.role] || ""; color: parent.ici ? "white" : "#10182A"; font.weight: parent.ici ? Font.DemiBold : Font.Normal }
             MouseArea { id: zone; anchors.fill: parent; hoverEnabled: true; onClicked: l.prend(index, model.key || "") }
         }
         Rectangle {

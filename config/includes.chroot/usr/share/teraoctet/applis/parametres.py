@@ -66,7 +66,7 @@ class Fenetre(Adw.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(self.get_display(), couleurs, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         for k, n, t, _c in SECTIONS:
             p = boite(trait(t, 18), classes=["puce", f"puce-{k}"], valign=Gtk.Align.CENTER)
-            p.get_first_child().set_hexpand(True)
+            p.get_first_child().set_margin_start(5)
             r = Gtk.ListBoxRow(child=boite(p, texte(n), espace=12))
             r.cle = k
             self.liste.append(r)
@@ -101,6 +101,7 @@ class Fenetre(Adw.ApplicationWindow):
             im = Gtk.Picture.new_for_filename(f"/usr/share/teraoctet/images/{k}-mini.jpg")
             im.set_content_fit(Gtk.ContentFit.COVER)
             im.set_size_request(180, 112)
+            im.set_hexpand(True)
             cadre = boite(im, classes=["cadre"], overflow=Gtk.Overflow.HIDDEN)
             b = Gtk.ToggleButton(css_classes=["mur"], active=ici == uri, group=premier, child=boite(cadre, texte(n, "nom", xalign=.5), vertical=True, espace=10))
             premier = premier or b
@@ -138,7 +139,7 @@ class Fenetre(Adw.ApplicationWindow):
 
     def _style(self, cle, v):
         self.tera.set_int(cle, int(v))
-        t = f":root {{ --window-radius: {self.tera.get_int('coins')}px; --feu: {self.tera.get_int('feux')}px; }}\n"
+        t = f":root {{ --window-radius: {self.tera.get_int('coins')}px; --feu: {self.tera.get_int('feux')}px; }}\nwindow.csd.maximized, window.csd.fullscreen {{ --window-radius: 0px; }}\n"
         self.essai.load_from_string(t)
         d = os.path.join(GLib.get_user_config_dir(), "gtk-4.0")
         os.makedirs(d, exist_ok=True)
@@ -247,7 +248,7 @@ class Fenetre(Adw.ApplicationWindow):
         os_ = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', open("/etc/os-release").read(), re.M))
         lire = lambda f, r: (re.search(r, open(f).read()) or [None, "?"])[1].strip()
         mem = round(int(lire("/proc/meminfo", r"MemTotal:\s*(\d+)")) / 1024 / 1024)
-        v = lambda t: texte(t, "gris", xalign=1, wrap=True, max_width_chars=34)
+        v = lambda t: texte(t, "gris", xalign=1, ellipsize=Pango.EllipsizeMode.END, max_width_chars=40)
         rang = lambda n, t: ligne(n, "", v(t))
         haut = boite(
             Gtk.Image(icon_name="teraoctet", pixel_size=104, margin_bottom=10, css_classes=["icone"]),

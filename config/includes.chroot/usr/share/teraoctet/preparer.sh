@@ -55,7 +55,7 @@ update-desktop-database -q /usr/share/applications || true
 sed -i 's/^branding:.*/branding: teraoctet/; s/^\( *- \)\(welcome\|locale\|keyboard\|users\|summary\|finished\)$/\1\2q/' /etc/calamares/settings.conf
 grep -q '^branding: teraoctet' /etc/calamares/settings.conf
 test "$(grep -c '^ *- [a-z]*q$' /etc/calamares/settings.conf)" = 9
-sed -i '/^Name\[/d; s/^Name=.*/Name=Installer Teraoctet/' /usr/share/applications/calamares-install-debian.desktop
+
 cp "$B/logo.png" /usr/share/pixmaps/install-debian.png
 
 # --- Ecran de connexion ---

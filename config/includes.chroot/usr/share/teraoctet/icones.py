@@ -123,9 +123,9 @@ LIEUX = {
 
 
 def trait(nom, taille=16):
-    # !important : GTK et GNOME remplissent les traces des icones symboliques, pas celles-ci.
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{taille}" height="{taille}" viewBox="0 0 24 24"><path style="fill:none !important" '
-            f'd="{TRAITS[nom]}" stroke="#2e3436" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>\n')
+    # GNOME ne recolore que les surfaces pleines, jamais les traits : le trait decoupe donc un carre plein.
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{taille}" height="{taille}" viewBox="0 0 24 24"><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path style="fill:none !important" '
+            f'd="{TRAITS[nom]}" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></mask><rect width="24" height="24" fill="#2e3436" mask="url(#m)"/></svg>\n')
 
 
 def dossier(k=None):

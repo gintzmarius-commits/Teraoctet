@@ -85,7 +85,6 @@ class VM:
     def fin(self):
         self.p.kill(); self.p.wait()
 
-
     def pret(self):
         """Attend que GNOME tourne."""
         for _ in range(60):
@@ -104,16 +103,20 @@ class VM:
             images.append((t, pathlib.Path(f).read_bytes()[-L * H * 3:]))
         return images
 
-    def film(self, nom, n=20):
-        """Planche des images d'une animation, quatre par ligne."""
-        from PIL import Image
-        vues = []
-        for i in range(n):
-            f = f"/tmp/film-{i}.ppm"
-            self.qmp("screendump", filename=f)
-            vues.append(f)
-        planche = Image.new("RGB", (4 * 480, -(-n // 4) * 270))
-        for i, f in enumerate(vues):
-            planche.paste(Image.open(f).resize((480, 270)), (i % 4 * 480, i // 4 * 270))
-        planche.save(SORTIE / f"{nom}.jpg", quality=88)
-        print("film", nom, flush=True)
+    def film(self, nom, n=16, delai=6):
+        """Planche des images d'une animation, quatre par ligne. Les images identiques ne comptent pas."""
+        from PIL import Image, ImageDraw
+        vues, avant, t0, bouge = [], None, time.time(), time.time()
+        while len(vues) < n and time.time() - t0 < delai and (len(vues) < 3 or time.time() - bouge < 1.2):
+            self.qmp("screendump", filename="/tmp/film.ppm")
+            brut = pathlib.Path("/tmp/film.ppm").read_bytes()
+            if brut == avant:
+                continue
+            avant, bouge = brut, time.time()
+            vues.append((bouge - t0, Image.open("/tmp/film.ppm").resize((480, 270))))
+        planche = Image.new("RGB", (4 * 480, -(-len(vues) // 4) * 270))
+        for i, (t, v) in enumerate(vues):
+            ImageDraw.Draw(v).text((8, 250), f"{t * 1000:.0f} ms", fill="white")
+            planche.paste(v, (i % 4 * 480, i // 4 * 270))
+        planche.save(SORTIE / f"{nom}.jpg", quality=90)
+        print("film", nom, len(vues), "images", flush=True)

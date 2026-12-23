@@ -31,6 +31,21 @@ export default class Teraoctet extends Extension {
                 montrer.call(this);
                 this._notListedButton.x_align = Clutter.ActorAlign.CENTER;
             });
+            // Le dossier personnel est privé : sans photo lisible, le T plutôt qu'une silhouette grise.
+            this._injections.overrideMethod(UserWidget.Avatar.prototype, 'update', base => function () {
+                base.call(this);
+                const f = this._user?.get_icon_file();
+                let lisible = false;
+                try {
+                    lisible = !!f && Gio.File.new_for_path(f).query_info('access::can-read', 0, null).get_attribute_boolean('access::can-read');
+                } catch {
+                    // Pas le droit de la lire.
+                }
+                if (lisible)
+                    return;
+                this.child = null;
+                this.style = 'background-image: url("file:///usr/share/teraoctet/profil.png"); background-size: cover;';
+            });
             return;
         }
 

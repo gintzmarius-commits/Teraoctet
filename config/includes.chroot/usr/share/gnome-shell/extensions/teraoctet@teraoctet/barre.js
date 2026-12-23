@@ -144,6 +144,7 @@ export class Barre {
         liste.get_parent().remove_child(liste);
         liste._dndButton.hide();
         liste._dndButton.get_previous_sibling()?.hide();
+        liste._messageView.bind_property('can-clear', liste._clearButton, 'visible', GObject.BindingFlags.SYNC_CREATE);
         const bloc = new Bloc(liste);
         q.menu.addItem(bloc, 2);
 

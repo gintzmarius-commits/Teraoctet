@@ -1,8 +1,10 @@
 /* Style du bureau. preparer.sh en tire stylesheet-light.css et stylesheet-dark.css :
    chaque nom entre arobases devient la couleur claire ou sombre. */
 
+/* Le contour transparent agrandit la zone peinte : sans lui, GNOME coupe les ombres net. */
+
 /* Dock */
-.teraoctet-dock-ombre { border-radius: 30px; background-color: rgba(6,20,58,0.01); box-shadow: 0 12px 34px 0 rgba(6,20,58,0.22); }
+.teraoctet-dock-ombre { border-radius: 30px; background-color: rgba(6,20,58,0.01); box-shadow: 0 12px 34px 0 rgba(6,20,58,0.22); outline: 63px solid transparent; }
 .teraoctet-verre { border-radius: 30px; }
 .teraoctet-verre.leger { background-color: rgba(255,255,255,0.34); border: 1px solid rgba(255,255,255,0.42); }
 .teraoctet-icone { padding: 0; border-radius: 18px; background-color: transparent; }
@@ -16,14 +18,14 @@
 .sur.socle .teraoctet-pastille { background-color: @socle@; border-color: @socle@; }
 .sur .teraoctet-sep { background-color: @socle@; }
 .sur .teraoctet-verre.leger { background-color: rgba(91,111,156,0.24); }
-.teraoctet-bulle { padding: 6px 13px; border-radius: 15px; background-color: @blanc@; color: @encre@; font-weight: 500; box-shadow: 0 6px 20px 0 rgba(6,20,58,0.2); }
+.teraoctet-bulle { padding: 6px 13px; border-radius: 15px; background-color: @blanc@; color: @encre@; font-weight: 500; box-shadow: 0 6px 20px 0 rgba(6,20,58,0.2); outline: 36px solid transparent; }
 .teraoctet-menu { max-width: 24em; }
 
 /* Une fenêtre en vol */
-.teraoctet-ombre { border-radius: 22px; background-color: rgba(6,20,58,0.01); box-shadow: 0 24px 60px 0 rgba(6,20,58,0.28); }
+.teraoctet-ombre { border-radius: 22px; background-color: rgba(6,20,58,0.01); box-shadow: 0 24px 60px 0 rgba(6,20,58,0.28); outline: 114px solid transparent; }
 
 /* Toutes les applis */
-.teraoctet-tiroir { background-color: @blanc@; color: @encre@; border-radius: 34px; padding: 20px 26px; spacing: 12px; box-shadow: 0 24px 60px 0 rgba(6,20,58,0.3); }
+.teraoctet-tiroir { background-color: @blanc@; color: @encre@; border-radius: 34px; padding: 20px 26px; spacing: 12px; box-shadow: 0 24px 60px 0 rgba(6,20,58,0.3); outline: 114px solid transparent; }
 .teraoctet-cherche { width: 300px; height: 38px; min-height: 0; border-radius: 19px; padding: 0 14px; background-color: @creux@; color: @encre@; border: 2px solid transparent; box-shadow: none; }
 .teraoctet-cherche:focus, .teraoctet-cherche:hover { background-color: @creux@; box-shadow: none; }
 .teraoctet-cherche:focus { border-color: #1b66f5; }
@@ -60,7 +62,7 @@
 .popup-menu-boxpointer { -arrow-rise: 8px; }
 .background-menu { -arrow-rise: 0; }
 .popup-menu { min-width: 230px; color: @encre@; }
-.popup-menu-content { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 22px; padding: 8px; box-shadow: 0 18px 44px 0 rgba(6,20,58,0.26); }
+.popup-menu-content { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 22px; padding: 8px; box-shadow: 0 18px 44px 0 rgba(6,20,58,0.26); outline: 84px solid transparent; }
 .popup-menu-item, .popup-menu-item:ltr, .popup-menu-item:rtl { min-height: 24px; padding: 7px 14px; border-radius: 15px; border-width: 0; font-weight: 400; color: @encre@; background-color: transparent; }
 .popup-menu-item:hover, .popup-menu-item:focus, .popup-menu-item:active, .popup-menu-item:selected { background-color: @creux@; color: @encre@; box-shadow: none; }
 .popup-menu-item:checked { background-color: @creux@; border-radius: 15px !important; }
@@ -87,7 +89,7 @@
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button, .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked, .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:focus { padding: 0 11px; border-radius: 0 30px 30px 0; border-width: 0; background-color: @creux@; color: @encre2@; box-shadow: none; }
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover, .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover { background-color: @creux2@; color: @encre@; }
 .quick-settings .quick-toggle-has-menu .quick-toggle-separator, .quick-settings .quick-toggle-has-menu:checked .quick-toggle-separator { width: 0; background-color: transparent; }
-.quick-settings .quick-toggle-menu { background-color: @blanc@; color: @encre@; border: 1px solid @ligne@; border-radius: 24px; padding: 10px; margin: 8px 0 0 0; box-shadow: 0 14px 36px 0 rgba(6,20,58,0.24); }
+.quick-settings .quick-toggle-menu { background-color: @blanc@; color: @encre@; border: 1px solid @ligne@; border-radius: 24px; padding: 10px; margin: 8px 0 0 0; box-shadow: 0 14px 36px 0 rgba(6,20,58,0.24); outline: 68px solid transparent; }
 .quick-settings .quick-toggle-menu .header .icon { background-color: @puce@; color: @encre@; }
 .quick-settings .quick-toggle-menu .header .icon.active { background-color: #1b66f5; color: #ffffff; }
 .quick-settings .quick-slider > StBoxLayout { spacing: 8px; }
@@ -107,17 +109,17 @@
 .message, .message:hover, .message:focus, .message:active { background-color: @creux@; color: @encre@; border: 1px solid transparent; border-radius: 22px; box-shadow: none; }
 .message:hover { background-color: @creux2@; }
 .message .message-title { font-weight: 600; }
-.notification-banner, .notification-banner:hover, .notification-banner:focus { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 26px; width: 26em; margin: 8px 10px; box-shadow: 0 14px 40px 0 rgba(6,20,58,0.26); }
+.notification-banner, .notification-banner:hover, .notification-banner:focus { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 26px; width: 26em; margin: 8px 10px; box-shadow: 0 14px 40px 0 rgba(6,20,58,0.26); outline: 74px solid transparent; }
 .notification-button, .notification-button:hover { border-radius: 14px; background-color: @creux2@; color: @encre@; }
 
 /* Fenêtres du système : mot de passe, éteindre… */
-.modal-dialog { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 30px; box-shadow: 0 24px 60px 0 rgba(6,20,58,0.3); }
+.modal-dialog { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 30px; box-shadow: 0 24px 60px 0 rgba(6,20,58,0.3); outline: 114px solid transparent; }
 .modal-dialog .modal-dialog-button { border-radius: 20px; min-height: 26px; background-color: @creux@; color: @encre@; box-shadow: none; }
 .modal-dialog .modal-dialog-button:hover { background-color: @creux2@; }
 .modal-dialog .modal-dialog-button:default, .modal-dialog .modal-dialog-button:default:hover { background-color: #1b66f5; color: #ffffff; }
-.osd-window, .resize-popup { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 99px; box-shadow: 0 14px 40px 0 rgba(6,20,58,0.24); }
+.osd-window, .resize-popup { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 99px; box-shadow: 0 14px 40px 0 rgba(6,20,58,0.24); outline: 74px solid transparent; }
 .osd-window .level { -barlevel-background-color: @puce@; -barlevel-active-background-color: #1b66f5; }
-.switcher-list { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 34px; box-shadow: 0 24px 60px 0 rgba(6,20,58,0.3); }
+.switcher-list { background-color: @blanc@; color: @encre@; border: 1px solid @fil@; border-radius: 34px; box-shadow: 0 24px 60px 0 rgba(6,20,58,0.3); outline: 114px solid transparent; }
 .switcher-list .item-box { border-radius: 24px; color: @encre@; }
 .switcher-list .item-box:selected { background-color: @choix@; color: @choixt@; }
 .switcher-arrow { color: @encre2@; }
@@ -127,15 +129,18 @@
 .unlock-dialog-clock .unlock-dialog-clock-date { font-size: 17pt; font-weight: 500; color: #ffffff; }
 .unlock-dialog-clock .unlock-dialog-clock-time { font-size: 108pt; font-weight: 500; color: #ffffff; padding: 0; font-feature-settings: "tnum"; }
 .unlock-dialog-clock .unlock-dialog-clock-hint { font-weight: 500; font-size: 12pt; color: #ffffff; padding-top: 230px; }
-.unlock-dialog .login-dialog-prompt-entry, .login-dialog .login-dialog-prompt-entry { border-radius: 22px; min-height: 28px; padding: 8px 16px; background-color: #ffffff; color: #10182a; caret-color: #1b66f5; selection-background-color: #cfe0ff; border: 2px solid transparent; box-shadow: 0 8px 26px 0 rgba(6,20,58,0.24); }
+.unlock-dialog .login-dialog-prompt-entry, .login-dialog .login-dialog-prompt-entry { border-radius: 22px; min-height: 28px; padding: 8px 16px; background-color: #ffffff; color: #10182a; caret-color: #1b66f5; selection-background-color: #cfe0ff; border: 2px solid transparent; box-shadow: 0 8px 26px 0 rgba(6,20,58,0.24); outline: 47px solid transparent; }
 .unlock-dialog .login-dialog-prompt-entry:focus, .login-dialog .login-dialog-prompt-entry:focus { border-color: #7fb0ff; background-color: #ffffff; }
 .unlock-dialog .login-dialog-prompt-entry StIcon, .login-dialog .login-dialog-prompt-entry StIcon { color: #566178; }
 .login-dialog, .unlock-dialog { color: #ffffff; }
-.login-dialog .user-icon, .unlock-dialog .user-icon { box-shadow: 0 10px 34px 0 rgba(6,20,58,0.3); }
+.login-dialog .user-icon, .unlock-dialog .user-icon { box-shadow: 0 10px 34px 0 rgba(6,20,58,0.3); outline: 61px solid transparent; }
 .login-dialog .login-dialog-user-list-item, .login-dialog .login-dialog-user-list-item:focus, .login-dialog .login-dialog-user-list-item:hover { background-color: transparent; border-radius: 30px; box-shadow: none; }
 .login-dialog .login-dialog-user-list-item:focus, .login-dialog .login-dialog-user-list-item:hover { background-color: rgba(255,255,255,0.16); }
 #lockDialogGroup { background-color: #5b86e8; background-image: url("file:///usr/share/backgrounds/teraoctet/connexion.jpg"); background-size: cover; }
 .login-dialog .login-dialog-user-list-item { padding: 20px; }
 .login-dialog .user-widget.vertical, .unlock-dialog .user-widget.vertical { spacing: 14px; }
+.login-dialog .login-dialog-not-listed-button, .login-dialog .login-dialog-button, .unlock-dialog .login-dialog-button { background-color: rgba(255,255,255,0.18); color: #ffffff; border-width: 0; border-radius: 22px; box-shadow: none; }
+.login-dialog .login-dialog-not-listed-button:hover, .login-dialog .login-dialog-not-listed-button:focus, .login-dialog .login-dialog-button:hover, .login-dialog .login-dialog-button:focus, .unlock-dialog .login-dialog-button:hover, .unlock-dialog .login-dialog-button:focus { background-color: rgba(255,255,255,0.3); color: #ffffff; }
+.login-dialog .login-dialog-not-listed-button { padding: 3px 12px; }
 .login-dialog .user-widget.vertical .user-icon, .unlock-dialog .user-widget.vertical .user-icon { icon-size: 104px; border-radius: 99px; border: 2px solid rgba(255,255,255,0.6); }
 .login-dialog .user-widget.vertical .user-widget-label { font-size: 17pt; font-weight: 600; text-align: center; color: #ffffff; }

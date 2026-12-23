@@ -2,9 +2,10 @@
 * { font-family: "Figtree"; font-size: 15px; color: #10182A; }
 #mainApp { background-color: #FFFFFF; }
 QStackedWidget { padding: 0; }
+QStackedWidget QStackedWidget { padding: 8px 52px; }
 QScrollArea { border: none; background-color: #FFFFFF; }
 QScrollArea > QWidget > QWidget { background-color: #FFFFFF; }
-#ChoicePage { padding: 0 40px; }
+
 #ChoicePage QLabel, #ChoicePage QAbstractItemView, QScrollArea QAbstractItemView { background-color: #FFFFFF; border: none; }
 QToolTip { background: #FFFFFF; color: #10182A; border: 1px solid #E9EDF3; border-radius: 12px; padding: 6px 12px; }
 QDialog, QMessageBox { background-color: #FFFFFF; }
