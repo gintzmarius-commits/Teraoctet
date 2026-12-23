@@ -36,7 +36,13 @@ time.sleep(2)
 vm.lancer("gnome-control-center"); time.sleep(8); vm.capture("10-parametres")
 vm.user("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify Teraoctet 0 teraoctet Teraoctet '\"Une notification en verre liquide\"' [] {} 8000"); time.sleep(2); vm.capture("11-notification")
 vm.touches("meta_l"); time.sleep(4); vm.capture("12-vue-ensemble"); vm.touches("esc"); time.sleep(2); vm.touches("esc"); time.sleep(2)
+vm.clic(1199, 1044); time.sleep(4); vm.capture("12b-applications"); vm.touches("esc"); time.sleep(1); vm.touches("esc"); time.sleep(2)
 vm.lancer("gnome-software"); time.sleep(45); vm.capture("13-logiciels")
+vm.clic(480, 306); time.sleep(8); vm.capture("13b-logiciels-installees")  # clic dans la barre laterale
+vm.clic(480, 183); time.sleep(1)
+for c in "vlc":
+    vm.touches(c); time.sleep(0.2)
+time.sleep(12); vm.capture("13c-logiciels-recherche")
 vm.lancer("kgx"); time.sleep(8); vm.capture("14-console")
 vm.user("gsettings set org.gnome.desktop.interface color-scheme prefer-dark"); time.sleep(3)
 vm.clic(L - 60, 14); time.sleep(3); vm.capture("15-sombre"); vm.touches("esc")
@@ -65,6 +71,14 @@ vm = VM("connexion", "noautologin")
 vm.pret()
 time.sleep(20); vm.capture("19-connexion")
 journal.append(vm.sh("journalctl -b --no-pager | grep -E 'JS ERROR|Extension' -A6 | tail -60"))
+vm.fin()
+
+# Petit ecran, courant sur les PC anciens : rien ne doit etre coupe dans l installeur.
+vm = VM("petit", taille=(1366, 768))
+vm.pret(); time.sleep(25)
+vm.lancer("gtk-launch calamares-install-debian"); time.sleep(20); vm.capture("20-petit-ecran-0")
+for i in (1, 2, 3):
+    vm.touches("alt", "s"); time.sleep(6); vm.capture(f"20-petit-ecran-{i}")
 vm.fin()
 
 texte = "\n=====\n".join(journal).replace("\r", "")

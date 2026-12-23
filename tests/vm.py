@@ -8,7 +8,7 @@ BASE = "boot=live components quiet splash hostname=teraoctet user-fullname=Terao
 
 
 class VM:
-    def __init__(self, nom, extra="", disque=None, installe=False, uefi=False, options=()):
+    def __init__(self, nom, extra="", disque=None, installe=False, uefi=False, options=(), taille=(L, H)):
         self.nom = nom
         self.qmp_f, self.ser_f = f"/tmp/{nom}.qmp", f"/tmp/{nom}.ser"
         demarrage = [] if installe else [
@@ -22,7 +22,7 @@ class VM:
             demarrage += ["-drive", f"file={disque},format=qcow2,if=virtio"]
         self.p = subprocess.Popen([
             "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "4", "-m", "6G", *demarrage,
-            "-device", f"virtio-vga,xres={L},yres={H}", "-display", "none", "-usb", "-device", "usb-tablet",
+            "-device", f"virtio-vga,xres={taille[0]},yres={taille[1]}", "-display", "none", "-usb", "-device", "usb-tablet",
             "-nic", "user,model=virtio-net-pci", *options,
             "-qmp", f"unix:{self.qmp_f},server,nowait", "-serial", f"unix:{self.ser_f},server,nowait"])
         time.sleep(1.5)
