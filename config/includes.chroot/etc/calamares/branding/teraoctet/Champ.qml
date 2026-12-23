@@ -18,7 +18,8 @@ Rectangle {
     Txt { x: 20; anchors.verticalCenter: parent.verticalCenter; visible: !saisie.text; text: f.invite; color: "#566178"; font.pixelSize: 18 }
     TextInput {
         id: saisie
-        anchors { fill: parent; leftMargin: 20; rightMargin: 20 }
+        anchors.fill: parent
+        leftPadding: 20; rightPadding: 20
         verticalAlignment: TextInput.AlignVCenter
         clip: true
         activeFocusOnTab: true
@@ -29,6 +30,7 @@ Rectangle {
         font.pixelSize: 18
         echoMode: f.secret ? TextInput.Password : TextInput.Normal
         onTextEdited: f.change(text)
+        onActiveFocusChanged: console.log("FOCUS", f.invite, activeFocus, focus)
+        HoverHandler { cursorShape: Qt.IBeamCursor }
     }
-    MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onPressed: { saisie.forceActiveFocus(); mouse.accepted = false } }
 }

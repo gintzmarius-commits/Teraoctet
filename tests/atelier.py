@@ -60,8 +60,10 @@ def installeur():
         for c in t:
             vm.touches(c); time.sleep(0.15)
         time.sleep(1); vm.capture(f"f6-{i}-tape")
+    for i, y in enumerate((386, 455, 523)):
+        vm.clic(960, y); time.sleep(1); vm.capture(f"f6-{i}-reclic")
     vm.touches("alt", "s"); time.sleep(4); vm.capture("f7-resume")
-    note("installeur", vm.sh("grep -iE 'qml|qss|stylesheet|warn|error' /root/.cache/calamares/session.log | tail -50; ls /root/.cache/calamares"))
+    note("installeur", vm.sh("grep -iE 'qml|qss|stylesheet|warn|error|FOCUS' /root/.cache/calamares/session.log | tail -50; ls /root/.cache/calamares"))
     (SORTIE / "journal.txt").write_text("\n".join(journal))
 
 
