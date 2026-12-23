@@ -19,7 +19,7 @@ lb config \
   --iso-volume "Teraoctet" \
   --iso-publisher "Teraoctet" \
   --image-name teraoctet \
-  --bootappend-live "boot=live components quiet splash hostname=teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr"
+  --bootappend-live "boot=live components quiet splash hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr"
 
 # Menu de demarrage de la cle USB a notre nom.
 M=/usr/share/live/build/bootloaders

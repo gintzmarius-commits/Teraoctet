@@ -2,11 +2,16 @@ name: Construire l'ISO
 
 on:
   workflow_dispatch:
+    inputs:
+      iso_de:
+        description: Numero d'une construction deja faite, pour refaire seulement les captures
+        required: false
   push:
     branches: [main]
 
 jobs:
   iso:
+    if: ${{ !inputs.iso_de }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -33,6 +38,10 @@ jobs:
   # Demarre l'ISO dans une machine virtuelle et photographie le bureau.
   captures:
     needs: iso
+    if: ${{ !cancelled() && (needs.iso.result == 'success' || inputs.iso_de) }}
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -40,6 +49,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: teraoctet-iso
+          run-id: ${{ inputs.iso_de || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Photographier le bureau
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui

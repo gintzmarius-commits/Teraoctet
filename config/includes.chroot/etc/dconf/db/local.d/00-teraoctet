@@ -25,7 +25,7 @@ picture-options='zoom'
 picture-uri='file:///usr/share/backgrounds/teraoctet/default.png'
 
 [org/gnome/shell]
-enabled-extensions=['user-theme@gnome-shell-extensions.gcampax.github.com', 'dash-to-dock@micxgx.gmail.com', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'teraoctet@teraoctet', 'appindicatorsupport@rgcjonas.gmail.com']
+enabled-extensions=['user-theme@gnome-shell-extensions.gcampax.github.com', 'dash-to-dock@micxgx.gmail.com', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'teraoctet@teraoctet', 'ubuntu-appindicators@ubuntu.com']
 favorite-apps=['org.gnome.Nautilus.desktop', 'firefox-esr.desktop', 'org.gnome.Software.desktop', 'org.gnome.Console.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Settings.desktop', 'calamares-install-debian.desktop']
 
 [org/gnome/shell/extensions/user-theme]
@@ -40,6 +40,7 @@ running-indicator-style='DEFAULT'
 custom-theme-shrink=true
 click-action='minimize-or-previews'
 show-mounts=false
+disable-overview-on-startup=true
 
 [org/gnome/shell/extensions/ncom/github/hermes83/compiz-alike-magic-lamp-effect]
 duration=320.0
@@ -48,6 +49,8 @@ y-tiles=20.0
 
 # Verre liquide. "teraoctet" : barre et dock ; "menu" et "fenetre" : plus de flou pour lire le texte.
 [org/gnome/shell/extensions/blur-my-shell]
+# Version des reglages ci-dessous : sans elle, l'extension tente une migration et plante.
+settings-version=15
 rounded-blur-notice-dismissed=true
 pipelines={'teraoctet': {'name': <'Verre'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'teraoctet_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'teraoctet_r'>, 'params': <{'blur_radius': <4.0>, 'tint': <0.12>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'menu_clair': {'name': <'Verre des menus'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'menu_clair_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'menu_clair_r'>, 'params': <{'blur_radius': <16.0>, 'tint': <0.5>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'menu_sombre': {'name': <'Verre des menus (sombre)'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'menu_sombre_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'menu_sombre_r'>, 'params': <{'blur_radius': <16.0>, 'tint': <0.5>, 'tint_color': <(0.1, 0.1, 0.12, 1.0)>}>}>]>}, 'fenetre': {'name': <'Verre des fenetres'>, 'effects': <[<{'type': <'luminosity'>, 'id': <'fenetre_l'>, 'params': <{'saturation_multiplicator': <1.25>}>}>, <{'type': <'refraction'>, 'id': <'fenetre_r'>, 'params': <{'blur_radius': <28.0>, 'tint': <0.05>, 'tint_color': <(1.0, 1.0, 1.0, 1.0)>}>}>]>}, 'pipeline_default': {'name': <'Flou'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_default_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <0.7>}>}>]>}, 'pipeline_default_light': {'name': <'Flou clair'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_default_light_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <1.0>}>}>]>}, 'pipeline_backdrop': {'name': <'Arriere-plan'>, 'effects': <[<{'type': <'dual_kawase_blur'>, 'id': <'pipeline_backdrop_f'>, 'params': <{'unscaled_radius': <30>, 'brightness': <0.85>}>}>]>}}
 

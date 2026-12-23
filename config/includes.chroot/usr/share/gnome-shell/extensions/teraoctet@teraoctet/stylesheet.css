@@ -24,3 +24,14 @@
     background-image: url("file:///usr/share/backgrounds/teraoctet/connexion.png");
     background-size: cover;
 }
+
+.login-dialog .login-dialog-user-list-item,
+.login-dialog .login-dialog-not-listed-button {
+    background-color: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.login-dialog .login-dialog-user-list-item:hover,
+.login-dialog .login-dialog-user-list-item:focus {
+    background-color: rgba(255, 255, 255, 0.30);
+}

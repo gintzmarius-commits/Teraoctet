@@ -9,7 +9,7 @@ import json, pathlib, re, socket, subprocess, sys, time
 ISO, MONTE, SORTIE = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 SORTIE.mkdir(parents=True, exist_ok=True)
 L, H = 1920, 1080
-BASE = "boot=live components quiet splash hostname=teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr systemd.debug_shell=ttyS0"
+BASE = "boot=live components quiet splash hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr systemd.debug_shell=ttyS0"
 
 
 class VM:
@@ -114,17 +114,20 @@ vm.lancer("gnome-control-center"); time.sleep(8); vm.capture("10-parametres")
 vm.user("notify-send -u critical 'Teraoctet' 'Une notification en verre liquide'"); time.sleep(2); vm.capture("11-notification")
 vm.touches("meta_l"); time.sleep(4); vm.capture("12-vue-ensemble"); vm.touches("esc"); time.sleep(2); vm.touches("esc"); time.sleep(2)
 vm.lancer("gnome-software"); time.sleep(45); vm.capture("13-logiciels")
-vm.lancer("gnome-console"); time.sleep(8); vm.capture("14-console")
+vm.lancer("kgx"); time.sleep(8); vm.capture("14-console")
 vm.user("gsettings set org.gnome.desktop.interface color-scheme prefer-dark"); time.sleep(3)
 vm.clic(L - 60, 14); time.sleep(3); vm.capture("15-sombre"); vm.touches("esc")
 vm.user("gsettings reset org.gnome.desktop.interface color-scheme"); time.sleep(2)
-vm.sh("runuser -u user -- sudo -n true"); vm.user("gtk-launch calamares-install-debian"); time.sleep(20); vm.capture("16-installeur")
+vm.clic(1079, 1044)
+for i in range(6):  # rebond de l'icone
+    time.sleep(0.05); vm.capture(f"16-rebond-{i}")
+time.sleep(20); vm.capture("16-installeur")
 
 journal = [
     vm.sh("cat /etc/os-release; flatpak remotes --system; free -m; lsinitramfs /boot/initrd.img-* | grep -c themes/teraoctet; plymouth-set-default-theme"),
     vm.user("bash -c 'for e in $(gnome-extensions list --enabled); do gnome-extensions info $e | grep -E \"^ |@\"; done'"),
     vm.sh("flatpak search --system org.videolan.VLC | head -3", 120),
-    vm.sh("journalctl -b --no-pager | grep -iE 'JS ERROR|extension|gnome-shell.*(warn|crit)|gtk.css|segfault|coredump' -A6 | tail -150"),
+    vm.sh("journalctl -b --no-pager | grep -iE 'JS ERROR|Extension .*(Error|undefined)|Blur my Shell|gtk.css|Theme pars|segfault|coredump' -A6 | tail -150"),
     vm.sh("systemctl --failed --no-pager")]
 vm.sh("loginctl lock-sessions"); time.sleep(5); vm.capture("17-verrouillage"); vm.touches("spc"); time.sleep(3); vm.capture("18-mot-de-passe")
 vm.fin()
@@ -142,5 +145,5 @@ texte = "\n=====\n".join(journal).replace("\r", "")
 (SORTIE / "journal.txt").write_text(texte)
 print(texte)
 etats = re.findall(r"State: (\w+)", texte) + re.findall(r"(?:État|Etat)\s*: (\w+)", texte)
-if len(etats) < 6 or any(e not in ("ACTIVE", "ENABLED") for e in etats):
+if len(etats) != 6 or any(e not in ("ACTIVE", "ENABLED") for e in etats):
     sys.exit(f"Extensions pas toutes actives : {etats}")
