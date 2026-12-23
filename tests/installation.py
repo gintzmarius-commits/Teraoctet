@@ -20,7 +20,7 @@ for nom in ("31-emplacement", "32-clavier", "33-partitions"):
     vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
 vm.clic(700, 415); time.sleep(4); vm.capture("34-effacer")
 vm.touches("alt", "s"); time.sleep(5); vm.capture("35-utilisateur")
-ecrire("teo"); vm.touches("tab"); time.sleep(0.3)
+vm.clic(960, 386); ecrire("teo"); vm.touches("tab"); time.sleep(0.3)
 ecrire("tresordunord"); vm.touches("tab"); time.sleep(0.3); ecrire("tresordunord")  # mot de passe de la VM d'essai
 time.sleep(3); vm.capture("36-utilisateur-rempli")
 vm.touches("alt", "s"); time.sleep(5); vm.capture("37-resume")

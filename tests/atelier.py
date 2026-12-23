@@ -102,6 +102,7 @@ vm.lancer("calamares-install-debian"); time.sleep(20); vm.capture("f0-bienvenue"
 for nom in ("f1-ville", "f2-clavier", "f3-disque"):
     vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
 vm.clic(700, 415); time.sleep(3); vm.capture("f4-effacer"); vm.touches("alt", "s"); time.sleep(6); vm.capture("f5-compte")
+vm.clic(960, 386)
 for c in "teo":
     vm.touches(c); time.sleep(0.2)
 time.sleep(1); vm.capture("f6-compte-rempli")

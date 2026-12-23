@@ -12,8 +12,7 @@ Rectangle {
     signal prend(int rang, string cle)
     radius: 20
     color: "#F3F5F9"
-    // Les noms des claviers ne suivent pas tout seuls un changement de langue.
-    function relit() { var m = vue.model; vue.model = null; vue.model = m }
+
     function montre() { if (rangIci >= 0) vue.positionViewAtIndex(rangIci, ListView.Center) }
     onHeightChanged: Qt.callLater(montre)
 
