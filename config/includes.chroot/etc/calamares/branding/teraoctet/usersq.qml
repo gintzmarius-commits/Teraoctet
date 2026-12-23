@@ -17,7 +17,7 @@ Rectangle {
         Champ { id: mdp2; secret: true; invite: page.fr ? "Le même, encore une fois" : "Same again"; text: config.userPasswordSecondary; onChange: config.setUserPasswordSecondary(texte) }
         Txt {
             width: parent.width; leftPadding: 20; rightPadding: 20; font.pixelSize: 14
-            readonly property string souci: nom.text && config.loginNameStatus || (mdp.text && mdp2.text ? config.userPasswordMessage : "")
+            readonly property string souci: nom.text && config.loginNameStatus || (mdp.text && mdp2.text && config.userPasswordValidity !== 0 ? config.userPasswordMessage : "")
             text: souci || (config.loginName ? (page.fr ? "Nom de session\u00a0: " : "Login name: ") + config.loginName + "   ·   " + (page.fr ? "Nom du PC\u00a0: " : "PC name: ") + config.hostname : (page.fr ? "Retiens bien ton mot de passe\u00a0: il protège tout." : "Remember your password: it protects everything."))
             color: souci ? "#B42318" : "#566178"
         }
