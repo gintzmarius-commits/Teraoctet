@@ -46,9 +46,6 @@
 .icon-grid .overview-tile:active { background-color: rgba(255, 255, 255, 0.26) !important; }
 .icon-grid .app-folder { background-color: rgba(255, 255, 255, 0.16) !important; border: 1px solid rgba(255, 255, 255, 0.22) !important; }
 
-/* Reglages rapides : bleu de Teraoctet pour ce qui est actif. */
-.quick-toggle:checked, .quick-toggle-has-menu .quick-toggle:checked, .quick-toggle-has-menu .quick-toggle-menu-button:checked { background-color: #0a78e8 !important; }
-.quick-toggle:checked:hover { background-color: #2389f0 !important; }
 .calendar .calendar-today, .calendar .calendar-today:selected { background-color: #0a78e8 !important; }
 
 /* Ecran de connexion */

@@ -18,3 +18,9 @@ gresource extract $S.origine /org/gnome/Software/gs-shell.ui | python3 $L/plan.p
 test -s $L/plan/gs-shell.ui
 dpkg-query -W -f '${Version}' gnome-software > $L/version
 install -m 755 $L/lancer $S
+
+# Outil technique sans interet dans la grille d'applications.
+for f in $(grep -lE '^Name[^=]*=GNOME-GTK-T' /usr/share/applications/*.desktop); do
+  cat "$f"
+  grep -q '^NoDisplay=' "$f" || sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"
+done

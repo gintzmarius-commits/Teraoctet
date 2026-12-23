@@ -13,9 +13,9 @@ CHARGER = ("tar xf /dev/vdb -C / --no-same-permissions; export DEBIAN_FRONTEND=n
            "for f in .face .config/gtk-4.0/gtk.css; do install -D -o user -g user /etc/skel/$f /home/user/$f; done; systemctl restart gdm")
 journal = []
 # Petit ecran des PC anciens.
-vm = VM("petit", options=GREFFE, taille=(1366, 768))
+vm = VM("petit", disque=DISQUE, options=GREFFE, taille=(1366, 768))
 vm.pret(); time.sleep(10)
-vm.sh(CHARGER.replace("/dev/vdb", "/dev/vda"), 240)
+vm.sh(CHARGER, 240)
 time.sleep(10); vm.pret(); time.sleep(20); vm.touches("esc"); time.sleep(2)
 vm.clic(802, 732); time.sleep(20); vm.capture("p0-bienvenue")
 for i, nom in enumerate(("emplacement", "clavier", "partitions"), 1):

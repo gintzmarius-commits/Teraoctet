@@ -6,7 +6,7 @@ Echoue si une extension GNOME est en erreur.
 """
 
 
-import re, sys, time
+import re, subprocess, sys, time
 
 from vm import H, L, SORTIE, VM
 
@@ -74,7 +74,8 @@ journal.append(vm.sh("journalctl -b --no-pager | grep -E 'JS ERROR|Extension' -A
 vm.fin()
 
 # Petit ecran, courant sur les PC anciens : rien ne doit etre coupe dans l installeur.
-vm = VM("petit", taille=(1366, 768))
+subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/petit.qcow2", "30G"], check=True)
+vm = VM("petit", disque="/tmp/petit.qcow2", taille=(1366, 768))
 vm.pret(); time.sleep(25)
 vm.clic(802, 732); time.sleep(20); vm.capture("20-petit-ecran-0")
 for i in (1, 2, 3):
