@@ -8,12 +8,16 @@ BASE = "boot=live components quiet splash hostname=teraoctet user-fullname=Terao
 
 
 class VM:
-    def __init__(self, nom, extra="", disque=None, installe=False):
+    def __init__(self, nom, extra="", disque=None, installe=False, uefi=False):
         self.nom = nom
         self.qmp_f, self.ser_f = f"/tmp/{nom}.qmp", f"/tmp/{nom}.ser"
         demarrage = [] if installe else [
             "-kernel", str(next(MONTE.glob("live/vmlinuz*"))), "-initrd", str(next(MONTE.glob("live/initrd*"))),
             "-append", f"{BASE} {extra}", "-cdrom", ISO]
+        if uefi:
+            demarrage += ["-bios", "/usr/share/ovmf/OVMF.fd"]
+        if installe and not disque:
+            demarrage += ["-cdrom", ISO, "-boot", "d"]
         if disque:
             demarrage += ["-drive", f"file={disque},format=qcow2,if=virtio"]
         self.p = subprocess.Popen([

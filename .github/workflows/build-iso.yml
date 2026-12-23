@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: [captures, installation]
+        essai: [captures, installation, demarrage]
     needs: iso
     if: ${{ !cancelled() && (needs.iso.result == 'success' || inputs.iso_de) }}
     permissions:
@@ -57,7 +57,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Photographier le bureau
         run: |
-          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui
+          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
           sudo python3 tests/${{ matrix.essai }}.py teraoctet-amd64.hybrid.iso /tmp/iso captures
       - uses: actions/upload-artifact@v4
