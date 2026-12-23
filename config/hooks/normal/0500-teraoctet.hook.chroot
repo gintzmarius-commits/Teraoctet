@@ -105,6 +105,8 @@ cp "$B/logo.png" /usr/share/pixmaps/install-debian.png
 # Detournement : les mises a jour de base-files ecrivent a cote et laissent notre fichier.
 dpkg-divert --local --rename --divert /usr/lib/os-release.debian --add /usr/lib/os-release
 sed "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Teraoctet $VERSION\"/; s/^NAME=.*/NAME=\"Teraoctet\"/; /^LOGO=/d; \$a LOGO=teraoctet" /usr/lib/os-release.debian > /usr/lib/os-release
+# live-build a remplace le lien /etc/os-release par une copie au nom de Debian.
+ln -sf ../usr/lib/os-release /etc/os-release
 grep -q '^NAME="Teraoctet"' /etc/os-release
 
 # --- Reglages GNOME par defaut (fichiers dans /etc/dconf) ---
