@@ -54,27 +54,14 @@ def installeur():
     for nom in ("f1-ville", "f2-clavier", "f3-disque"):
         vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
     vm.clic(700, 415); time.sleep(3); vm.capture("f4-effacer"); vm.touches("alt", "s"); time.sleep(6); vm.capture("f5-compte")
-    if "installeur" in sys.argv:
-        journal_ = "/root/.cache/calamares/session.log"
-        qui = ("import ctypes as c;x=c.CDLL('libX11.so.6');x.XOpenDisplay.restype=c.c_void_p;d=c.c_void_p(x.XOpenDisplay(None));w=c.c_ulong();r=c.c_int();"
-               "x.XGetInputFocus(d,c.byref(w),c.byref(r));print(hex(w.value))")
-        vm.sh(f"echo \"{qui}\" > /tmp/qui.py; chmod 644 /tmp/qui.py")
-        for tour in ("avec",):
-            for n, y in enumerate((386, 455, 523, 386, 455, 523, 455, 386, 523, 523, 455, 455)):
-                vm.clic(960, y); time.sleep(0.8)
-                vm.sh(f"echo \"FOCUS == {tour} {n} {y} X=$(runuser -u user -- env DISPLAY=:0 XAUTHORITY=$(ls /run/user/1000/.mutter-Xwaylandauth* | head -1) python3 /tmp/qui.py 2>&1 | tail -1)\" >> {journal_}")
-            vm.capture(f"f5-{tour}")
-        note("clics", vm.sh(f"grep -a FOCUS {journal_}"))
     # A la souris, de case en case (mot de passe de la VM d'essai).
     for i, (y, t) in enumerate(((386, "teo"), (455, "tresordunord"), (523, "tresordunord"))):
         vm.clic(960, y); time.sleep(0.5); vm.capture(f"f6-{i}-clic")
         for c in t:
             vm.touches(c); time.sleep(0.15)
         time.sleep(1); vm.capture(f"f6-{i}-tape")
-    for i, y in enumerate((386, 455, 523)):
-        vm.clic(960, y); time.sleep(1); vm.capture(f"f6-{i}-reclic")
     vm.touches("alt", "s"); time.sleep(4); vm.capture("f7-resume")
-    note("installeur", vm.sh("grep -iE 'qml|qss|stylesheet|warn|error|FOCUS' /root/.cache/calamares/session.log | tail -50; ls /root/.cache/calamares"))
+    note("installeur", vm.sh("grep -iE 'qml|qss|stylesheet|warn|error' /root/.cache/calamares/session.log | tail -50; ls /root/.cache/calamares"))
     (SORTIE / "journal.txt").write_text("\n".join(journal))
 
 
