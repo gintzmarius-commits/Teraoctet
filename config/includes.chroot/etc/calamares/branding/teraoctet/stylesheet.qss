@@ -47,7 +47,7 @@ QCheckBox::indicator:checked { image: url(/etc/calamares/branding/teraoctet/case
 
 QProgressBar { background-color: #E7EBF3; border: none; border-radius: 5px; min-height: 10px; max-height: 10px; margin: 0 200px; color: transparent; }
 QProgressBar::chunk { background-color: #1B66F5; border-radius: 5px; }
-#exec-message { color: #566178; padding: 0 200px 10px 200px; qproperty-alignment: AlignCenter; }
+#exec-message { color: #566178; padding: 9px 200px 4px 200px; qproperty-alignment: AlignCenter; }
 QTabWidget::pane { border: none; }
 QToolBar, QToolBar QToolButton { max-width: 0px; max-height: 0px; border: none; padding: 0; margin: 0; }
 
