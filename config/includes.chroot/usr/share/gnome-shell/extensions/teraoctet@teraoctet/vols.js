@@ -204,6 +204,10 @@ class Vol {
         const x = s.x.v, y = s.y.v, w = Math.max(8, s.w.v), h = Math.max(8, s.h.v), i = this.icone.taille;
         const p = borne((w - i) / Math.max(1, this.W - i), 0, 1.2);
         const k = Math.max(w / this.W, h / this.H), cx = Math.max(0, (this.W - w / k) / 2);
+        const petite = k < .52;
+        if (this.petite && !petite)
+            this.nette();
+        this.petite = petite;
         const op = 1 - lisse(p / this.pm, .14, .92), g = this.nu ? 0 : 1 - lisse(p / this.pm, .02, .34);
         this.tuyau.set_translation(x - cx * k, y, 0);
         this.boite.set_scale(k, k);
@@ -219,6 +223,13 @@ class Vol {
         this.ombre.set_scale(w / this.W, h / this.H);
         this.ombre.opacity = this.rayon() ? 255 * lisse(p, .03, .4) : 0;
         this.guet?.(w, p);
+    }
+
+    // Sous la moitié de sa taille, GNOME dessine la fenêtre depuis une image réduite, et les effets gardent
+    // ce dessin tant que l'appli ne bouge pas : sans ça, elle peut rester floue une fois en place.
+    nette() {
+        this.acteur.queue_redraw();
+        this.acteur.get_first_child()?.queue_redraw();
     }
 
     sansIcone(oui) {
@@ -446,8 +457,10 @@ class Vol {
         this.vide = false;
         if (this.mort)
             this.acteur.disconnect(this.mort);
-        if (this.mort)
+        if (this.mort) {
             this.acteur.opacity = 255;
+            this.nette();
+        }
         this.mort = 0;
         for (const a of this.acteurs)
             a.destroy();
