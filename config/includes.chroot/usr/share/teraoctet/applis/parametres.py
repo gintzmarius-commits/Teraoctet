@@ -93,14 +93,14 @@ class Fenetre(Adw.ApplicationWindow):
 
     # --- Aspect ---
     def page_fond(self):
-        g = Gtk.FlowBox(max_children_per_line=3, min_children_per_line=2, column_spacing=px(14), row_spacing=px(14), selection_mode=Gtk.SelectionMode.NONE, homogeneous=True)
+        g = Gtk.FlowBox(max_children_per_line=3, min_children_per_line=3, column_spacing=px(14), row_spacing=px(14), selection_mode=Gtk.SelectionMode.NONE, homogeneous=True)
         ici = self.fond.get_string("picture-uri")
         premier = None
         for k, n in (("aube", T("Aube", "Dawn")), ("midi", T("Midi", "Noon")), ("nuit", T("Nuit", "Night"))):
             uri = f"file://{FONDS}/{k}.jpg"
             im = Gtk.Picture.new_for_filename(f"/usr/share/teraoctet/images/{k}-mini.jpg")
             im.set_content_fit(Gtk.ContentFit.COVER)
-            im.set_size_request(px(156), px(97))  # trois par ligne a la taille d'ouverture
+            im.set_size_request(px(130), px(81))
             im.set_hexpand(True)
             cadre = boite(im, classes=["cadre"], overflow=Gtk.Overflow.HIDDEN)
             b = Gtk.ToggleButton(css_classes=["mur"], active=ici == uri, group=premier, child=boite(cadre, texte(n, "nom", xalign=.5), vertical=True, espace=10))
