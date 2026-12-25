@@ -41,7 +41,7 @@ class Ressort {
 }
 
 function battement() {
-    const dt = Math.min(34, horloge.get_delta()) / 1000;
+    const dt = Math.min(34, horloge.get_delta()) / 1000 / St.Settings.get().slow_down_factor;
     const n = Math.max(1, Math.ceil(dt / PAS));
     for (const a of [...actifs]) {
         if (!actifs.has(a))

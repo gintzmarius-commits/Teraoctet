@@ -22,7 +22,7 @@ jobs:
           run-id: 51469633202  # derniere ISO construite (gardee 7 jours)
           github-token: ${{ github.token }}
       - run: |
-          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui python3-pil
+          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui python3-pil python3-numpy
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
           essai=atelier
           for t in boutique etrangeres animations; do case "$MESSAGE" in *"[$t]"*) essai=$t ;; esac; done
