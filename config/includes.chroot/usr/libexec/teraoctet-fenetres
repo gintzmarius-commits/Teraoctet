@@ -5,10 +5,16 @@ Sous Wayland, chaque appli dessine son propre cadre comme elle veut. Par X11, c'
 Celles de GNOME restent sous Wayland : elles suivent deja le style du systeme."""
 import configparser
 import pathlib
+import platform
+import shutil
 
 RACINE = pathlib.Path("/var/lib/flatpak")
 # Construites sur la base de GNOME, mais avec leur propre cadre.
-AUTRES = {"org.telegram.desktop"}
+AUTRES = {"org.telegram.desktop", "org.gimp.GIMP", "org.inkscape.Inkscape", "io.dbeaver.DBeaverCommunity", "org.eclipse.Java",
+          "com.pokemmo.PokeMMO", "me.proton.Lumo", "com.stremio.Stremio"}
+
+# Le style des boutons, pour celles qui dessinent leur cadre avec GTK 3 (Firefox, Brave...).
+shutil.copytree("/usr/share/themes/Teraoctet/gtk-3.0", RACINE / f"extension/org.gtk.Gtk3theme.Teraoctet/{platform.machine()}/3.22", dirs_exist_ok=True)
 
 for fiche in RACINE.glob("app/*/current/active/metadata"):
     app, m = fiche.parts[-4], configparser.RawConfigParser(strict=False)
@@ -20,5 +26,6 @@ for fiche in RACINE.glob("app/*/current/active/metadata"):
     if m.get("Application", "runtime", fallback="").startswith("org.gnome.") and app not in AUTRES:
         continue
     reglage.parent.mkdir(exist_ok=True)
-    reglage.write_text("[Context]\nsockets=x11;!wayland;\n")
+    # Sans XDG_SESSION_TYPE, Discord ou VS Code cherchent quand meme Wayland et ne s'ouvrent pas.
+    reglage.write_text("[Context]\nsockets=x11;!wayland;\n\n[Environment]\nXDG_SESSION_TYPE=x11\n")
     print("cadre du bureau :", app)

@@ -685,6 +685,9 @@ class Vol {
     }
 }
 
+// Telegram dessine sa propre barre, sans réglage pour l’enlever : on pose les couleurs sur ses boutons. [x, y, pas]
+const BOUTONS = {TelegramDesktop: [18, 12, 36]};
+
 // Les applis venues d’ailleurs ont des coins carrés, ou ronds en haut seulement : on arrondit tout.
 class Coins {
     constructor(acteur) {
@@ -692,6 +695,13 @@ class Coins {
         this.peau = new Peau();
         this.surface = acteur.get_first_child();
         this.surface.add_effect(this.peau);
+        const b = !this.fen.decorated && BOUTONS[this.fen.get_wm_class()];
+        this.feux = b ? FEUX.map((f, i) => {
+            const w = new St.Widget({style_class: 'teraoctet-feu', style: `background-color: ${f};`, width: 14, height: 14});
+            w.decalage = [b[0] - 7 + b[2] * i, b[1] - 7];
+            acteur.add_child(w);
+            return w;
+        }) : [];
         this.fen.connectObject('size-changed', () => this.regle(), this);
         acteur.connectObject('destroy', () => this.fen.disconnectObject(this), this);
         this.regle();
@@ -700,6 +710,10 @@ class Coins {
     regle() {
         const f = this.fen.get_frame_rect(), b = this.fen.get_buffer_rect(), S = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         this.peau.enabled = !pleine(this.fen);
+        for (const w of this.feux) {
+            w.set_position(f.x - b.x + w.decalage[0], f.y - b.y + w.decalage[1]);
+            w.visible = !this.fen.is_fullscreen();
+        }
         this.peau.regle({
             taille: [b.width, b.height], cadre: [f.x - b.x, f.y - b.y, f.width, f.height], trait: [reglages.settings.get_int('coins') * S, 1, 0, 0],
             haut: [0, 0, 0, -1], bas: [0, 0, 0, -1],  // -1 : on garde l'ombre autour du cadre
@@ -709,6 +723,8 @@ class Coins {
     detruit() {
         this.fen.disconnectObject(this);
         this.surface.remove_effect(this.peau);
+        for (const w of this.feux)
+            w.destroy();
     }
 }
 
