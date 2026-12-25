@@ -51,7 +51,7 @@ vm.fin()
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/petit.qcow2", "30G"], check=True)
 vm = VM("petit", disque="/tmp/petit.qcow2", taille=(1366, 768))
 vm.pret(); time.sleep(25)
-vm.clic(1366 // 2 + 187, 768 - 56); time.sleep(20); vm.capture("20-petit-ecran-0")
+vm.clic(1366 // 2 + 134, 768 - 44); time.sleep(20); vm.capture("20-petit-ecran-0")
 for i in (1, 2, 3):
     vm.touches("alt", "s"); time.sleep(6); vm.capture(f"20-petit-ecran-{i}")
 vm.fin()

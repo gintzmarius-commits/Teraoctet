@@ -34,7 +34,9 @@ ETAT = """gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-pa
 
 
 def essai(nom, taille, faux=None):
-    vm = VM(nom, options=greffe(), taille=taille)
+    disque = f"/tmp/{nom}.qcow2"
+    subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", disque, "30G"], check=True)
+    vm = VM(nom, disque=disque, options=greffe(), taille=taille)
     vm.pret(); time.sleep(10)
     if faux:
         # L'ecran imaginaire remplace celui de QEMU quand le pilote repart.
@@ -45,7 +47,7 @@ def essai(nom, taille, faux=None):
             "cat /sys/class/drm/card*-Virtual-*/modes | head -2; md5sum /sys/class/drm/card*-Virtual-*/edid /lib/firmware/edid/petit.bin; dmesg | tail -5"))
         vm.sh("systemctl start gdm"); time.sleep(25); vm.pret(); time.sleep(8)
         note(nom + " GNOME seul", vm.user(f"sh -c '{ETAT}'")); vm.capture(f"{nom}-0-avant")
-    note(nom + " greffe", vm.sh(charger("vda"), 420))
+    note(nom + " greffe", vm.sh(charger(), 420))
     time.sleep(10); vm.pret(); time.sleep(20)
     note(nom + " ecran", vm.sh("journalctl -b -u teraoctet-graphismes -o cat --no-pager | tail -4; cat /etc/xdg/monitors.xml; tail -3 /run/teraoctet/interface.css"))
     echelle = float((vm.user(f"sh -c '{ETAT}'").split("[(0, 0, ") + ["1"])[1].split()[0].split("\r")[0])
@@ -79,6 +81,10 @@ def essai(nom, taille, faux=None):
         dock(9, f); time.sleep(3); vm.capture(f"{nom}-9-tiroir-{t}"); vm.touches("esc"); time.sleep(1.5)
     vm.user("gsettings set org.teraoctet temoin socle"); vm.user("gsettings set org.teraoctet dock moyen"); dock(5); loin(); time.sleep(4); vm.capture(f"{nom}-9-socle")
     vm.user("gsettings reset org.teraoctet temoin"); vm.touches("alt", "f4"); time.sleep(2)
+    dock(8); loin(); time.sleep(20); vm.capture(f"{nom}-i0-installeur")
+    for i in (1, 2, 3):
+        vm.touches("alt", "s"); time.sleep(6); vm.capture(f"{nom}-i{i}-installeur")
+    vm.sh("pkill -f calamares"); time.sleep(2)
     if faux:
         # La taille change depuis Parametres : 100 %, on garde ; puis 150 %, sans reponse, GNOME revient.
         vm.lancer("teraoctet-parametres ecran"); time.sleep(4); vm.capture(f"{nom}-a0-ecran")
