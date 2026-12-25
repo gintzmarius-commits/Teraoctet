@@ -26,15 +26,20 @@ note("trousseau", vm.sh("sh -x /usr/lib/live/config/9990-teraoctet-trousseau 2>&
 EXT = "/usr/share/gnome-shell/extensions/teraoctet@teraoctet/extension.js"
 vm.sh(f"cp {EXT} /tmp/ext.js; sed -i '/^ *o\\.hide();/d' {EXT}; grep -c 'o.hide' {EXT}")
 for tour in ("sans", "avec"):
-    for ms in ("0.0", "0.4", "0.8", "1.2", "1.8", "5.0"):
+    if tour == "avec":  # Avec le detail de ce que fait GNOME.
+        etat = "o._shown, o._visible, o._animationInProgress, o._shownState, o._modal, Main.layoutManager._startingUp"
+        vm.sh(f"sed -i \"s/^ *o\\.hide();/console.log('TRACE avant', {etat}); try {{ o.hide(); }} catch (e) {{ console.log('TRACE erreur', e, e.stack); }} console.log('TRACE apres', {etat}); "
+              f"for (const t of [500, 2000, 6000]) setTimeout(() => console.log('TRACE', t, {etat}, o._overview?.controls?._stateAdjustment.value), t);/\" {EXT}; grep -c TRACE {EXT}")
+    for ms in ("1.8", "5.0") if tour == "sans" else ("1.2", "1.5", "1.8", "2.1", "2.5", "3.0", "5.0", "8.0"):
         vm.user("gsettings set org.gnome.shell enabled-extensions '[]'"); time.sleep(1)
         vm.sh("systemctl stop gdm; sleep 2; systemctl start gdm --no-block; until pgrep -u user -x gnome-shell >/dev/null; do sleep 0.05; done; "
               f"until [ -S /run/user/1000/bus ]; do sleep 0.05; done; sleep {ms}")
-        vm.user("gsettings set org.gnome.shell enabled-extensions \"['teraoctet@teraoctet']\""); time.sleep(9); vm.capture(f"tard-{tour}-{ms}")
+        vm.user("gsettings set org.gnome.shell enabled-extensions \"['teraoctet@teraoctet']\""); time.sleep(3); vm.capture(f"tard-{tour}-{ms}-a"); time.sleep(6); vm.capture(f"tard-{tour}-{ms}-b")
+        note(f"tard {tour} {ms}", vm.sh("journalctl -b --no-pager -o short-precise _COMM=gnome-shell --since -20s | grep -v 'org.gnome.Shell.desktop\\|gkr\\|Gdk' | cut -c17-260 | tail -30"))
     vm.sh(f"cp /tmp/ext.js {EXT}")
 vm.user("gsettings reset org.gnome.shell enabled-extensions"); vm.sh("systemctl restart gdm"); time.sleep(10); vm.pret(); time.sleep(15); vm.capture("depart")
 APPLIS = sys.argv[5].split() if len(sys.argv) > 5 and "." in sys.argv[5] else (
-    "com.discordapp.Discord com.spotify.Client").split()
+    "com.spotify.Client").split()
 SANS_QUESTION = {a: " --no-first-run --no-default-browser-check" for a in ("com.google.Chrome", "com.brave.Browser", "com.microsoft.Edge")}
 # Au demarrage, ces droits sont deja poses.
 note("manettes", vm.sh("dpkg -l steam-devices | tail -1; udevadm control --reload; modprobe uinput; udevadm trigger -s misc; sleep 3; getfacl /dev/uinput 2>/dev/null || ls -l /dev/uinput"))
