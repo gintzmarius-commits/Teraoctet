@@ -24,19 +24,26 @@ note("trousseau", vm.sh("sh -x /usr/lib/live/config/9990-teraoctet-trousseau 2>&
 # L'extension chargee trop tard (disque lent) : le bureau doit quand meme s'afficher, pas la vue d'ensemble.
 # D'abord sans nos deux o.hide(), pour verifier que l'essai provoque bien le defaut.
 EXT = "/usr/share/gnome-shell/extensions/teraoctet@teraoctet/extension.js"
-vm.sh(f"cp {EXT} /tmp/ext.js; sed -i '/^ *o\\.hide();/d' {EXT}; grep -c 'o.hide' {EXT}")
-for tour in ("sans", "avec"):
-    if tour == "avec":  # Avec le detail de ce que fait GNOME.
-        etat = "o._shown, o._visible, o._animationInProgress, o._shownState, o._modal, Main.layoutManager._startingUp"
-        vm.sh(f"sed -i \"s/^ *o\\.hide();/console.log('TRACE avant', {etat}); try {{ o.hide(); }} catch (e) {{ console.log('TRACE erreur', e, e.stack); }} console.log('TRACE apres', {etat}); "
-              f"for (const t of [500, 2000, 6000]) setTimeout(() => console.log('TRACE', t, {etat}, o._overview?.controls?._stateAdjustment.value), t);/\" {EXT}; grep -c TRACE {EXT}")
-    for ms in ("1.8", "5.0") if tour == "sans" else ("1.2", "1.5", "1.8", "2.1", "2.5", "3.0", "5.0", "8.0"):
-        vm.user("gsettings set org.gnome.shell enabled-extensions '[]'"); time.sleep(1)
-        vm.sh("systemctl stop gdm; sleep 2; systemctl start gdm --no-block; until pgrep -u user -x gnome-shell >/dev/null; do sleep 0.05; done; "
-              f"until [ -S /run/user/1000/bus ]; do sleep 0.05; done; sleep {ms}")
-        vm.user("gsettings set org.gnome.shell enabled-extensions \"['teraoctet@teraoctet']\""); time.sleep(3); vm.capture(f"tard-{tour}-{ms}-a"); time.sleep(6); vm.capture(f"tard-{tour}-{ms}-b")
-        note(f"tard {tour} {ms}", vm.sh("journalctl -b --no-pager -o short-precise _COMM=gnome-shell --since -20s | grep -v 'org.gnome.Shell.desktop\\|gkr\\|Gdk' | cut -c17-260 | tail -30"))
-    vm.sh(f"cp /tmp/ext.js {EXT}")
+VARIANTES = {
+    "tel": "",
+    "sans": "s/^ *o\\.hide();//",
+    "redessin": "s/^ *o\\.hide();/o.hide(); setTimeout(() => global.stage.queue_redraw(), 800);/",
+    "apres": "s/^ *o\\.hide();/setTimeout(() => o.hide(), 1500);/",
+    "sec": "s/^ *o\\.hide();/St.Settings.get().inhibit_animations(); o.hide(); St.Settings.get().uninhibit_animations();/",
+}
+vm.sh(f"cp {EXT} /tmp/ext.js")
+for nom, sed in VARIANTES.items():
+    vm.sh(f"cp /tmp/ext.js {EXT}; sed -i '{sed}' {EXT}")
+    vm.user("gsettings set org.gnome.shell enabled-extensions '[]'"); time.sleep(1)
+    vm.sh("systemctl stop gdm; sleep 2; systemctl start gdm --no-block; until pgrep -u user -x gnome-shell >/dev/null; do sleep 0.05; done; "
+          "until [ -S /run/user/1000/bus ]; do sleep 0.05; done; sleep 3")
+    vm.user("gsettings set org.gnome.shell enabled-extensions \"['teraoctet@teraoctet']\"")
+    time.sleep(3); vm.capture(f"v-{nom}-a"); time.sleep(6); vm.capture(f"v-{nom}-b")
+    vm.souris(960, 500); time.sleep(.5); vm.souris(887, 1024); time.sleep(2); vm.capture(f"v-{nom}-c")
+    vm.clic(627, 1024); vm.souris(960, 500); time.sleep(5); vm.capture(f"v-{nom}-d")
+    note(nom, vm.sh("journalctl -b --no-pager -o short-precise _COMM=gnome-shell --since -30s | grep -v 'org.gnome.Shell.desktop\\|gkr\\|Gdk' | cut -c17-260 | tail -30"))
+vm.sh(f"cp /tmp/ext.js {EXT}")
+sys.exit()
 vm.user("gsettings reset org.gnome.shell enabled-extensions"); vm.sh("systemctl restart gdm"); time.sleep(10); vm.pret(); time.sleep(15); vm.capture("depart")
 APPLIS = sys.argv[5].split() if len(sys.argv) > 5 and "." in sys.argv[5] else (
     "com.spotify.Client").split()
