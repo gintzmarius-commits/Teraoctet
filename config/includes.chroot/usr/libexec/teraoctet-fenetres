@@ -1,0 +1,24 @@
+#!/usr/bin/python3
+"""Donne aux applis de Flathub les fenetres de Teraoctet : feu tricolore a gauche et coins ronds.
+
+Sous Wayland, chaque appli dessine son propre cadre comme elle veut. Par X11, c'est le bureau qui le dessine.
+Celles de GNOME restent sous Wayland : elles suivent deja le style du systeme."""
+import configparser
+import pathlib
+
+RACINE = pathlib.Path("/var/lib/flatpak")
+# Construites sur la base de GNOME, mais avec leur propre cadre.
+AUTRES = {"org.telegram.desktop"}
+
+for fiche in RACINE.glob("app/*/current/active/metadata"):
+    app, m = fiche.parts[-4], configparser.RawConfigParser(strict=False)
+    m.read(fiche)
+    prises = set(m.get("Context", "sockets", fallback="").split(";"))
+    reglage = RACINE / "overrides" / app
+    if reglage.exists() or "wayland" not in prises or not prises & {"x11", "fallback-x11"}:
+        continue
+    if m.get("Application", "runtime", fallback="").startswith("org.gnome.") and app not in AUTRES:
+        continue
+    reglage.parent.mkdir(exist_ok=True)
+    reglage.write_text("[Context]\nsockets=x11;!wayland;\n")
+    print("cadre du bureau :", app)

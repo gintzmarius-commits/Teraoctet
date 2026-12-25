@@ -18,18 +18,20 @@ def note(titre, texte):
 note("greffe", vm.sh(charger(), 420)); time.sleep(10); vm.pret(); time.sleep(20)
 note("disque", vm.sh("mkfs.ext4 -q /dev/vda; mkdir -p /m; mount /dev/vda /m; cp -a /var/lib/flatpak/. /m/; mkdir -p /m/cache; umount /m; mount /dev/vda /var/lib/flatpak; df -h /var/lib/flatpak; "
                      "mkdir -p /var/lib/flatpak/tmp /var/lib/flatpak/var; mount --bind /var/lib/flatpak/tmp /var/tmp; chmod 1777 /var/tmp; mount --bind /var/lib/flatpak/var /home/user/.var 2>/dev/null || { mkdir -p /home/user/.var; mount --bind /var/lib/flatpak/var /home/user/.var; }; chown user:user /home/user/.var; "
-                     "apt-get install -y -qq x11-utils 2>&1 | tail -1", 200))
+                     "systemctl restart teraoctet-fenetres.path; apt-get install -y -qq x11-utils 2>&1 | tail -1", 200))
+note("trousseau", vm.sh("sh -x /usr/lib/live/config/9990-teraoctet-trousseau 2>&1 | tail -4; ls -l /home/user/.local/share/keyrings; pkill gnome-keyring; sleep 1; echo ok"))
 APPLIS = sys.argv[5].split() if len(sys.argv) > 5 and "." in sys.argv[5] else (
     "com.spotify.Client com.discordapp.Discord org.telegram.desktop org.videolan.VLC com.obsproject.Studio com.visualstudio.code md.obsidian.Obsidian org.gimp.GIMP "
-    "org.libreoffice.LibreOffice org.kde.krita org.qbittorrent.qBittorrent com.google.Chrome org.audacityteam.Audacity org.inkscape.Inkscape org.prismlauncher.PrismLauncher com.bitwarden.desktop org.signal.Signal com.valvesoftware.Steam").split()
+    "org.libreoffice.LibreOffice org.mozilla.firefox org.qbittorrent.qBittorrent com.google.Chrome com.brave.Browser org.inkscape.Inkscape org.prismlauncher.PrismLauncher com.slack.Slack org.signal.Signal com.heroicgameslauncher.hgl com.valvesoftware.Steam").split()
+SANS_QUESTION = {"com.google.Chrome": " --no-first-run --no-default-browser-check", "com.brave.Browser": " --no-first-run --no-default-browser-check"}
 for a in APPLIS:
     r = vm.sh(f"flatpak install --system -y --noninteractive flathub {a} 2>&1 | tail -2; flatpak info --show-permissions {a} | grep sockets", 500)
     note("pose " + a, r)
-    vm.lancer(f"flatpak run {a}"); time.sleep(16); vm.capture(a.split(".")[-1]); time.sleep(1)
-    vm.user("systemd-run --user -q bash -c 'xwininfo -root -tree > /tmp/x 2>&1'"); time.sleep(1.5)
+    note("reglage " + a, vm.sh(f"cat /var/lib/flatpak/overrides/{a}"))
+    vm.lancer(f"flatpak run {a}{SANS_QUESTION.get(a, '')}"); time.sleep(20); vm.capture(a.split(".")[-1] if a[:3] != "com" or a.count(".") > 2 else a.split(".")[1]); time.sleep(1)
     note("x11 " + a, vm.sh("export DISPLAY=:0 XAUTHORITY=$(ls /run/user/1000/.mutter-Xwaylandauth* | head -1); xwininfo -root -tree | grep -E '^ {5,14}0x' | grep -v '1x1\\|10x10' | head -14; "
                           "for w in $(xprop -root _NET_CLIENT_LIST | grep -oE '0x[0-9a-f]+'); do xprop -id $w WM_CLASS _MOTIF_WM_HINTS _GTK_FRAME_EXTENTS _NET_WM_WINDOW_TYPE _NET_FRAME_EXTENTS; done"))
-    vm.sh(f"flatpak kill {a}"); time.sleep(2)
+    vm.sh(f"flatpak kill {a}; pkill -KILL bwrap; pkill -KILL firefox"); time.sleep(4)
 note("espace", vm.sh("df -h /var/lib/flatpak; free -m"))
 note("journal", vm.sh("journalctl -b --no-pager -o cat | grep -E 'JS ERROR|Traceback' -A6 | tail -40"))
 vm.fin()

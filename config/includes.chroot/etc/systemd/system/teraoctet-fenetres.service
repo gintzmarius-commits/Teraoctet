@@ -1,0 +1,7 @@
+[Unit]
+Description=Fenetres de Teraoctet pour les applis Flathub
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/teraoctet-fenetres

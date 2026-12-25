@@ -1,0 +1,12 @@
+#!/bin/sh
+# Mode essai seulement : la session s'ouvre sans mot de passe, son trousseau aussi.
+# Sinon Discord, VS Code et d'autres reclament d'en inventer un au premier lancement.
+U=$(getent passwd 1000 | cut -d: -f1)
+D=/home/$U/.local/share/keyrings
+[ -n "$U" ] && [ ! -e "$D" ] || exit 0
+mkdir -p "$D"
+printf '[keyring]\ndisplay-name=Essai\nctime=0\nmtime=0\nlock-on-idle=false\nlock-after=false\n' > "$D/Essai.keyring"
+printf Essai > "$D/default"
+chmod 700 "$D"
+chmod 600 "$D"/*
+chown -R "$U:$U" "/home/$U/.local"

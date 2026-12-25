@@ -1,0 +1,9 @@
+[Unit]
+Description=Nouvelle appli Flathub
+
+[Path]
+PathChanged=/var/lib/flatpak/.changed
+PathChanged=/var/lib/flatpak/app
+
+[Install]
+WantedBy=multi-user.target
