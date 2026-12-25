@@ -69,7 +69,7 @@ class VM:
         self.souris(x, y); time.sleep(0.3)
         for bas in (True, False):
             self.qmp("input-send-event", events=[{"type": "btn", "data": {"down": bas, "button": bouton}}])
-            time.sleep(0.06)
+            time.sleep(0.06 if bas else 0.3)  # Partir trop vite relache le bouton a cote.
 
     def touches(self, *t):
         self.qmp("send-key", keys=[{"type": "qcode", "data": k} for k in t])

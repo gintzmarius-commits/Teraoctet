@@ -22,9 +22,10 @@ note("disque", vm.sh("mkfs.ext4 -q /dev/vda; mkdir -p /m; mount /dev/vda /m; cp 
 vm.sh("rm -rf /home/user/.local/share/keyrings")
 note("trousseau", vm.sh("sh -x /usr/lib/live/config/9990-teraoctet-trousseau 2>&1 | tail -4; ls -l /home/user/.local/share/keyrings; pkill gnome-keyring; sleep 1; echo ok"))
 APPLIS = sys.argv[5].split() if len(sys.argv) > 5 and "." in sys.argv[5] else (
-    "com.discordapp.Discord org.mozilla.firefox org.onlyoffice.desktopeditors org.darktable.Darktable org.telegram.desktop com.valvesoftware.Steam com.usebottles.bottles com.vscodium.codium org.audacityteam.Audacity "
-    "org.blender.Blender org.kde.krita com.bitwarden.desktop org.prismlauncher.PrismLauncher org.mozilla.thunderbird com.modrinth.ModrinthApp net.lutris.Lutris dev.vencord.Vesktop app.zen_browser.zen com.spotify.Client").split()
+    "org.blender.Blender com.valvesoftware.Steam app.zen_browser.zen one.ablaze.floorp com.discordapp.Discord").split()
 SANS_QUESTION = {a: " --no-first-run --no-default-browser-check" for a in ("com.google.Chrome", "com.brave.Browser", "com.microsoft.Edge")}
+# Au demarrage, ces droits sont deja poses.
+note("manettes", vm.sh("dpkg -l steam-devices | tail -1; udevadm control --reload; modprobe uinput; udevadm trigger -s misc; sleep 3; getfacl /dev/uinput 2>/dev/null || ls -l /dev/uinput"))
 for a in APPLIS:
     r = vm.sh(f"flatpak install --system -y --noninteractive flathub {a} 2>&1 | tail -2; flatpak info --show-permissions {a} | grep sockets", 500)
     note("pose " + a, r)
@@ -33,6 +34,11 @@ for a in APPLIS:
     note("x11 " + a, vm.sh("export DISPLAY=:0 XAUTHORITY=$(ls /run/user/1000/.mutter-Xwaylandauth* | head -1); xwininfo -root -tree | grep -E '^ {5,14}0x' | grep -v '1x1\\|10x10' | head -14; "
                           "for w in $(xprop -root _NET_CLIENT_LIST | grep -oE '0x[0-9a-f]+'); do xprop -id $w WM_CLASS _MOTIF_WM_HINTS _GTK_FRAME_EXTENTS _NET_WM_WINDOW_TYPE _NET_FRAME_EXTENTS; done"))
     note("messages " + a, vm.sh("journalctl -b --no-pager -o cat _UID=1000 --since -28s | grep -v 'gnome-shell\\|^$' | cut -c1-200 | tail -9"))
+    if a == "org.blender.Blender":
+        time.sleep(30); vm.capture("blender-plus-tard"); note("blender", vm.sh("ps aux | grep -i blende[r] | cut -c1-200; free -m; dmesg | tail -4"))
+        vm.sh(f"flatpak kill {a}"); time.sleep(3)
+        vm.lancer(f"flatpak run --nosocket=x11 --socket=wayland --env=XDG_SESSION_TYPE=wayland {a}"); time.sleep(40); vm.capture("blender-wayland")
+        note("blender wayland", vm.sh("journalctl -b --no-pager -o cat _UID=1000 --since -45s | grep -v gnome-shell | cut -c1-200 | tail -20"))
     vm.sh(f"flatpak kill {a}; pkill -KILL bwrap; pkill -KILL firefox"); time.sleep(4)
 note("espace", vm.sh("df -h /var/lib/flatpak; free -m"))
 note("journal", vm.sh("journalctl -b --no-pager -o cat | grep -E 'JS ERROR|Traceback' -A6 | tail -40"))
