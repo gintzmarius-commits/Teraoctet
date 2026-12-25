@@ -1,5 +1,6 @@
 # Essai rapide du style : pousser sur la branche "atelier". Voir tests/atelier.py.
 # Avec [installeur] dans le message du commit : seulement l'installeur (~4 min).
+# Avec [boutique] : une vraie installation depuis la Boutique, dans l'ISO telle quelle.
 name: Atelier
 
 on:
@@ -18,12 +19,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: teraoctet-iso
-          run-id: 51462669244  # derniere ISO construite (gardee 7 jours)
+          run-id: 51469633202  # derniere ISO construite (gardee 7 jours)
           github-token: ${{ github.token }}
       - run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui python3-pil
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
-          sudo python3 tests/atelier.py teraoctet-amd64.hybrid.iso /tmp/iso captures ${{ contains(github.event.head_commit.message, '[installeur]') && 'installeur' || '' }}
+          sudo python3 tests/${{ contains(github.event.head_commit.message, '[boutique]') && 'boutique' || 'atelier' }}.py teraoctet-amd64.hybrid.iso /tmp/iso captures ${{ contains(github.event.head_commit.message, '[installeur]') && 'installeur' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
