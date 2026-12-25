@@ -22,8 +22,8 @@ note("disque", vm.sh("mkfs.ext4 -q /dev/vda; mkdir -p /m; mount /dev/vda /m; cp 
 vm.sh("rm -rf /home/user/.local/share/keyrings")
 note("trousseau", vm.sh("sh -x /usr/lib/live/config/9990-teraoctet-trousseau 2>&1 | tail -4; ls -l /home/user/.local/share/keyrings; pkill gnome-keyring; sleep 1; echo ok"))
 APPLIS = sys.argv[5].split() if len(sys.argv) > 5 and "." in sys.argv[5] else (
-    "com.discordapp.Discord com.visualstudio.code com.slack.Slack com.heroicgameslauncher.hgl md.obsidian.Obsidian org.mozilla.firefox com.brave.Browser org.gimp.GIMP org.inkscape.Inkscape "
-    "org.telegram.desktop com.spotify.Client com.google.Chrome com.microsoft.Edge org.kde.kdenlive org.onlyoffice.desktopeditors org.vinegarhq.Sober com.valvesoftware.Steam org.darktable.Darktable com.github.tchx84.Flatseal").split()
+    "com.discordapp.Discord org.mozilla.firefox org.onlyoffice.desktopeditors org.darktable.Darktable org.telegram.desktop com.valvesoftware.Steam com.usebottles.bottles com.vscodium.codium org.audacityteam.Audacity "
+    "org.blender.Blender org.kde.krita com.bitwarden.desktop org.prismlauncher.PrismLauncher org.mozilla.thunderbird com.modrinth.ModrinthApp net.lutris.Lutris dev.vencord.Vesktop app.zen_browser.zen com.spotify.Client").split()
 SANS_QUESTION = {a: " --no-first-run --no-default-browser-check" for a in ("com.google.Chrome", "com.brave.Browser", "com.microsoft.Edge")}
 for a in APPLIS:
     r = vm.sh(f"flatpak install --system -y --noninteractive flathub {a} 2>&1 | tail -2; flatpak info --show-permissions {a} | grep sockets", 500)

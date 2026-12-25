@@ -78,6 +78,7 @@ for i in range(60):
         break
 time.sleep(8); vm.capture("e-installee")
 exige("spotify", vm.sh("flatpak info com.spotify.Client | head -12"), "app/com.spotify.Client")
+exige("cadre du bureau", vm.sh("cat /var/lib/flatpak/overrides/com.spotify.Client; ls /var/lib/flatpak/extension/*/*/*"), "sockets=x11;!wayland;")
 vm.clic(752, 443); time.sleep(25); vm.capture("e-spotify-ouvert")
 exige("spotify tourne", vm.user("flatpak ps --columns=application"), "com.spotify.Client\r\n")
 note("journal", vm.sh("journalctl -b --no-pager -o cat | grep -E '^boutique|Traceback|JS ERROR|Gtk-CRITICAL|Gtk-WARNING' -A6 | tail -60"))

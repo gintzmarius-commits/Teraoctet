@@ -18,7 +18,7 @@ def charger(disque="vdb"):
     paquets = " ".join(l for l in pathlib.Path("config/package-lists/teraoctet.list.chroot").read_text().split("\n") if l and l[0] != "#")
     return (f"rm -rf /usr/share/gnome-shell/extensions/teraoctet@teraoctet; tar xf /dev/{disque} -C / --no-same-permissions; export DEBIAN_FRONTEND=noninteractive; "
             f"apt-get update -qq; apt-get purge -y -qq gnome-software 2>&1 | tail -1; apt-get install -y -qq --no-install-recommends {paquets} 2>&1 | tail -3; "
-            "sh /usr/share/teraoctet/preparer.sh > /tmp/p 2>&1 && echo PREPARE-OK; tail -12 /tmp/p; systemctl daemon-reload; systemctl restart teraoctet-graphismes; "
+            "sh /usr/share/teraoctet/preparer.sh > /tmp/p 2>&1 && echo PREPARE-OK; tail -12 /tmp/p; systemctl daemon-reload; systemctl enable --now teraoctet-fenetres.path; systemctl restart teraoctet-graphismes; "
             "cp -rT /etc/skel /home/user; chown -R user:user /home/user; systemctl restart gdm")
 
 

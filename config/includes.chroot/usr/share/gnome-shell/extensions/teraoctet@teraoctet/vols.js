@@ -29,6 +29,7 @@ uniform vec4 cadre;
 uniform vec4 trait;
 uniform vec4 haut;
 uniform vec4 bas;
+uniform sampler2D tex;
 `;
 const CODE = `
 vec2 p = cogl_tex_coord_in[0].xy * (taille + 3.0) - 2.0;
@@ -50,6 +51,12 @@ if (haut.a < 0.0 && max(q.x, q.y) > trait.x)
 m = mix(m, 1.0, trait.w);
 float a = mix(c.a, cogl_color_in.a, op) * m;
 cogl_color_out = vec4(mix(c.rgb, g, op) * a, a);
+// Dans le coin qu'on vient d'arrondir, l'ombre d'à côté continue.
+if (haut.a < 0.0 && m < 1.0) {
+  vec2 b = trait.x + 1.0 - q, v = sign(p - cadre.xy - cadre.zw * 0.5);
+  p += b.x < b.y ? vec2(v.x * b.x, 0.0) : vec2(0.0, v.y * b.y);
+  cogl_color_out += texture2D(tex, (p + 2.0) / (taille + 3.0)) * cogl_color_in.a * (1.0 - m);
+}
 `;
 
 const Peau = GObject.registerClass(
@@ -685,8 +692,14 @@ class Vol {
     }
 }
 
-// Telegram dessine sa propre barre, sans réglage pour l’enlever : on pose les couleurs sur ses boutons. [x, y, pas]
-const BOUTONS = {TelegramDesktop: [18, 12, 36]};
+// Ces applis dessinent leur propre barre, sans réglage pour l’enlever. Telegram a déjà ses boutons à gauche : on pose
+// les couleurs dessus. Discord les a à droite : on lui en donne de vrais.
+const BOUTONS = {TelegramDesktop: {x: 18, y: 12, pas: 36}, 'com.discordapp.Discord': {x: 24, y: 17, pas: 22, vrais: true}};
+const GESTES = [
+    f => f.delete(global.get_current_time()),
+    f => f.minimize(),
+    f => f[pleine(f) ? 'unmaximize' : 'maximize'](Meta.MaximizeFlags.BOTH),
+];
 
 // Les applis venues d’ailleurs ont des coins carrés, ou ronds en haut seulement : on arrondit tout.
 class Coins {
@@ -697,8 +710,9 @@ class Coins {
         this.surface.add_effect(this.peau);
         const b = !this.fen.decorated && BOUTONS[this.fen.get_wm_class()];
         this.feux = b ? FEUX.map((f, i) => {
-            const w = new St.Widget({style_class: 'teraoctet-feu', style: `background-color: ${f};`, width: 14, height: 14});
-            w.decalage = [b[0] - 7 + b[2] * i, b[1] - 7];
+            const w = new St.Button({style_class: 'teraoctet-feu', style: `background-color: ${f};`, width: 14, height: 14, reactive: !!b.vrais});
+            w.connect('clicked', () => GESTES[i](this.fen));
+            w.decalage = [b.x - 7 + b.pas * i, b.y - 7];
             acteur.add_child(w);
             return w;
         }) : [];

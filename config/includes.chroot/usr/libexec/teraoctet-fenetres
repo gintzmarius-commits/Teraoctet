@@ -11,10 +11,17 @@ import shutil
 RACINE = pathlib.Path("/var/lib/flatpak")
 # Construites sur la base de GNOME, mais avec leur propre cadre.
 AUTRES = {"org.telegram.desktop", "org.gimp.GIMP", "org.inkscape.Inkscape", "io.dbeaver.DBeaverCommunity", "org.eclipse.Java",
-          "com.pokemmo.PokeMMO", "me.proton.Lumo", "com.stremio.Stremio"}
+          "com.pokemmo.PokeMMO", "me.proton.Lumo", "com.stremio.Stremio", "org.darktable.Darktable"}
 
 # Le style des boutons, pour celles qui dessinent leur cadre avec GTK 3 (Firefox, Brave...).
 shutil.copytree("/usr/share/themes/Teraoctet/gtk-3.0", RACINE / f"extension/org.gtk.Gtk3theme.Teraoctet/{platform.machine()}/3.22", dirs_exist_ok=True)
+
+# Firefox dessine les siens lui-meme : les memes reglages que celui du systeme.
+FF = RACINE / f"extension/org.mozilla.firefox.systemconfig/{platform.machine()}/stable"
+(FF / "defaults/pref").mkdir(parents=True, exist_ok=True)
+shutil.copy("/etc/firefox-esr/teraoctet.js", FF / "defaults/pref")
+shutil.copy("/usr/share/teraoctet/navigateur.css", FF)
+(FF / "teraoctet.cfg").write_text(pathlib.Path("/usr/lib/firefox-esr/teraoctet.cfg").read_text().replace("/usr/share/teraoctet", "/app/etc/firefox"))
 
 for fiche in RACINE.glob("app/*/current/active/metadata"):
     app, m = fiche.parts[-4], configparser.RawConfigParser(strict=False)

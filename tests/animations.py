@@ -8,6 +8,15 @@ from PIL import Image, ImageDraw
 from vm import H, L, SORTIE, VM, charger, greffe
 
 LENT = 10
+# Le journal du premier clic : chaque etape, de la souris jusqu'au lancement.
+E = pathlib.Path("config/includes.chroot/usr/share/gnome-shell/extensions/teraoctet@teraoctet")
+for f, marques in {"dock.js": ["_presse(e) {", "_lache() {", "clic(i, bouton) {", "_survol() {"], "vols.js": ["lance(app, depuis = null) {", "renonce(v = null) {"]}.items():
+    t = (E / f).read_text()
+    for m in marques:
+        assert f"\n    {m}" in t, m
+        t = t.replace(f"\n    {m}", f"\n    {m} console.log('TRACE {m.split('(')[0]}', GLib.get_monotonic_time() / 1000 | 0, this.bouton?.hover, this.bouton?.pressed);", 1)
+    t = t.replace("    constructor({tiroir}) {", "    constructor({tiroir}) { global.stage.connect('captured-event', (_s, e) => { if ([3, 4, 5].includes(e.type())) console.log('TRACE souris', e.type(), GLib.get_monotonic_time() / 1000 | 0, ...e.get_coords(), String(global.stage.get_event_actor(e))); return false; });", 1)
+    (E / f).write_text(t)
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/b.qcow2", "30G"], check=True)
 vm = VM("animations", disque="/tmp/b.qcow2", options=greffe())
 vm.pret(); time.sleep(10)
@@ -80,6 +89,9 @@ def erreurs():
 
 
 vm.capture("avant"); note("erreurs au demarrage", erreurs())
+dock("notes"); time.sleep(12); vm.capture("premier-clic")
+note("premier clic", vm.sh("journalctl -b --no-pager -o short-precise _COMM=gnome-shell | grep TRACE | cut -c1-260 | tail -40"))
+vm.sh("pkill gnome-text-edit"); time.sleep(4)
 ZOOM = (560, 640, 800, 406)
 for trajet in ("place", "attrape", "aspire"):
     vm.user(f"gsettings set org.teraoctet trajet {trajet}"); time.sleep(1)
@@ -106,7 +118,7 @@ vm.capture("lente-apres-rouge")
 note("applis", vm.sh("ls /usr/share/applications"))
 for a in ("org.gnome.Nautilus", "org.teraoctet.Boutique", "org.teraoctet.Photos", "org.gnome.Calculator", "org.gnome.Console", "org.teraoctet.Parametres", "org.gnome.clocks", "org.gnome.Calendar",
           "org.gnome.Papers", "org.gnome.SystemMonitor", "org.gnome.Settings", "org.gnome.Loupe"):
-    vm.lancer(f"gio launch /usr/share/applications/{a}.desktop"); time.sleep(17)
+    vm.lancer(f"sh -c 'gio launch /usr/share/applications/{a}.desktop; sleep 60'"); time.sleep(17)
     if a == "org.gnome.Calendar":
         vm.capture("plusieurs")
 note("tailles", vm.sh("cat /home/user/.cache/teraoctet/fenetres.json"))

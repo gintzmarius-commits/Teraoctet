@@ -43,6 +43,9 @@ plymouth
 plymouth-themes
 plymouth-label
 
+# Manettes de jeu, pour Steam
+steam-devices
+
 # Polices (Figtree est dans le projet)
 fonts-cascadia-code
 fonts-noto-color-emoji
