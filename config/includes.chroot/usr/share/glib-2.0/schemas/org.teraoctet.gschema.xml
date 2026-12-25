@@ -5,6 +5,7 @@
     <key name="coins" type="i"><range min="0" max="40"/><default>22</default><summary>Arrondi des fenêtres, en pixels</summary></key>
     <key name="feux" type="i"><range min="10" max="20"/><default>14</default><summary>Taille des boutons rouge, jaune et vert</summary></key>
     <key name="verre" type="s"><choices><choice value="cristal"/><choice value="verre"/><choice value="givre"/></choices><default>'cristal'</default><summary>Transparence du dock</summary></key>
+    <key name="dock" type="s"><choices><choice value="petit"/><choice value="moyen"/><choice value="grand"/></choices><default>'moyen'</default><summary>Taille du dock</summary></key>
     <key name="temoin" type="s"><choices><choice value="barre"/><choice value="point"/><choice value="socle"/></choices><default>'barre'</default><summary>Témoin de l'appli ouverte</summary></key>
     <key name="caractere" type="s"><choices><choice value="calme"/><choice value="fluide"/><choice value="rebond"/></choices><default>'fluide'</default><summary>Caractère des animations</summary></key>
     <key name="trajet" type="s"><choices><choice value="place"/><choice value="attrape"/><choice value="aspire"/></choices><default>'place'</default><summary>Animation pour ouvrir et réduire une fenêtre</summary></key>

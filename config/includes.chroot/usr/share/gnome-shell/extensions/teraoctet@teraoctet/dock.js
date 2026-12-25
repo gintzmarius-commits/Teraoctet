@@ -19,6 +19,7 @@ import {LEGER, T, connue, gicon, image} from './outils.js';
 
 const IC = 54, ECART = 11, HAUT = 11, COTE = 13, BAS = 17, MARGE = 12, SEP = 5.5, FUITE = 116;
 const FORMES = {'Teraoctet-ronde': 2.6, 'Teraoctet-carree': 5};
+const TAILLES = {petit: .85, moyen: 1, grand: 1.2};
 // Flou en pixels, puis part de blanc.
 const VERRES = {cristal: [3, .11], verre: [14, .2], givre: [30, .45]};
 
@@ -319,7 +320,7 @@ export class Dock {
         this.plein = false;
         this.y = 0;
         this.x = this.l = 0;
-        this.S = this.u = 1;
+        this.S = this.u = this.K = 1;
         this.contexte = St.ThemeContext.get_for_stage(global.stage);
 
         // Une bande sans vie propre ; seuls le verre et les icônes prennent la souris.
@@ -379,6 +380,7 @@ export class Dock {
             [this.contexte, ['notify::scale-factor'], () => this.mesure()],
             [Main.sessionMode, ['updated'], maj],
             [reglages.settings, ['changed::verre', 'changed::temoin'], () => this._aspect()],
+            [reglages.settings, ['changed::dock'], () => this.mesure()],
             [St.Settings.get(), ['notify::gtk-icon-theme'], () => this._redessine()],
         ])
             o.connectObject(...l.flatMap(n => [n, f]), this);
@@ -437,9 +439,17 @@ export class Dock {
         this.temoin = reglages.settings.get_string('temoin');
         for (const t of ['barre', 'point', 'socle'])
             this.acteur[t === this.temoin ? 'add_style_class_name' : 'remove_style_class_name'](t);
+        this._rayons();
         this.anP.dessin(this.anP.s);
         this._reflet();
         this.bientot();
+    }
+
+    // Les arrondis suivent la taille du dock.
+    _rayons() {
+        const r = n => `border-radius: ${Math.round(n * this.u / this.S)}px;`;
+        this.ombre.style = this.verre.style = r(30);
+        this.pastille.style = r(this.temoin === 'socle' ? 23 : 3);
     }
 
     _redessine() {
@@ -456,6 +466,8 @@ export class Dock {
         if (!this.ecran)
             return;
         this.S = this.contexte.scale_factor;
+        // 1 à partir de 1080 points de haut, moins sur un petit écran. Même calcul que K dans commun.py.
+        this.K = borne(this.ecran.height / this.S / 1080, .86, 1);
         // Ce calque n'a pas de taille dans GNOME : sans elle, sa copie sous le verre serait vide.
         global.window_group.set_size(global.screen_width, global.screen_height);
         this.u = 0;
@@ -493,7 +505,9 @@ export class Dock {
         if (!e)
             return;
         const long = 2 * COTE + n * IC + SEP + ECART * n;
-        const u = this.S * Math.min(1, (e.width - 24 * this.S) / (long * this.S));
+        // Le dock rétrécit plus vite que l'écran : autour de 7 % de sa hauteur partout.
+        const voulue = borne(1 - 1.5 * (1 - e.height / this.S / 1080), .72, 1) * (TAILLES[reglages.settings.get_string('dock')] ?? 1);
+        const u = this.S * Math.min(voulue, (e.width - 24 * this.S) / (long * this.S));
         const neuf = u !== this.u;
         this.u = u;
         this.h = Math.round((HAUT + IC + BAS) * u);
@@ -505,6 +519,7 @@ export class Dock {
             this.seuil.set_size(e.width, 2);
             this.trait.set_position(0, (HAUT + 6) * u);
             this.trait.set_size(Math.max(1, Math.round(1.5 * u)), (IC - 12) * u);
+            this._rayons();
             this._redessine();
         }
         this.ordre = liste;
@@ -680,10 +695,10 @@ export class Dock {
         this.bloque = Main.sessionMode.isLocked || Main.sessionMode.currentMode !== 'user';
         const fs = this._fenetres(), dessus = fs.at(-1);
         const plein = !!dessus && (dessus.maximized_vertically && dessus.maximized_horizontally || dessus.is_fullscreen());
-        // Petit écran (vieux PC) : une fenêtre trop haute pour tenir au-dessus du dock compte comme un plein écran,
+        // Petit écran : une fenêtre trop haute pour tenir au-dessus du dock compte comme un plein écran,
         // sinon il couvre ses boutons.
         const e = this.ecran;
-        this.plein = plein || !!dessus && e.height < 900 * this.S && dessus.get_frame_rect().height > this.haut - e.y - Main.panel.height;
+        this.plein = plein || !!dessus && e.height < 1000 * this.S && dessus.get_frame_rect().height > this.haut - e.y - Main.panel.height;
         const cache = this.plein && !this.montre && !this.panneau;
         this.anY.va({y: cache ? FUITE * this.S : 0}, vie().ui);
         this.anY.dessin(this.anY.s);

@@ -23,5 +23,11 @@ esac
 mkdir -p /run/teraoctet
 rm -f /run/teraoctet/*
 cp /usr/share/teraoctet/interface.css /run/teraoctet/
+# Sur un portable, l'ecran arrive parfois un instant apres nous.
+n=0
+while [ $n -lt 20 ] && ls /sys/class/power_supply/BAT* >/dev/null 2>&1 && ! grep -qx connected /sys/class/drm/card*-*/status 2>/dev/null; do
+    sleep 0.1; n=$((n+1))
+done
+/usr/libexec/teraoctet-ecran || true
 if [ $leger = 1 ]; then touch /run/teraoctet/leger; fi
 echo "mode : $([ $leger = 1 ] && echo leger || echo verre)"

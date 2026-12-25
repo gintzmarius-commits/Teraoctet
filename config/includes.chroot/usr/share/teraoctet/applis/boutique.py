@@ -182,11 +182,12 @@ class Obtenir(Gtk.Button):
 
     def do_snapshot(self, s):
         if self.part:
-            l, h = self.get_width() + 32, self.get_height()
+            m = px(16)  # la marge de .obtenir
+            l, h = self.get_width() + 2 * m, self.get_height()
             r = Gsk.RoundedRect()
-            r.init_from_rect(Graphene.Rect().init(-16, 0, l, h), 18)
+            r.init_from_rect(Graphene.Rect().init(-m, 0, l, h), px(18))
             s.push_rounded_clip(r)
-            s.append_color(TEINTE, Graphene.Rect().init(-16, 0, l * self.part / 100, h))
+            s.append_color(TEINTE, Graphene.Rect().init(-m, 0, l * self.part / 100, h))
             s.pop()
         Gtk.Button.do_snapshot(self, s)
 
@@ -218,8 +219,8 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
 """
 
     def __init__(self, app):
-        super().__init__(application=app, title=T("Boutique", "Store"), default_width=1000, default_height=650)
-        self.set_size_request(760, 480)
+        super().__init__(application=app, title=T("Boutique", "Store"), default_width=px(1000), default_height=px(650))
+        self.set_size_request(px(760), px(480))
         self.boutons, self.installees, self.en_cours = weakref.WeakSet(), {}, {}
         self.applis, self.icones = {}, None
         self.listes, self.rang, self.souci = None, {}, None
@@ -234,7 +235,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             b.connect("clicked", lambda _b, k=k: self.va_onglet(k))
             self.onglets[k] = b
             nav.append(b)
-        self.cherche = Gtk.SearchEntry(placeholder_text=T("Rechercher", "Search"), css_classes=["cherche"], width_request=230, valign=Gtk.Align.CENTER, search_delay=180)
+        self.cherche = Gtk.SearchEntry(placeholder_text=T("Rechercher", "Search"), css_classes=["cherche"], width_request=px(230), valign=Gtk.Align.CENTER, search_delay=180)
         self.cherche.connect("search-changed", lambda _e: self.montre(self.p_recherche(), 0) if self.cherche.get_text().strip() else self.page == "recherche" and self.va_onglet(self.onglet))
         self.cherche.connect("stop-search", lambda e: e.set_text(""))
         self.pile = Gtk.Stack(transition_duration=280, vexpand=True)
@@ -423,6 +424,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
 
     # --- Morceaux de page ---
     def icone(self, i, taille):
+        taille = px(taille)
         if self.theme.has_icon(i) and i in CHOIX:
             return Gtk.Image(icon_name=i, pixel_size=taille, css_classes=["icone"])
         o = Gtk.Overlay(child=Gtk.Image(icon_name="teraoctet-carreau", pixel_size=taille, css_classes=["icone"]), valign=Gtk.Align.CENTER)
@@ -445,7 +447,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         f = Gtk.FlowBox(css_classes=["liste"], selection_mode=Gtk.SelectionMode.NONE, column_spacing=36, homogeneous=True, min_children_per_line=2, max_children_per_line=3, valign=Gtk.Align.START)
         for i in ids:
             r = self.rangee(i)
-            r.set_size_request(280, -1)
+            r.set_size_request(px(280), -1)
             f.append(Gtk.FlowBoxChild(child=r, focusable=False))
         return f
 
@@ -512,7 +514,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     def photo(self, u, large, haut):
         """Une capture d'ecran, posee quand elle arrive."""
         p = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, css_classes=["vue", "bloc"], overflow=Gtk.Overflow.HIDDEN)
-        p.set_size_request(large, haut)
+        p.set_size_request(px(large), px(haut))
         en_fond(lambda: Gdk.Texture.new_from_bytes(GLib.Bytes.new(urllib.request.urlopen(u, timeout=20).read())), lambda t, _e: t and p.set_paintable(t))
         return p
 
@@ -694,7 +696,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         b = bouton(T("Installer", "Install"), "plein", installe)
         b.set_sensitive(bool(ident))
         note = T("Ce fichier ne vient pas de la Boutique. Installe-le seulement si tu fais confiance au site d'où il vient.", "This file does not come from the Store. Only install it if you trust the site it came from.")
-        im = Gtk.Image(icon_name="package-x-generic", pixel_size=112, css_classes=["icone"])
+        im = Gtk.Image(icon_name="package-x-generic", pixel_size=px(112), css_classes=["icone"])
         c = boite(im, texte(nom, "t32", xalign=.5, wrap=True), texte(version, "gris", xalign=.5), texte(detail, xalign=.5, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=52, margin_top=6),
                   texte(note, "gris", "petit", xalign=.5, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=52, margin_top=10, margin_bottom=14), vertical=True, espace=2, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, vexpand=True)
         b.set_halign(Gtk.Align.CENTER)

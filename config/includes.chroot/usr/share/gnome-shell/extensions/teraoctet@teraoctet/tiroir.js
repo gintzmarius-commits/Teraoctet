@@ -58,7 +58,7 @@ export class Tiroir {
             .sort((a, b) => a.nom.localeCompare(b.nom));
         for (const c of this.cases) {
             const b = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'teraoctet-case-boite'});
-            c.image = image(c.info.get_icon() ?? c.info, 66);
+            c.image = image(c.info.get_icon() ?? c.info, Math.round(66 * this.K));
             c.image.set({x_align: Clutter.ActorAlign.CENTER, x_expand: true});
             c.image.set_pivot_point(.5, .5);
             const l = new St.Label({text: c.nom, x_align: Clutter.ActorAlign.CENTER});
@@ -89,15 +89,18 @@ export class Tiroir {
         if (this.ouvert || !this.dock.present)
             return;
         this.avant?.();
-        const e = Main.layoutManager.primaryMonitor, S = this.dock.S;
-        const l = Math.min(LARGE * S, e.width - 40 * S), h = Math.min(HAUTE * S, e.height - 164 * S);
-        const x = Math.round((e.width - l) / 2), y = Math.round(e.height - 112 * S - h);
+        const e = Main.layoutManager.primaryMonitor, {S, K} = this.dock, dock = this.dock.haut - e.y;
+        const l = Math.min(LARGE * K * S, e.width - 40 * S), h = Math.min(HAUTE * K * S, dock - 70 * S);
+        const x = Math.round((e.width - l) / 2), y = Math.round(dock - 18 * S - h);
         this.fond.set_position(e.x, e.y);
         this.fond.set_size(e.width, e.height);
         this.panneau.set_position(x, y);
         this.panneau.set_size(l, h);
-        if (!this.cases)
+        if (!this.cases || this.K !== K) {
+            this.K = K;
+            this.panneau.style = `font-size: ${(11 * K).toFixed(1)}pt;`;
             this._remplit();
+        }
         this.champ.text = '';
         this._filtre();
         this.fond.reactive = true;

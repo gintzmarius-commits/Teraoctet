@@ -1,0 +1,96 @@
+#!/usr/bin/python3
+"""Avant l'ouverture du bureau : l'interface a la taille de l'ecran.
+Sur un petit ecran tres fin, GNOME agrandit trop : on baisse d'un cran. Un choix fait dans Parametres passe toujours devant.
+Au moindre doute (deux ecrans, ecran inconnu), on laisse faire GNOME."""
+import glob
+import html
+import math
+import os
+
+FICHIER = "/run/teraoctet-ecran.xml"  # /etc/xdg/monitors.xml y mene
+
+
+def branches():
+    """(nom, EDID, format d'origine) de chaque ecran branche."""
+    l = []
+    for d in glob.glob("/sys/class/drm/card*-*"):
+        if open(d + "/status").read().strip() == "connected":
+            l.append((os.path.basename(d).split("-", 1)[1], open(d + "/edid", "rb").read(), open(d + "/modes").readline().strip()))
+    return l
+
+
+def lit(e):
+    """L'EDID : pixels, images par seconde, pouces, et l'identite que GNOME lui donne (meta-output.c)."""
+    t = e[54:72]
+    l, bl = t[2] | (t[4] & 0xF0) << 4, t[3] | (t[4] & 15) << 8
+    h, bh = t[5] | (t[7] & 0xF0) << 4, t[6] | (t[7] & 15) << 8
+    hz = (t[0] | t[1] << 8) * 10000 / ((l + bl) * (h + bh))
+    marque = e[8] << 8 | e[9]
+    mots = {e[o + 3]: e[o + 5:o + 18].split(b"\n")[0].split(b"\0")[0].decode("ascii") for o in (72, 90, 108) if e[o:o + 3] == b"\0\0\0" and e[o + 3] in (0xFC, 0xFF)}
+    qui = ("".join(chr(64 + (marque >> n & 31)) for n in (10, 5, 0)), mots.get(0xFC) or f"0x{e[10] | e[11] << 8:04x}", mots.get(0xFF) or f"0x{int.from_bytes(e[12:16], 'little'):08x}")
+    return l, h, hz, math.hypot(e[21], e[22]) / 2.54, qui
+
+
+def cran(l, h, s):
+    """L'agrandissement le plus proche de s qui tombe sur une taille entiere, comme GNOME."""
+    return min((l / n for n in range(int(l / s) - 60, int(l / s) + 61) if h * n % l == 0), key=lambda v: abs(v - s), default=None)
+
+
+def choisit(l, h, pouces):
+    """(ce que GNOME prendrait, ce qu'on prend)"""
+    fin = math.hypot(l, h) / pouces
+    crans = [c for c in (cran(l, h, n / 4) for n in range(4, 13)) if c and l * h / c ** 2 >= 800 * 480]
+    i = g = min(range(len(crans)), key=lambda n: abs(fin / crans[n] - (135 if pouces < 20 else 110)))
+    while i and h / crans[i] < 900 and fin / crans[i - 1] <= 155:
+        i -= 1
+    return crans[g], crans[i]
+
+
+def main():
+    if os.path.exists(FICHIER):
+        os.remove(FICHIER)
+    ecrans = branches()
+    if len(ecrans) != 1 or len(ecrans[0][1]) < 128:
+        return print("ecran : inconnu, ou plusieurs")
+    nom, edid, origine = ecrans[0]
+    l, h, hz, pouces, qui = lit(edid)
+    if origine != f"{l}x{h}" or l < h or not pouces:
+        return print("ecran : particulier,", origine)
+    gnome, s = choisit(l, h, pouces)
+    print(f"ecran : {l}x{h}, {pouces:.1f} pouces, {hz:.3f} Hz, GNOME {gnome:.2f}, choisi {s:.2f}")
+    if s != gnome:
+        marque, modele, numero = map(html.escape, qui)
+        with open(FICHIER, "w") as f:
+            f.write(f"""<monitors version="2">
+  <configuration>
+    <layoutmode>logical</layoutmode>
+    <logicalmonitor>
+      <x>0</x>
+      <y>0</y>
+      <scale>{s}</scale>
+      <primary>yes</primary>
+      <monitor>
+        <monitorspec>
+          <connector>{nom}</connector>
+          <vendor>{marque}</vendor>
+          <product>{modele}</product>
+          <serial>{numero}</serial>
+        </monitorspec>
+        <mode>
+          <width>{l}</width>
+          <height>{h}</height>
+          <rate>{hz:.3f}</rate>
+        </mode>
+      </monitor>
+    </logicalmonitor>
+  </configuration>
+</monitors>
+""")
+    # Les barres et les listes des fenetres : meme calcul que K dans commun.py.
+    k = max(.86, min(1, h / s / 1080))
+    with open("/run/teraoctet/interface.css", "a") as f:
+        f.write(f"\n:root {{ --barre: {56 * k:.0f}px; --rang: {40 * k:.0f}px; }}\n")
+
+
+if __name__ == "__main__":
+    main()

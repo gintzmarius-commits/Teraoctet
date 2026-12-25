@@ -50,8 +50,8 @@ class Fenetre(Adw.ApplicationWindow):
 """
 
     def __init__(self, app):
-        super().__init__(application=app, title=T("Paramètres", "Settings"), default_width=900, default_height=590)
-        self.set_size_request(700, 440)
+        super().__init__(application=app, title=T("Paramètres", "Settings"), default_width=px(860), default_height=px(560))
+        self.set_size_request(px(660), px(420))
         self.tera = Gio.Settings.new("org.teraoctet")
         self.inter = Gio.Settings.new("org.gnome.desktop.interface")
         self.fond = Gio.Settings.new("org.gnome.desktop.background")
@@ -66,7 +66,7 @@ class Fenetre(Adw.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(self.get_display(), couleurs, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         for k, n, t, _c in SECTIONS:
             p = boite(trait(t, 18), classes=["puce", f"puce-{k}"], valign=Gtk.Align.CENTER)
-            p.get_first_child().set_margin_start(5)
+            p.get_first_child().set_margin_start(px(5))
             r = Gtk.ListBoxRow(child=boite(p, texte(n), espace=12))
             r.cle = k
             self.liste.append(r)
@@ -93,14 +93,14 @@ class Fenetre(Adw.ApplicationWindow):
 
     # --- Aspect ---
     def page_fond(self):
-        g = Gtk.FlowBox(max_children_per_line=3, min_children_per_line=2, column_spacing=18, row_spacing=18, selection_mode=Gtk.SelectionMode.NONE, homogeneous=True)
+        g = Gtk.FlowBox(max_children_per_line=3, min_children_per_line=2, column_spacing=px(18), row_spacing=px(18), selection_mode=Gtk.SelectionMode.NONE, homogeneous=True)
         ici = self.fond.get_string("picture-uri")
         premier = None
         for k, n in (("aube", T("Aube", "Dawn")), ("midi", T("Midi", "Noon")), ("nuit", T("Nuit", "Night"))):
             uri = f"file://{FONDS}/{k}.jpg"
             im = Gtk.Picture.new_for_filename(f"/usr/share/teraoctet/images/{k}-mini.jpg")
             im.set_content_fit(Gtk.ContentFit.COVER)
-            im.set_size_request(180, 112)
+            im.set_size_request(px(164), px(102))
             im.set_hexpand(True)
             cadre = boite(im, classes=["cadre"], overflow=Gtk.Overflow.HIDDEN)
             b = Gtk.ToggleButton(css_classes=["mur"], active=ici == uri, group=premier, child=boite(cadre, texte(n, "nom", xalign=.5), vertical=True, espace=10))
@@ -163,6 +163,8 @@ class Fenetre(Adw.ApplicationWindow):
         forme = self.inter.get_string("icon-theme")
         return boite(
             bloc(
+                ligne(T("Taille", "Size"), T("Il s'adapte déjà à ton écran", "It already fits your screen"),
+                      segment([("petit", T("Petit", "Small")), ("moyen", T("Moyen", "Medium")), ("grand", T("Grand", "Large"))], self.tera.get_string("dock"), lambda v: self._regle("dock", v))),
                 ligne("Transparence" if FR else "Transparency", T("On voit le fond à travers", "The wallpaper shows through"),
                       segment([("cristal", T("Cristal", "Crystal")), ("verre", T("Verre", "Glass")), ("givre", T("Givré", "Frosted"))], self.tera.get_string("verre"), lambda v: self._regle("verre", v))),
                 ligne(T("Appli ouverte", "Open app"), T("Le témoin sous l'icône", "The mark under the icon"),
@@ -183,8 +185,36 @@ class Fenetre(Adw.ApplicationWindow):
                   segment([("place", T("Place vide", "Empty spot")), ("attrape", T("Attraper", "Catch")), ("aspire", T("Aspirer", "Pull in"))], self.tera.get_string("trajet"), lambda v: self._regle("trajet", v))))
 
     # --- Le PC ---
+    def _taille(self):
+        """Agrandir ou reduire tout ce qui s'affiche. Avec deux ecrans, ca se passe dans « Resolution et ecrans »."""
+        def etat():
+            return p.call_sync("GetCurrentState", None, 0, -1, None).unpack()
+        try:
+            p = Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SESSION, 0, None, "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig", None)
+            _serie, ecrans, places, _ = etat()
+        except GLib.Error:
+            return None
+        mode = next((m for m in ecrans[0][1] if m[6].get("is-current")), None) if len(ecrans) == len(places) == 1 else None
+        choix = [s for s in mode[5] if min(mode[1:3]) / s >= 640][:4] if mode else []
+        if len(choix) < 2:
+            return None
+        ici = lambda places: min(choix, key=lambda s: abs(s - places[0][2]))
+
+        def pose(s):
+            serie, _e, places, _ = etat()
+            if s != ici(places):
+                # 2 : garde le choix. GNOME demande une confirmation, et revient tout seul sans reponse.
+                p.call("ApplyMonitorsConfig", GLib.Variant("(uua(iiduba(ssa{sv}))a{sv})", (serie, 2, [(0, 0, s, places[0][3], True, [(ecrans[0][0][0], mode[0], {})])], {})), 0, -1, None, None)
+        b = segment([(s, f"{s * 100:.0f} %") for s in choix], ici(places), pose)
+
+        def suit(_p, _qui, signal, _v):
+            if signal == "MonitorsChanged" and len(etat()[2]) == 1:
+                list(b)[choix.index(ici(etat()[2]))].set_active(True)
+        p.connect("g-signal", suit)
+        return ligne(T("Taille de l'interface", "Interface size"), T("Plus petit, on voit plus de choses à la fois", "Smaller shows more at once"), b)
+
     def page_ecran(self):
-        l = []
+        l = [x for x in [self._taille()] if x]
         try:
             p = Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SESSION, 0, None, "org.gnome.SettingsDaemon.Power", "/org/gnome/SettingsDaemon/Power", "org.gnome.SettingsDaemon.Power.Screen", None)
             v = p.get_cached_property("Brightness")
@@ -251,7 +281,7 @@ class Fenetre(Adw.ApplicationWindow):
         v = lambda t: texte(t, "gris", xalign=1, ellipsize=Pango.EllipsizeMode.END, max_width_chars=40)
         rang = lambda n, t: ligne(n, "", v(t))
         haut = boite(
-            Gtk.Image(icon_name="teraoctet", pixel_size=104, margin_bottom=10, css_classes=["icone"]),
+            Gtk.Image(icon_name="teraoctet", pixel_size=px(104), margin_bottom=px(10), css_classes=["icone"]),
             texte("Teraoctet", "t26", xalign=.5), texte("Version " + os_.get("PRETTY_NAME", "").replace("Teraoctet ", ""), "gris", xalign=.5),
             vertical=True, espace=2, margin_top=10, margin_bottom=24)
         return boite(haut, bloc(

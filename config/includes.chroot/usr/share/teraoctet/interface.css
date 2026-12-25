@@ -3,6 +3,8 @@
 :root {
   --window-radius: 22px;
   --feu: 14px;
+  --barre: 56px;
+  --rang: 40px;
   --accent-bg-color: #1b66f5;
   --creux: color-mix(in srgb, #7f95bf 10%, var(--view-bg-color));
   --creux2: color-mix(in srgb, #7f95bf 20%, var(--view-bg-color));
@@ -31,7 +33,7 @@ window.csd:backdrop { box-shadow: 0 6px 16px transparent, 0 12px 30px rgb(6 20 5
 window.csd.maximized, window.csd.fullscreen { --window-radius: 0px; box-shadow: none; outline: none; }
 
 /* Barre de titre */
-headerbar:not(.default-decoration), window:not(.ssd-frame) > headerbar.titlebar:not(.default-decoration), window:not(.ssd-frame) > .titlebar headerbar:not(.default-decoration) { min-height: 56px; box-shadow: none; }
+headerbar:not(.default-decoration), window:not(.ssd-frame) > headerbar.titlebar:not(.default-decoration), window:not(.ssd-frame) > .titlebar headerbar:not(.default-decoration) { min-height: var(--barre); box-shadow: none; }
 headerbar.default-decoration { min-height: 44px; box-shadow: none; }
 headerbar:not(.default-decoration) > windowhandle > box { padding: 7px 12px 7px 16px; }
 headerbar.default-decoration > windowhandle > box { padding: 5px 12px 5px 16px; }
@@ -54,7 +56,7 @@ windowcontrols > button:active > image { transform: scale(0.8); }
 
 /* Listes de gauche */
 .navigation-sidebar { padding: 4px 6px; }
-.navigation-sidebar > row { min-height: 40px; border-radius: 14px; padding: 0 12px; }
+.navigation-sidebar > row { min-height: var(--rang); border-radius: 14px; padding: 0 12px; }
 .navigation-sidebar > row:hover { background-color: var(--creux); }
 .navigation-sidebar > row:selected, .navigation-sidebar > row:selected:hover, .navigation-sidebar > row:selected:active { background-color: var(--choix); color: var(--accent-color); font-weight: 600; }
 .sidebar-pane headerbar .title { opacity: 0; }

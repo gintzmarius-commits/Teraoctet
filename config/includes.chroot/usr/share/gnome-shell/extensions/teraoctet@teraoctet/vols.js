@@ -921,6 +921,11 @@ export class Vols {
             } catch {
                 // Pas encore de fichier.
             }
+            // Nos applis se règlent sur la hauteur de l'écran.
+            for (const [id, t] of Object.entries(this.tailles)) {
+                if (f !== this.fichier && id.startsWith('org.teraoctet.'))
+                    t.ouvre = t.ouvre.map(v => typeof v === 'number' ? Math.round(v * this.dock.K) : v);
+            }
         }
     }
 

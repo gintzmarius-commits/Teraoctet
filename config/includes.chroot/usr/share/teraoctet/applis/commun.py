@@ -1,5 +1,6 @@
 """Ce que partagent Boutique, Parametres et Photos."""
 import locale
+import re
 import subprocess
 import threading
 
@@ -15,8 +16,27 @@ except locale.Error:
     pass
 FR = any(l.startswith("fr") for l in GLib.get_language_names())
 
+
+
+def _echelle():
+    """1 a partir de 1080 points de haut, moins sur un petit ecran. Meme calcul que K dans dock.js."""
+    e = Gdk.Display.get_default()
+    m = e and e.get_monitors().get_item(0)
+    return max(.86, min(1, m.get_geometry().height / 1080)) if m else 1
+
+
+K = _echelle()
+
+
+def px(v):
+    return round(v * K)
+
+
+def _regle(k):
+    return {c: px(v) if c.startswith("margin_") or c.endswith("_request") else v for c, v in k.items()}
+
+
 STYLE = """
-.tb { padding: 0 20px; min-height: 56px; }
 .titre { font-size: 17px; font-weight: 600; }
 .lateral { min-width: 232px; border-right: 1px solid var(--ligne); }
 .puce { min-width: 28px; min-height: 28px; border-radius: 10px; color: white; }
@@ -53,17 +73,17 @@ def T(fr, en):
 
 
 def trait(nom, taille=20):
-    return Gtk.Image(icon_name=f"teraoctet-{nom}-symbolic", pixel_size=taille)
+    return Gtk.Image(icon_name=f"teraoctet-{nom}-symbolic", pixel_size=px(taille))
 
 
 def texte(t, *classes, **k):
     k.setdefault("xalign", 0)
-    e = Gtk.Label(label=t, css_classes=list(classes), **k)
+    e = Gtk.Label(label=t, css_classes=list(classes), **_regle(k))
     return e
 
 
 def boite(*enfants, vertical=False, espace=0, classes=(), **k):
-    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=espace, css_classes=list(classes), **k)
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=px(espace), css_classes=list(classes), **_regle(k))
     for e in enfants:
         b.append(e)
     return b
@@ -76,7 +96,7 @@ def bouton(t, classe, f):
 
 
 def entete(gauche=None, centre=None, droite=None, feux=True):
-    """La barre de 56 px : boutons rouge, jaune, vert, puis ce qu'on veut."""
+    """La barre du haut : boutons rouge, jaune, vert, puis ce qu'on veut."""
     h = Adw.HeaderBar(show_start_title_buttons=feux, show_end_title_buttons=False, title_widget=centre or Gtk.Box())
     if gauche:
         h.pack_start(gauche)
@@ -86,7 +106,7 @@ def entete(gauche=None, centre=None, droite=None, feux=True):
 
 
 def defile(enfant, marges=(4, 24, 24, 24), large=None):
-    haut, dr, bas, ga = marges
+    haut, dr, bas, ga = map(px, marges)
     if large:
         enfant = Adw.Clamp(maximum_size=large, child=enfant)
     enfant.set_margin_top(haut)
@@ -125,7 +145,7 @@ def vide(titre, detail="", signe=None, *suite):
         b.append(texte(detail, "gris", xalign=.5, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=52))
     for e in suite:
         e.set_halign(Gtk.Align.CENTER)
-        e.set_margin_top(12)
+        e.set_margin_top(px(12))
         b.append(e)
     return b
 
@@ -170,7 +190,10 @@ class Appli(Adw.Application):
     def do_startup(self):
         Adw.Application.do_startup(self)
         c = Gtk.CssProvider()
-        c.load_from_string(STYLE + getattr(self.fabrique, "STYLE", ""))
+        # Toutes les tailles suivent l'ecran, sauf les traits fins. Le texte courant suit par sa resolution.
+        c.load_from_string(re.sub(r"\b(\d+(?:\.\d+)?)px", lambda m: m[0] if float(m[1]) < 4 else f"{float(m[1]) * K:.1f}px", STYLE + getattr(self.fabrique, "STYLE", "")))
+        s = Gtk.Settings.get_default()
+        s.props.gtk_xft_dpi = round((s.props.gtk_xft_dpi if s.props.gtk_xft_dpi > 0 else 96 * 1024) * K)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), c, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         a = Gio.SimpleAction.new("ferme", None)
         a.connect("activate", lambda *_: self.fen and self.fen.close())
@@ -192,4 +215,4 @@ class Appli(Adw.Application):
         return False
 
 
-__all__ = ["Adw", "Appli", "FR", "Gdk", "Gio", "GLib", "Gtk", "Pango", "T", "bloc", "boite", "bouton", "defile", "en_fond", "entete", "lance", "ligne", "segment", "texte", "trait", "vide"]
+__all__ = ["Adw", "Appli", "FR", "Gdk", "Gio", "GLib", "Gtk", "Pango", "T", "bloc", "boite", "bouton", "defile", "en_fond", "entete", "lance", "ligne", "px", "segment", "texte", "trait", "vide"]

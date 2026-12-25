@@ -75,6 +75,7 @@ cursor-theme='WhiteSur-cursors'
 icon-theme='Teraoctet'
 font-name='Figtree 11'
 F
-chmod 755 /usr/libexec/teraoctet-graphismes /usr/libexec/teraoctet-applis /usr/libexec/teraoctet-heure /usr/libexec/teraoctet-fenetres /usr/lib/live/config/9990-teraoctet-trousseau /etc/NetworkManager/dispatcher.d/50-teraoctet-heure
+ln -sf /run/teraoctet-ecran.xml /etc/xdg/monitors.xml
+chmod 755 /usr/libexec/teraoctet-graphismes /usr/libexec/teraoctet-ecran /usr/libexec/teraoctet-applis /usr/libexec/teraoctet-heure /usr/libexec/teraoctet-fenetres /usr/lib/live/config/9990-teraoctet-trousseau /etc/NetworkManager/dispatcher.d/50-teraoctet-heure
 rm -f /etc/dconf/db/local.d/50-leger
 dconf update
