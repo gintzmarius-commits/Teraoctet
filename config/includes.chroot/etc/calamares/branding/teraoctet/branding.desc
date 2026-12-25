@@ -14,10 +14,10 @@ navigation: qml,bottom
 strings:
     productName:         Teraoctet
     shortProductName:    Teraoctet
-    version:             4.1
-    shortVersion:        4.1
-    versionedName:       Teraoctet 4.1
-    shortVersionedName:  Teraoctet 4.1
+    version:             4.2
+    shortVersion:        4.2
+    versionedName:       Teraoctet 4.2
+    shortVersionedName:  Teraoctet 4.2
     # Garde "debian" : le GRUB signe (Secure Boot) cherche sa config dans EFI/debian.
     bootloaderEntryName: debian
     productUrl:          ""

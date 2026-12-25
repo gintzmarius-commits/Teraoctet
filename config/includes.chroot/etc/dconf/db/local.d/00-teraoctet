@@ -43,3 +43,6 @@ default-zoom-level='medium'
 [org/gnome/TextEditor]
 restore-session=false
 highlight-current-line=false
+
+[org/gnome/control-center]
+window-state=(860, 580, false)

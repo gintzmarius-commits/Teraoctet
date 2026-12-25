@@ -11,6 +11,6 @@
   "org.gnome.Calendar.desktop": {"ouvre": [1920, 1046, true]},
   "org.gnome.Papers.desktop": {"ouvre": [600, 600, false]},
   "org.gnome.SystemMonitor.desktop": {"ouvre": [800, 720, false]},
-  "org.gnome.Settings.desktop": {"ouvre": [980, 640, false]},
+  "org.gnome.Settings.desktop": {"ouvre": [860, 580, false]},
   "org.gnome.Loupe.desktop": {"ouvre": [600, 498, false]}
 }
