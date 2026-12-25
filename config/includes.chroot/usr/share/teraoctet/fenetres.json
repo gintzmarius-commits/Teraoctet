@@ -1,0 +1,16 @@
+{
+  "org.gnome.TextEditor.desktop": {"ouvre": [700, 520, false]},
+  "firefox-esr.desktop": {"ouvre": [1280, 972, false]},
+  "org.gnome.Nautilus.desktop": {"ouvre": [890, 550, false]},
+  "org.teraoctet.Boutique.desktop": {"ouvre": [1000, 650, false]},
+  "org.teraoctet.Photos.desktop": {"ouvre": [880, 600, false]},
+  "org.gnome.Calculator.desktop": {"ouvre": [493, 616, false]},
+  "org.gnome.Console.desktop": {"ouvre": [732, 496, false]},
+  "org.teraoctet.Parametres.desktop": {"ouvre": [900, 590, false]},
+  "org.gnome.clocks.desktop": {"ouvre": [870, 690, false]},
+  "org.gnome.Calendar.desktop": {"ouvre": [1920, 1046, true]},
+  "org.gnome.Papers.desktop": {"ouvre": [600, 600, false]},
+  "org.gnome.SystemMonitor.desktop": {"ouvre": [800, 720, false]},
+  "org.gnome.Settings.desktop": {"ouvre": [980, 640, false]},
+  "org.gnome.Loupe.desktop": {"ouvre": [600, 498, false]}
+}

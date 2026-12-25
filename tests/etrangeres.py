@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Les fenetres des applis de Flathub : boutons, cote, coins."""
-import subprocess, sys, time
+import re, subprocess, sys, time
 
 from vm import SORTIE, VM, charger, greffe
 
@@ -22,7 +22,7 @@ note("disque", vm.sh("mkfs.ext4 -q /dev/vda; mkdir -p /m; mount /dev/vda /m; cp 
 vm.sh("rm -rf /home/user/.local/share/keyrings")
 note("trousseau", vm.sh("sh -x /usr/lib/live/config/9990-teraoctet-trousseau 2>&1 | tail -4; ls -l /home/user/.local/share/keyrings; pkill gnome-keyring; sleep 1; echo ok"))
 APPLIS = sys.argv[5].split() if len(sys.argv) > 5 and "." in sys.argv[5] else (
-    "org.blender.Blender com.valvesoftware.Steam app.zen_browser.zen one.ablaze.floorp com.discordapp.Discord").split()
+    "com.discordapp.Discord org.mozilla.firefox com.spotify.Client com.visualstudio.code org.telegram.desktop").split()
 SANS_QUESTION = {a: " --no-first-run --no-default-browser-check" for a in ("com.google.Chrome", "com.brave.Browser", "com.microsoft.Edge")}
 # Au demarrage, ces droits sont deja poses.
 note("manettes", vm.sh("dpkg -l steam-devices | tail -1; udevadm control --reload; modprobe uinput; udevadm trigger -s misc; sleep 3; getfacl /dev/uinput 2>/dev/null || ls -l /dev/uinput"))
@@ -34,11 +34,13 @@ for a in APPLIS:
     note("x11 " + a, vm.sh("export DISPLAY=:0 XAUTHORITY=$(ls /run/user/1000/.mutter-Xwaylandauth* | head -1); xwininfo -root -tree | grep -E '^ {5,14}0x' | grep -v '1x1\\|10x10' | head -14; "
                           "for w in $(xprop -root _NET_CLIENT_LIST | grep -oE '0x[0-9a-f]+'); do xprop -id $w WM_CLASS _MOTIF_WM_HINTS _GTK_FRAME_EXTENTS _NET_WM_WINDOW_TYPE _NET_FRAME_EXTENTS; done"))
     note("messages " + a, vm.sh("journalctl -b --no-pager -o cat _UID=1000 --since -28s | grep -v 'gnome-shell\\|^$' | cut -c1-200 | tail -9"))
-    if a == "org.blender.Blender":
-        time.sleep(30); vm.capture("blender-plus-tard"); note("blender", vm.sh("ps aux | grep -i blende[r] | cut -c1-200; free -m; dmesg | tail -4"))
-        vm.sh(f"flatpak kill {a}"); time.sleep(3)
-        vm.lancer(f"flatpak run --nosocket=x11 --socket=wayland --env=XDG_SESSION_TYPE=wayland {a}"); time.sleep(40); vm.capture("blender-wayland")
-        note("blender wayland", vm.sh("journalctl -b --no-pager -o cat _UID=1000 --since -45s | grep -v gnome-shell | cut -c1-200 | tail -20"))
+    if a == "com.discordapp.Discord":
+        # Nos boutons poses sur sa barre doivent marcher : jaune, retour par le dock, vert, rouge.
+        x, y = map(int, re.search(r'- Discord".*?\+\d+\+\d+ +\+(\d+)\+(\d+)', journal[-2]).groups())
+        vm.clic(x + 16 + 46, y + 10 + 17); time.sleep(3); vm.capture("discord-jaune")
+        vm.clic(1180, 1024); time.sleep(3); vm.clic(x + 16 + 68, y + 10 + 17); time.sleep(3); vm.capture("discord-vert")
+        vm.clic(24, 34 + 17); time.sleep(3); vm.capture("discord-rouge")
+
     vm.sh(f"flatpak kill {a}; pkill -KILL bwrap; pkill -KILL firefox"); time.sleep(4)
 note("espace", vm.sh("df -h /var/lib/flatpak; free -m"))
 note("journal", vm.sh("journalctl -b --no-pager -o cat | grep -E 'JS ERROR|Traceback' -A6 | tail -40"))
