@@ -40,12 +40,12 @@ def essai(nom, taille, faux=None):
         # L'ecran imaginaire remplace celui de QEMU quand le pilote repart.
         note(nom + " faux ecran", vm.sh(
             f"mkdir -p /lib/firmware/edid; echo {base64.b64encode(faux).decode()} | base64 -d > /lib/firmware/edid/petit.bin; "
-            "echo Virtual-1:edid/petit.bin > /sys/module/drm/parameters/edid_firmware; systemctl stop gdm; sleep 3; "
+            "echo edid/petit.bin > /sys/module/drm/parameters/edid_firmware; systemctl stop gdm; sleep 3; "
             "v=$(basename $(ls -d /sys/bus/virtio/drivers/virtio_gpu/virtio*)); echo $v > /sys/bus/virtio/drivers/virtio_gpu/unbind; sleep 1; echo $v > /sys/bus/virtio/drivers/virtio_gpu/bind; sleep 2; "
-            "cat /sys/class/drm/card*-Virtual-1/modes | head -2; md5sum /sys/class/drm/card*-Virtual-1/edid /lib/firmware/edid/petit.bin; dmesg | tail -5"))
+            "cat /sys/class/drm/card*-Virtual-*/modes | head -2; md5sum /sys/class/drm/card*-Virtual-*/edid /lib/firmware/edid/petit.bin; dmesg | tail -5"))
         vm.sh("systemctl start gdm"); time.sleep(25); vm.pret(); time.sleep(8)
         note(nom + " GNOME seul", vm.user(f"sh -c '{ETAT}'")); vm.capture(f"{nom}-0-avant")
-    note(nom + " greffe", vm.sh(charger(), 420))
+    note(nom + " greffe", vm.sh(charger("vda"), 420))
     time.sleep(10); vm.pret(); time.sleep(20)
     note(nom + " ecran", vm.sh("journalctl -b -u teraoctet-graphismes -o cat --no-pager | tail -4; cat /etc/xdg/monitors.xml; tail -3 /run/teraoctet/interface.css"))
     echelle = float((vm.user(f"sh -c '{ETAT}'").split("[(0, 0, ") + ["1"])[1].split()[0].split("\r")[0])
