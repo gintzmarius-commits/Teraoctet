@@ -199,7 +199,7 @@ class Vol {
         if (!this.monte)
             this.sort(false);
         else if (!pareil && !this.asp)
-            this.an.va(this.but(), vie().move, () => this.arrivee());
+            this.an.va(this.but(), this.an.active ? this.pose : vie().move, () => this.arrivee());
         this.dessine();
     }
 
@@ -236,6 +236,10 @@ class Vol {
         }
         this.W = this.B.w;
         this.H = this.B.h;
+        // Déjà blanche, elle le reste quand la vraie fenêtre est plus grande que prévu.
+        const i = this.icone.taille;
+        if (avant && this.W > i && avant > i)
+            this.pm = Math.min(1, this.pm * (avant - i) / (this.W - i));
         this.tuyau.set_size(this.W, this.H);
         this.ombre.set_size(this.W, this.H);
         if (this.cache) {
@@ -251,6 +255,7 @@ class Vol {
     // La boîte prend toute la fenêtre, ombre comprise ; pour l'étirer, le cadre seul.
     marges() {
         const a = this.acteur, {x, y} = this.B, large = a && !this.asp;
+        this.tampon = a && [a.x, a.y, a.width, a.height];
         this.mx = large ? x - a.x : 0;
         this.my = large ? y - a.y : 0;
         this.BW = large ? a.width : this.W;
@@ -307,10 +312,14 @@ class Vol {
             const n = cadreDe(this.fen);
             if (n.w && (n.x !== this.B.x || n.y !== this.B.y || n.w !== this.B.w || n.h !== this.B.h)) {
                 this.mesure();
-                this.an.va(this.but(), vie().move, () => this.arrivee());
+                this.an.va(this.but(), this.an.active ? this.pose : vie().move, () => this.arrivee());
                 return;
             }
         }
+        // Une fenêtre active a une plus grande ombre : son image change de taille en route, pas son cadre.
+        const a = this.acteur, t = this.tampon;
+        if (a && (a.x !== t[0] || a.y !== t[1] || a.width !== t[2] || a.height !== t[3]))
+            this.marges();
         const s = this.an.s, cache = this.cache;
         if (cache)
             cache.opacity = 255 * this.cv;
@@ -581,6 +590,8 @@ class Vol {
             let prise = false;
             const s = this.an.s, tient = () => {
                 prise = true;
+                for (const c of ['x', 'y', 'w', 'h', 'r'])
+                    s[c].regle([.2, .9]);
                 a.s.y.q += borne(s.y.q * .25, 0, 400 * S);
                 a.va({y: 0, sc: 1}, [.46, .5]);
             };
@@ -674,7 +685,7 @@ class Vol {
     }
 }
 
-// Installeur, Steam… : leurs fenêtres n'ont que les coins du haut ronds, on arrondit ceux du bas.
+// Les applis venues d’ailleurs ont des coins carrés, ou ronds en haut seulement : on arrondit tout.
 class Coins {
     constructor(acteur) {
         this.fen = acteur.meta_window;
@@ -884,8 +895,10 @@ export class Vols {
     }
 
     _arrondit(a) {
-        const f = a.meta_window;
-        if (f.get_client_type() !== Meta.WindowClientType.X11 || !f.decorated || !a.get_first_child() || this.coins.has(a))
+        const f = a.meta_window, T = Meta.WindowType;
+        // Les applis du système et celles de GNOME ont déjà les bons coins. Toutes les autres les reçoivent ici.
+        const deja = f.get_client_type() !== Meta.WindowClientType.X11 && (!f.get_sandboxed_app_id() || f.gtk_application_id);
+        if (deja || ![T.NORMAL, T.DIALOG, T.MODAL_DIALOG].includes(f.window_type) || !a.get_first_child() || this.coins.has(a))
             return;
         this.coins.set(a, new Coins(a));
         a.connectObject('destroy', () => this.coins.delete(a), this);

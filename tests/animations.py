@@ -75,6 +75,11 @@ def dock(nom, ailleurs=True):
         vm.souris(300, 600)
 
 
+def erreurs():
+    return vm.sh("journalctl -b --no-pager -o cat _COMM=gnome-shell | grep -E 'JS ERROR|Error:' -A6 | tail -40")
+
+
+vm.capture("avant"); note("erreurs au demarrage", erreurs())
 ZOOM = (560, 640, 800, 406)
 for trajet in ("place", "attrape", "aspire"):
     vm.user(f"gsettings set org.teraoctet trajet {trajet}"); time.sleep(1)
@@ -93,16 +98,25 @@ vm.clic(DOCK["navigateur"], 1024); vm.souris(300, 600); time.sleep(12)
 vm.sh(r"printf '[Desktop Entry]\nType=Application\nName=Lente\nExec=sleep 90\nIcon=com.valvesoftware.Steam\n' > /usr/share/applications/lente.desktop; update-desktop-database")
 vm.user("gsettings set org.gnome.shell favorite-apps \"['org.gnome.Nautilus.desktop', 'org.gnome.TextEditor.desktop', 'lente.desktop']\""); time.sleep(12)
 vm.capture("lente-dock")
-X = {n: 960 - (5 * 54 + 4 * 11 + 13) // 2 + 27 + 65 * i for i, n in enumerate(("fichiers", "notes", "lente"))}
+X = {"lente": 910}
 film("lente-2-attente", lambda: (vm.clic(X["lente"], 1024), vm.souris(300, 600)), 16)
 film("lente-3-rouge", lambda: vm.clic(486, 235), 12)
 vm.capture("lente-apres-rouge")
-note("ordre des calques", vm.sh("cat /home/user/.cache/teraoctet/fenetres.json"))
+# La taille de chaque appli du systeme a sa premiere ouverture : elle part dans l'ISO (usr/share/teraoctet/fenetres.json).
+note("applis", vm.sh("ls /usr/share/applications"))
+for a in ("org.gnome.Nautilus", "org.teraoctet.Boutique", "org.teraoctet.Photos", "org.gnome.Calculator", "org.gnome.Console", "org.teraoctet.Parametres", "org.gnome.clocks", "org.gnome.Calendar",
+          "org.gnome.Papers", "org.gnome.SystemMonitor", "org.gnome.Settings", "org.gnome.Loupe"):
+    vm.lancer(f"gio launch /usr/share/applications/{a}.desktop"); time.sleep(17)
+    if a == "org.gnome.Calendar":
+        vm.capture("plusieurs")
+note("tailles", vm.sh("cat /home/user/.cache/teraoctet/fenetres.json"))
+vm.sh("pkill -u user -f 'nautilus|boutique|loupe|calculator|kgx|control-center|clocks|calendar|papers|system-monitor|firefox'"); time.sleep(4)
+vm.user("gsettings reset org.gnome.shell favorite-apps"); time.sleep(12)
 if "--court" not in sys.argv:
     for c in ("calme", "rebond"):
         vm.user(f"gsettings set org.teraoctet caractere {c}"); time.sleep(1)
         film(f"{c}-1-ouvre", lambda: dock("notes"), 22); film(f"{c}-2-reduit", lambda: dock("notes"), 16)
         vm.sh("pkill gnome-text-edit"); time.sleep(4)
     vm.user("gsettings set org.teraoctet caractere fluide")
-note("journal", vm.sh("journalctl -b --no-pager -o cat | grep -E 'JS ERROR|Teraoctet' -A8 | tail -60"))
+note("erreurs", erreurs())
 vm.fin()

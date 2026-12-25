@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: [captures, installation, demarrage]
+        essai: [captures, installation, demarrage, boutique]
     needs: iso
     if: ${{ !cancelled() && (needs.iso.result == 'success' || inputs.iso_de) }}
     permissions:

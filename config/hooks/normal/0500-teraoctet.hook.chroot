@@ -1,7 +1,7 @@
 #!/bin/sh
 # Personnalisation de Teraoctet, executee dans le systeme pendant la construction.
 set -ex
-VERSION="4.0"
+VERSION="4.1"
 T=/usr/share/teraoctet
 
 # --- Curseurs (version figee : la meme construction donne toujours le meme systeme) ---
