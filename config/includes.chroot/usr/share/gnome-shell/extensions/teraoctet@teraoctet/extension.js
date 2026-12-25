@@ -78,7 +78,7 @@ export default class Teraoctet extends Extension {
         if (o._swipeTracker)
             o._swipeTracker.enabled = false;
         // Disque lent : GNOME a pu l'ouvrir avant que nous soyons chargés. On la ferme d'un coup : animée, elle laisse
-        // une vieille image à l'écran.
+        // une vieille image à l'écran. Jamais pendant l'animation de démarrage : GNOME plante.
         const bureau = () => {
             St.Settings.get().inhibit_animations();
             o.hide();
@@ -93,8 +93,9 @@ export default class Teraoctet extends Extension {
                 bureau();
                 this.dock.maj();
             }, this);
+        } else {
+            bureau();
         }
-        bureau();
     }
 
     _clair() {

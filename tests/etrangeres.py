@@ -22,12 +22,16 @@ note("disque", vm.sh("mkfs.ext4 -q /dev/vda; mkdir -p /m; mount /dev/vda /m; cp 
 vm.sh("rm -rf /home/user/.local/share/keyrings")
 note("trousseau", vm.sh("sh -x /usr/lib/live/config/9990-teraoctet-trousseau 2>&1 | tail -4; ls -l /home/user/.local/share/keyrings; pkill gnome-keyring; sleep 1; echo ok"))
 # L'extension chargee trop tard (disque lent) : le bureau doit quand meme s'afficher, pas la vue d'ensemble.
-for s in ("1.4", "1.6", "1.7", "1.8", "1.9", "2.0", "2.4", "4.0"):
+vm.sh("sed -i \"s/^        const bureau = /        console.log('TRACE', Main.layoutManager._startingUp, o._shownState);\\n&/\" /usr/share/gnome-shell/extensions/teraoctet@teraoctet/extension.js")
+for s in ("1.4", "1.5", "1.55", "1.6", "1.65", "1.7", "1.75", "1.8", "1.85", "1.9", "2.0", "2.4", "4.0"):
     vm.user("gsettings set org.gnome.shell enabled-extensions '[]'"); time.sleep(1)
     vm.sh("systemctl stop gdm; sleep 2; systemctl start gdm --no-block; until pgrep -u user -x gnome-shell >/dev/null; do sleep 0.05; done; "
           f"until [ -S /run/user/1000/bus ]; do sleep 0.05; done; sleep {s}")
     vm.user("gsettings set org.gnome.shell enabled-extensions \"['teraoctet@teraoctet']\"")
-    time.sleep(3); vm.capture(f"tard-{s}-a"); time.sleep(5); vm.souris(887, 1024); time.sleep(1); vm.capture(f"tard-{s}-b"); vm.souris(960, 500)
+    time.sleep(3); vm.capture(f"tard-{s}-a"); time.sleep(4); vm.souris(887, 1024); time.sleep(1); vm.capture(f"tard-{s}-b"); vm.souris(960, 500)
+    note(f"tard {s}", vm.sh("journalctl -b --no-pager -o cat --since -12s | grep -iE 'TRACE|shell started|signal|dumped|disable-ext|assert|Failed with' | cut -c1-200 | tail; coredumpctl list --no-pager 2>&1 | tail -2") + vm.user("gsettings get org.gnome.shell disable-user-extensions"))
+    if "true" in journal[-1].split("disable-user-extensions")[-1]:
+        vm.user("gsettings set org.gnome.shell disable-user-extensions false")
 vm.user("gsettings reset org.gnome.shell enabled-extensions"); vm.sh("systemctl restart gdm"); time.sleep(10); vm.pret(); time.sleep(15); vm.capture("depart")
 APPLIS = sys.argv[5].split() if len(sys.argv) > 5 and "." in sys.argv[5] else (
     "com.discordapp.Discord com.spotify.Client").split()
