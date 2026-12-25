@@ -83,12 +83,12 @@ def essai(nom, taille, faux=None):
         # La taille change depuis Parametres : 100 %, on garde ; puis 150 %, sans reponse, GNOME revient.
         vm.lancer("teraoctet-parametres ecran"); time.sleep(4); vm.capture(f"{nom}-a0-ecran")
         code = ("import gi; from gi.repository import Gio, GLib; p=Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SESSION,0,None,'org.gnome.Mutter.DisplayConfig','/org/gnome/Mutter/DisplayConfig','org.gnome.Mutter.DisplayConfig',None); "
-                "print(p.call_sync('GetCurrentState',None,0,-1,None).unpack()[1][0][1][0])")
+                "print([m for m in p.call_sync('GetCurrentState',None,0,-1,None).unpack()[1][0][1] if m[6]])")
         note("modes", vm.user(f'python3 -c "{code}"'))
         # Fenetre centree : la rangee de cases est a droite de la premiere ligne.
         k = max(.86, min(1, H / 1080))
         x0, y0 = (L + 860 * k) / 2, 34 + (H - 34 - 560 * k) / 2
-        clic(x0 - 24 * k - 18 * k - 250 * k, y0 + (56 + 4 + 4 + 32) * k); time.sleep(3); vm.capture(f"{nom}-a1-cent"); note("apres clic", vm.user(f"sh -c '{ETAT}'"))
+        clic(x0 - (24 + 18 + 262) * k, y0 + (56 + 4 + 4 + 32) * k); time.sleep(3); vm.capture(f"{nom}-a1-cent"); note("apres clic", vm.user(f"sh -c '{ETAT}'"))
         time.sleep(22); vm.capture(f"{nom}-a2-retour"); note("sans reponse", vm.user(f"sh -c '{ETAT}'"))
     note(nom + " erreurs", vm.sh("journalctl -b --no-pager -o cat | grep -iE 'JS ERROR|Traceback|Error:|interface.css|gtk.css|Theme pars|segfault|coredump|monitor conf|monitors.xml|CRITICAL' -A5 | tail -60"))
     vm.fin()

@@ -2,33 +2,38 @@
 """Avant l'ouverture du bureau : l'interface a la taille de l'ecran.
 Sur un petit ecran tres fin, GNOME agrandit trop : on baisse d'un cran. Un choix fait dans Parametres passe toujours devant.
 Au moindre doute (deux ecrans, ecran inconnu), on laisse faire GNOME."""
+import ctypes
+import fcntl
 import glob
 import html
 import math
 import os
+import struct
 
 FICHIER = "/run/teraoctet-ecran.xml"  # /etc/xdg/monitors.xml y mene
 
 
-def branches():
-    """(nom, EDID, format d'origine) de chaque ecran branche."""
-    l = []
-    for d in glob.glob("/sys/class/drm/card*-*"):
-        if open(d + "/status").read().strip() == "connected":
-            l.append((os.path.basename(d).split("-", 1)[1], open(d + "/edid", "rb").read(), open(d + "/modes").readline().strip()))
-    return l
+def format_(d):
+    """Pixels, images par seconde et pouces, demandes au noyau comme le fait GNOME (DRM_IOCTL_MODE_GETCONNECTOR)."""
+    ident = int(open(d + "/connector_id").read())
+    with open("/dev/dri/" + os.path.basename(d).split("-")[0], "rb+", buffering=0) as carte:
+        def demande(n, ou):
+            r = bytearray(struct.pack("=4Q12I", 0, ou, 0, 0, n, 0, 0, 0, ident, *[0] * 7))
+            fcntl.ioctl(carte, 0xC05064A7, r)
+            return struct.unpack("=4Q12I", r)
+        n = demande(0, 0)[4]
+        place = ctypes.create_string_buffer(68 * max(n, 1))
+        r = demande(n, ctypes.addressof(place))
+    modes = [struct.unpack_from("=I10H3I", place, 68 * i) for i in range(n)]
+    m = next((m for m in modes if m[13] & 8), modes[0])  # 8 : le format d'origine de la dalle
+    return m[1], m[6], m[0] * 1000 / (m[4] * m[9] * max(m[10], 1)), math.hypot(r[12], r[13]) / 25.4
 
 
-def lit(e):
-    """L'EDID : pixels, images par seconde, pouces, et l'identite que GNOME lui donne (meta-output.c)."""
-    t = e[54:72]
-    l, bl = t[2] | (t[4] & 0xF0) << 4, t[3] | (t[4] & 15) << 8
-    h, bh = t[5] | (t[7] & 0xF0) << 4, t[6] | (t[7] & 15) << 8
-    hz = (t[0] | t[1] << 8) * 10000 / ((l + bl) * (h + bh))
+def identite(e):
+    """Marque, modele et numero tels que GNOME les tire de l'EDID (meta-output.c)."""
     marque = e[8] << 8 | e[9]
-    mots = {e[o + 3]: e[o + 5:o + 18].split(b"\n")[0].split(b"\0")[0].decode("ascii") for o in (72, 90, 108) if e[o:o + 3] == b"\0\0\0" and e[o + 3] in (0xFC, 0xFF)}
-    qui = ("".join(chr(64 + (marque >> n & 31)) for n in (10, 5, 0)), mots.get(0xFC) or f"0x{e[10] | e[11] << 8:04x}", mots.get(0xFF) or f"0x{int.from_bytes(e[12:16], 'little'):08x}")
-    return l, h, hz, math.hypot(e[21], e[22]) / 2.54, qui
+    mots = {e[o + 3]: e[o + 5:o + 18].split(b"\n")[0].split(b"\0")[0].decode("ascii") for o in (54, 72, 90, 108) if e[o:o + 3] == b"\0\0\0" and e[o + 3] in (0xFC, 0xFF)}
+    return "".join(chr(64 + (marque >> n & 31)) for n in (10, 5, 0)), mots.get(0xFC) or f"0x{e[10] | e[11] << 8:04x}", mots.get(0xFF) or f"0x{int.from_bytes(e[12:16], 'little'):08x}"
 
 
 def cran(l, h, s):
@@ -49,17 +54,18 @@ def choisit(l, h, pouces):
 def main():
     if os.path.exists(FICHIER):
         os.remove(FICHIER)
-    ecrans = branches()
-    if len(ecrans) != 1 or len(ecrans[0][1]) < 128:
+    ecrans = [d for d in glob.glob("/sys/class/drm/card*-*") if open(d + "/status").read().strip() == "connected"]
+    edid = open(ecrans[0] + "/edid", "rb").read() if len(ecrans) == 1 else b""
+    if len(edid) < 128:
         return print("ecran : inconnu, ou plusieurs")
-    nom, edid, origine = ecrans[0]
-    l, h, hz, pouces, qui = lit(edid)
-    if origine != f"{l}x{h}" or l < h or not pouces:
-        return print("ecran : particulier,", origine)
+    l, h, hz, pouces = format_(ecrans[0])
+    if l < h or not pouces:
+        return print("ecran : particulier,", l, h)
     gnome, s = choisit(l, h, pouces)
     print(f"ecran : {l}x{h}, {pouces:.1f} pouces, {hz:.3f} Hz, GNOME {gnome:.2f}, choisi {s:.2f}")
     if s != gnome:
-        marque, modele, numero = map(html.escape, qui)
+        nom = os.path.basename(ecrans[0]).split("-", 1)[1]
+        marque, modele, numero = map(html.escape, identite(edid))
         with open(FICHIER, "w") as f:
             f.write(f"""<monitors version="2">
   <configuration>

@@ -9,7 +9,7 @@ import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/a
 import {Anim, borne, fige, vie} from './ressorts.js';
 import {T, image, trait} from './outils.js';
 
-const LARGE = 830, HAUTE = 470, COLS = 6;
+const LARGE = 830, COLS = 6;
 const simple = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export class Tiroir {
@@ -90,7 +90,7 @@ export class Tiroir {
             return;
         this.avant?.();
         const e = Main.layoutManager.primaryMonitor, {S, K} = this.dock, dock = this.dock.haut - e.y;
-        const l = Math.min(LARGE * K * S, e.width - 40 * S), h = Math.min(HAUTE * K * S, dock - 70 * S);
+        const l = Math.min(LARGE * K * S, e.width - 40 * S), h = Math.min((200 + 270 * K) * S, dock - 70 * S);  // Trois rangées ; les marges ne rétrécissent pas.
         const x = Math.round((e.width - l) / 2), y = Math.round(dock - 18 * S - h);
         this.fond.set_position(e.x, e.y);
         this.fond.set_size(e.width, e.height);
