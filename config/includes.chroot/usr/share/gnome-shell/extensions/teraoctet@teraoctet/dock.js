@@ -541,6 +541,8 @@ export class Dock {
                 this.par.set(id, i);
                 this._pose(i);
             }
+            // Appli sans raccourci : GNOME en refait une autre, au même nom, dès que sa fenêtre change d'identité.
+            this.par.get(id).app = a;
             pose(this.par.get(id));
         }
         this.xSep = x + 2 * u;

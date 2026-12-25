@@ -83,9 +83,12 @@ export default class Teraoctet extends Extension {
             Main.sessionMode.hasOverview = false;
             Main.layoutManager.connectObject('startup-complete', () => {
                 Main.sessionMode.hasOverview = this._avait;
+                o.hide();
                 this.dock.maj();
             }, this);
         }
+        // Disque lent : GNOME a pu l'ouvrir avant que nous soyons chargés.
+        o.hide();
     }
 
     _clair() {

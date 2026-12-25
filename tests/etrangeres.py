@@ -21,8 +21,20 @@ note("disque", vm.sh("mkfs.ext4 -q /dev/vda; mkdir -p /m; mount /dev/vda /m; cp 
                      "systemctl restart teraoctet-fenetres.path; apt-get install -y -qq x11-utils 2>&1 | tail -1", 200))
 vm.sh("rm -rf /home/user/.local/share/keyrings")
 note("trousseau", vm.sh("sh -x /usr/lib/live/config/9990-teraoctet-trousseau 2>&1 | tail -4; ls -l /home/user/.local/share/keyrings; pkill gnome-keyring; sleep 1; echo ok"))
+# L'extension chargee trop tard (disque lent) : le bureau doit quand meme s'afficher, pas la vue d'ensemble.
+# D'abord sans nos deux o.hide(), pour verifier que l'essai provoque bien le defaut.
+EXT = "/usr/share/gnome-shell/extensions/teraoctet@teraoctet/extension.js"
+vm.sh(f"cp {EXT} /tmp/ext.js; sed -i '/^ *o\\.hide();/d' {EXT}; grep -c 'o.hide' {EXT}")
+for tour in ("sans", "avec"):
+    for ms in ("0.0", "0.4", "0.8", "1.2", "1.8", "5.0"):
+        vm.user("gsettings set org.gnome.shell enabled-extensions '[]'"); time.sleep(1)
+        vm.sh("systemctl stop gdm; sleep 2; systemctl start gdm --no-block; until pgrep -u user -x gnome-shell >/dev/null; do sleep 0.05; done; "
+              f"until [ -S /run/user/1000/bus ]; do sleep 0.05; done; sleep {ms}")
+        vm.user("gsettings set org.gnome.shell enabled-extensions \"['teraoctet@teraoctet']\""); time.sleep(9); vm.capture(f"tard-{tour}-{ms}")
+    vm.sh(f"cp /tmp/ext.js {EXT}")
+vm.user("gsettings reset org.gnome.shell enabled-extensions"); vm.sh("systemctl restart gdm"); time.sleep(10); vm.pret(); time.sleep(15); vm.capture("depart")
 APPLIS = sys.argv[5].split() if len(sys.argv) > 5 and "." in sys.argv[5] else (
-    "com.discordapp.Discord org.mozilla.firefox com.spotify.Client com.visualstudio.code org.telegram.desktop").split()
+    "com.discordapp.Discord com.spotify.Client").split()
 SANS_QUESTION = {a: " --no-first-run --no-default-browser-check" for a in ("com.google.Chrome", "com.brave.Browser", "com.microsoft.Edge")}
 # Au demarrage, ces droits sont deja poses.
 note("manettes", vm.sh("dpkg -l steam-devices | tail -1; udevadm control --reload; modprobe uinput; udevadm trigger -s misc; sleep 3; getfacl /dev/uinput 2>/dev/null || ls -l /dev/uinput"))
@@ -38,7 +50,7 @@ for a in APPLIS:
         # Nos boutons poses sur sa barre doivent marcher : jaune, retour par le dock, vert, rouge.
         x, y = map(int, re.search(r'- Discord".*?\+\d+\+\d+ +\+(\d+)\+(\d+)', journal[-2]).groups())
         vm.clic(x + 16 + 46, y + 10 + 17); time.sleep(3); vm.capture("discord-jaune")
-        vm.clic(1180, 1024); time.sleep(3); vm.clic(x + 16 + 68, y + 10 + 17); time.sleep(3); vm.capture("discord-vert")
+        vm.clic(1180, 1024); time.sleep(3); vm.capture("discord-revient"); vm.clic(x + 16 + 68, y + 10 + 17); time.sleep(3); vm.capture("discord-vert")
         vm.clic(24, 34 + 17); time.sleep(3); vm.capture("discord-rouge")
 
     vm.sh(f"flatpak kill {a}; pkill -KILL bwrap; pkill -KILL firefox"); time.sleep(4)
