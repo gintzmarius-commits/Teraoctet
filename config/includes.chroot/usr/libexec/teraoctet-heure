@@ -1,0 +1,26 @@
+#!/usr/bin/python3
+"""Met le PC a l'heure quand le serveur de temps ne repond pas (reseau d'ecole, pile de la carte mere morte).
+
+Une horloge fausse fait echouer les connexions securisees, donc toute la Boutique.
+"""
+import email.utils
+import http.client
+import subprocess
+import time
+
+for _ in range(10):
+    if subprocess.run(["timedatectl", "show", "-P", "NTPSynchronized"], capture_output=True, text=True).stdout.strip() == "yes":
+        raise SystemExit
+    time.sleep(2)
+for hote in ("deb.debian.org", "dl.flathub.org"):
+    try:
+        c = http.client.HTTPConnection(hote, timeout=8)
+        c.request("HEAD", "/")
+        vraie = email.utils.parsedate_to_datetime(c.getresponse().headers["Date"]).timestamp()
+    except (OSError, TypeError, ValueError, http.client.HTTPException) as e:
+        print(hote, e)
+        continue
+    if abs(vraie - time.time()) > 60:
+        print("ecart de", round(vraie - time.time()), "secondes, corrige")
+        time.clock_settime(time.CLOCK_REALTIME, vraie)
+    break

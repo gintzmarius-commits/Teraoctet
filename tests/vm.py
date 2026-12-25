@@ -4,7 +4,22 @@ import json, pathlib, re, socket, subprocess, sys, time
 ISO, MONTE, SORTIE = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 SORTIE.mkdir(parents=True, exist_ok=True)
 L, H = 1920, 1080
-BASE = "boot=live components quiet splash hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr systemd.debug_shell=ttyS0"
+BASE = "boot=live components quiet splash hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris systemd.debug_shell=ttyS0"
+
+
+def greffe():
+    """Un disque avec les fichiers du projet, a brancher sur une ISO deja construite."""
+    subprocess.run(["tar", "cf", "/tmp/greffe.tar", "--owner=0", "--group=0", "-C", "config/includes.chroot", "."], check=True)
+    return ["-drive", "file=/tmp/greffe.tar,format=raw,if=virtio,readonly=on"]
+
+
+def charger(disque="vdb"):
+    """La commande qui les pose dans la VM, puis relance le bureau."""
+    paquets = " ".join(l for l in pathlib.Path("config/package-lists/teraoctet.list.chroot").read_text().split("\n") if l and l[0] != "#")
+    return (f"rm -rf /usr/share/gnome-shell/extensions/teraoctet@teraoctet; tar xf /dev/{disque} -C / --no-same-permissions; export DEBIAN_FRONTEND=noninteractive; "
+            f"apt-get update -qq; apt-get purge -y -qq gnome-software 2>&1 | tail -1; apt-get install -y -qq --no-install-recommends {paquets} 2>&1 | tail -3; "
+            "sh /usr/share/teraoctet/preparer.sh > /tmp/p 2>&1 && echo PREPARE-OK; tail -12 /tmp/p; systemctl daemon-reload; systemctl restart teraoctet-graphismes; "
+            "cp -rT /etc/skel /home/user; chown -R user:user /home/user; systemctl restart gdm")
 
 
 class VM:

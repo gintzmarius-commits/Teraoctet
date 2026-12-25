@@ -1,0 +1,6 @@
+[Unit]
+Description=Mise a l'heure de secours
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/teraoctet-heure

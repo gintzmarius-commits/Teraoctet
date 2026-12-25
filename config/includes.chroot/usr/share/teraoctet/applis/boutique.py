@@ -1,6 +1,8 @@
-"""Boutique : les applis de Flathub. Une selection d'abord, la recherche pour tout le reste."""
+"""Boutique : tout Flathub, avec ses propres listes. Rien n'est filtre."""
+import email.utils
 import gzip
 import html
+import http.client
 import json
 import os
 import queue
@@ -15,6 +17,11 @@ import weakref
 import xml.etree.ElementTree as ET
 
 LANGUE = "{http://www.w3.org/XML/1998/namespace}lang"
+FORMAT = 2  # a augmenter quand indexe() change : l'ancien index est alors refait
+
+
+def simple(t):
+    return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if not unicodedata.combining(c))
 
 
 def indexe(dossier, sortie, langue):
@@ -37,21 +44,23 @@ def indexe(dossier, sortie, langue):
             if c.tag != "component":
                 continue
             ref = c.findtext("bundle") or ""
-            if c.get("type") in ("desktop", "desktop-application") and ref.startswith("app/"):
+            if ref.startswith("app/") and c.get("type") not in ("runtime", "addon", "localization"):
                 vues = []
                 for s in c.iterfind("screenshots/screenshot"):
                     tailles = sorted((abs(int(i.get("width") or 0) - 750), i.text) for i in s.findall("image") if i.text and i.get("type") == "thumbnail")
                     if tailles:
                         vues.append(tailles[0][1])
+                nom, quoi, texte = mot(c, "name"), mot(c, "summary"), paragraphes(c)
                 applis[ref.split("/")[1]] = {
-                    "ref": ref, "nom": mot(c, "name"), "quoi": mot(c, "summary"), "texte": paragraphes(c), "vues": vues[:4],
+                    "ref": ref, "nom": nom, "quoi": quoi, "texte": texte, "vues": vues[:4],
                     "qui": c.findtext("developer/name") or c.findtext("developer_name") or "", "licence": c.findtext("project_license") or "",
-                    "jeu": any(k.text == "Game" for k in c.iterfind("categories/category")), "mots": " ".join(k.text or "" for k in c.iterfind("keywords/keyword")),
+                    "genres": [k.text for k in c.iterfind("categories/category")],
+                    "cles": [simple(nom), simple(quoi + " " + " ".join(k.text or "" for k in c.iterfind("keywords/keyword"))), simple(texte)],
                 }
             c.clear()
     os.makedirs(os.path.dirname(sortie), exist_ok=True)
     with open(sortie + ".tmp", "w", encoding="utf-8") as f:
-        json.dump({"source": os.path.realpath(dossier), "applis": applis}, f, ensure_ascii=False)
+        json.dump({"source": [FORMAT, os.path.realpath(dossier)], "applis": applis}, f, ensure_ascii=False)
     os.replace(sortie + ".tmp", sortie)
 
 
@@ -65,7 +74,7 @@ import gi  # noqa: E402
 gi.require_version("Flatpak", "1.0")
 from gi.repository import Flatpak  # noqa: E402
 
-# Nom, genre, editeur, licence, texte : ecrits a la main, affiches meme sans Internet.
+# Les indispensables. Nom, genre, editeur, licence, texte : Flathub n'a que l'anglais pour la plupart.
 CHOIX = {
     "org.kde.krita": ("Krita", T("Dessin et peinture", "Drawing and painting"), "KDE", "GPL 3", T("Un vrai atelier de peinture : des dizaines de pinceaux, des calques, et la tablette graphique reconnue. Gratuit, sans abonnement.", "A real painting studio: dozens of brushes, layers, and full graphics tablet support. Free, no subscription.")),
     "org.videolan.VLC": ("VLC", T("Lecteur vidéo", "Video player"), "VideoLAN", "GPL 2", T("Lit presque tous les fichiers vidéo et audio sans rien installer d'autre.", "Plays almost every video and audio file without installing anything else.")),
@@ -78,37 +87,81 @@ CHOIX = {
     "org.inkscape.Inkscape": ("Inkscape", T("Dessin vectoriel", "Vector drawing"), "Inkscape", "GPL 3", T("Logos, affiches et découpes : tout reste net, quelle que soit la taille.", "Logos, posters and cut-outs: everything stays sharp at any size.")),
     "net.supertuxkart.SuperTuxKart": ("SuperTuxKart", T("Jeu de course", "Racing game"), "SuperTuxKart", "GPL 3", T("Des courses de karts, seul ou à plusieurs, même sur un PC modeste.", "Kart races, alone or with friends, even on a modest PC.")),
 }
+# Les categories de Flathub.
 RAYONS = [
-    (T("Pour créer", "To create"), "org.gimp.GIMP org.blender.Blender org.darktable.Darktable org.shotcut.Shotcut org.musescore.MuseScore io.lmms.LMMS"),
-    (T("Pour l'école et le travail", "For school and work"), "net.thunderbird.Thunderbird org.mozilla.thunderbird org.geogebra.GeoGebra net.ankiweb.Anki com.github.xournalpp.xournalpp md.obsidian.Obsidian com.visualstudio.code"),
-    (T("Pour discuter", "To chat"), "com.discordapp.Discord org.signal.Signal us.zoom.Zoom im.riot.Riot com.slack.Slack com.rtosta.zapzap"),
+    ("Game", T("Jeux", "Games")), ("AudioVideo", T("Musique et vidéo", "Music and video")), ("Graphics", T("Image et dessin", "Graphics and photos")),
+    ("Network", T("Internet et discussion", "Internet and chat")), ("Office", T("Bureautique", "Office")), ("Education", T("Éducation", "Education")),
+    ("Development", T("Développement", "Development")), ("Science", "Sciences" if FR else "Science"), ("Utility", T("Outils", "Utilities")), ("System", T("Système", "System")),
+    ("", T("Toutes les applis", "All apps")),
 ]
+# Les listes de Flathub, telles que son site les donne.
+LISTES = [("popular", T("Les plus installées", "Most installed"), 250), ("trending", T("Tendances", "Trending"), 48), ("recently-added", T("Nouvelles sur Flathub", "New on Flathub"), 48), ("recently-updated", T("Mises à jour récemment", "Recently updated"), 48)]
+API = "https://flathub.org/api/v2/"
 # Deux mots en francais pour chaque appli mise en avant : Flathub n'a souvent que l'anglais.
 GENRES = {} if not FR else {
     "org.gimp.GIMP": "Retouche photo", "org.blender.Blender": "Création 3D", "org.darktable.Darktable": "Photos RAW", "org.shotcut.Shotcut": "Montage vidéo facile", "org.musescore.MuseScore": "Partitions", "io.lmms.LMMS": "Composer de la musique",
-    "net.thunderbird.Thunderbird": "Mails", "org.mozilla.thunderbird": "Mails", "org.geogebra.GeoGebra": "Maths et géométrie", "net.ankiweb.Anki": "Cartes pour réviser", "com.github.xournalpp.xournalpp": "Notes au stylet", "md.obsidian.Obsidian": "Notes reliées", "com.visualstudio.code": "Éditeur de code",
+    "org.mozilla.thunderbird": "Mails", "org.geogebra.GeoGebra": "Maths et géométrie", "net.ankiweb.Anki": "Cartes pour réviser", "com.github.xournalpp.xournalpp": "Notes au stylet", "md.obsidian.Obsidian": "Notes reliées", "com.visualstudio.code": "Éditeur de code",
     "com.discordapp.Discord": "Salons vocaux et texte", "org.signal.Signal": "Messagerie privée", "us.zoom.Zoom": "Visioconférence", "im.riot.Riot": "Messagerie libre", "com.slack.Slack": "Messagerie d'équipe", "com.rtosta.zapzap": "WhatsApp sur le PC",
     "com.valvesoftware.Steam": "Ta bibliothèque Steam", "org.luanti.luanti": "Monde de blocs", "org.supertuxproject.SuperTux": "Jeu de plateforme", "com.play0ad.zeroad": "Stratégie antique", "org.hedgewars.Hedgewars": "Bataille de hérissons", "org.openttd.OpenTTD": "Réseaux de transport",
     "org.xonotic.Xonotic": "Jeu de tir rapide", "io.github.endless_sky.endless_sky": "Exploration spatiale", "com.github.Anuken.Mindustry": "Usines et défense", "com.heroicgameslauncher.hgl": "Jeux Epic, GOG et Amazon", "net.lutris.Lutris": "Tous tes jeux réunis",
 }
 NOMS = {"org.gimp.GIMP": "GIMP", "org.darktable.Darktable": "Darktable", "org.signal.Signal": "Signal"}
-JEUX = "net.supertuxkart.SuperTuxKart com.valvesoftware.Steam org.luanti.luanti org.supertuxproject.SuperTux com.play0ad.zeroad org.hedgewars.Hedgewars org.openttd.OpenTTD org.xonotic.Xonotic io.github.endless_sky.endless_sky com.github.Anuken.Mindustry com.heroicgameslauncher.hgl net.lutris.Lutris"
-ONGLETS = [("decouvrir", T("Découvrir", "Discover")), ("jeux", T("Jeux", "Games")), ("installees", T("Installées", "Installed")), ("maj", T("Mises à jour", "Updates"))]
+ONGLETS = [("decouvrir", T("Découvrir", "Discover")), ("rayons", T("Catégories", "Categories")), ("installees", T("Installées", "Installed")), ("maj", T("Mises à jour", "Updates"))]
 CACHE = os.path.join(GLib.get_user_cache_dir(), "teraoctet", "boutique.json")
+CACHE_LISTES = os.path.join(GLib.get_user_cache_dir(), "teraoctet", "flathub.json")
 
 
-def simple(t):
-    return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if not unicodedata.combining(c))
+class Souci(Exception):
+    """Une erreur deja ecrite pour l'ecran."""
+
+
+def _panne(t):
+    """Pourquoi Flathub ne repond pas. Interroge le reseau : jamais dans le fil de l'interface."""
+    if not Gio.NetworkMonitor.get_default().get_network_available():
+        return T("Pas de connexion à Internet.", "No Internet connection.")
+    if "SSL" in t or "certificate" in t.lower():
+        try:
+            c = http.client.HTTPConnection("dl.flathub.org", timeout=8)
+            c.request("HEAD", "/")
+            ecart = abs(email.utils.parsedate_to_datetime(c.getresponse().headers["Date"]).timestamp() - time.time())
+        except (OSError, TypeError, ValueError, http.client.HTTPException):
+            ecart = 0
+        if ecart > 600:
+            return T("L'heure de ce PC est fausse, alors Flathub refuse la connexion. Remets-le à l'heure, puis réessaie.", "This PC's clock is wrong, so Flathub refuses the connection. Set the time, then try again.")
+        return T("Ce réseau bloque Flathub. Essaie avec une autre connexion, par exemple le partage de ton téléphone.", "This network blocks Flathub. Try another connection, such as your phone's hotspot.")
+    return T("Flathub ne répond pas. Vérifie ta connexion, puis réessaie.", "Flathub is not responding. Check your connection, then try again.")
+
+
+def joint(inst, ref="app/org.videolan.VLC/x86_64/stable"):
+    """Verifie que Flathub repond et connait l'appli.
+
+    Sans cette question directe, Flatpak cache toute panne de connexion derriere "No such ref".
+    """
+    _app, nom, arch, branche = ref.split("/")
+    for essai in (1, 2, 3):
+        try:
+            return inst.fetch_remote_ref_sync("flathub", Flatpak.RefKind.APP, nom, arch, branche, None)
+        except GLib.Error as e:
+            print("boutique : Flathub :", e.message, flush=True)
+            if e.matches(Flatpak.Error.quark(), Flatpak.Error.REF_NOT_FOUND):
+                raise Souci(T("Cette appli n'est pas disponible pour le moment.", "This app is not available right now.")) from e
+            if essai == 3:
+                raise Souci(_panne(e.message)) from e
+            time.sleep(2)
 
 
 def dit(e):
-    """Une erreur en mots de tous les jours."""
-    t = str(getattr(e, "message", e))
-    if not Gio.NetworkMonitor.get_default().get_network_available() or "resolve" in t or "onnect" in t:
-        return T("Pas de connexion à Internet.", "No Internet connection.")
-    if "space" in t:
+    """Une erreur en mots de tous les jours. Le detail technique va dans le journal."""
+    if isinstance(e, Souci):
+        return str(e)
+    print("boutique :", repr(e), flush=True)
+    if "space" in str(e):
+        if os.path.exists("/run/live"):
+            return T("Plus assez de place en mode essai. Installe Teraoctet sur le disque pour ajouter cette appli.", "Not enough room in trial mode. Install Teraoctet on the disk to add this app.")
         return T("Il n'y a plus assez de place sur le disque.", "Not enough disk space.")
-    return T("Ça n'a pas marché : ", "That did not work: ") + t.strip().split("\n")[-1][:160]
+    if not Gio.NetworkMonitor.get_default().get_network_available():
+        return T("Pas de connexion à Internet.", "No Internet connection.")
+    return T("Ça n'a pas marché. Réessaie dans un moment.", "That did not work. Try again in a moment.")
 
 
 class Obtenir(Gtk.Button):
@@ -153,6 +206,11 @@ class Fenetre(Adw.ApplicationWindow):
 .vers { padding: 6px 4px; border-radius: 16px; background: none; box-shadow: none; font-weight: 400; }
 .vers:active image, .vers:active overlay { transform: scale(0.92); }
 .vers image { transition: transform 180ms; }
+.famille { padding: 18px 20px; border-radius: 22px; background-color: var(--creux); background-image: none; box-shadow: none; font-weight: 400; }
+.famille:hover { background-color: var(--creux2); }
+.famille .icone + .icone { margin-left: -14px; }
+.tout { min-height: 34px; padding: 0 12px; border-radius: 17px; background: none; box-shadow: none; font-weight: 600; color: var(--accent-color); }
+.tout:hover { background-color: var(--creux); }
 .fait { border-top: 1px solid var(--ligne); min-height: 44px; }
 flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
 .retour { min-height: 36px; padding: 0 12px 0 6px; border-radius: 18px; color: var(--accent-color); font-weight: 600; background: none; box-shadow: none; }
@@ -164,8 +222,9 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         self.set_size_request(760, 480)
         self.boutons, self.installees, self.en_cours = weakref.WeakSet(), {}, {}
         self.applis, self.icones = {}, None
+        self.listes, self.rang, self.souci = None, {}, None
         self.file = queue.Queue()
-        self.page, self.onglet = None, "decouvrir"
+        self.page, self.onglet, self.chemin = None, "decouvrir", []
         self.theme = Gtk.IconTheme.get_for_display(self.get_display())
 
         nav, premier, self.onglets = boite(espace=4), None, {}
@@ -185,6 +244,15 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         self.va_onglet("decouvrir")
         threading.Thread(target=self._ouvrier, daemon=True).start()
         en_fond(self._lit_installees, self._recoit_installees)
+        self.charge()
+        Gio.NetworkMonitor.get_default().connect("network-changed", lambda _m, la: la and self.souci and self.charge())
+
+    def charge(self):
+        """Le catalogue et les listes de Flathub, sans bloquer la fenetre."""
+        self.souci = None
+        if not self.applis and self.page:
+            self.rafraichit()
+        en_fond(self._lit_listes, self._recoit_listes)
         en_fond(self._lit_catalogue, self._recoit_catalogue)
 
     # --- Donnees ---
@@ -208,6 +276,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         depot = inst.get_remote_by_name("flathub", None)
         dossier = depot.get_appstream_dir(None).get_path()
         if neuf:
+            joint(inst)
             inst.update_appstream_sync("flathub", None, None)
         if not os.path.exists(dossier + "/appstream.xml.gz"):
             return None
@@ -215,28 +284,60 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             c = json.load(open(CACHE, encoding="utf-8"))
         except (OSError, ValueError):
             c = {}
-        if c.get("source") != os.path.realpath(dossier):
+        if c.get("source") != [FORMAT, os.path.realpath(dossier)]:
             subprocess.run([sys.executable, os.path.abspath(__file__), "--indexe", dossier, CACHE, "fr" if FR else ""], check=True)
             c = json.load(open(CACHE, encoding="utf-8"))
         date = depot.get_appstream_timestamp(None).query_info("time::modified", 0, None).get_attribute_uint64("time::modified")
         return c["applis"], dossier + "/icons/128x128", time.time() - date > 86400
 
     def _recoit_catalogue(self, r, e, neuf=False):
-        if e:
-            print("boutique :", e)
-        vieux = True
+        if e and neuf and not self.applis:
+            self.souci = dit(e)
+            self.rafraichit()
+        vieux, premier = True, not self.applis
         if r:
             self.applis, self.icones, vieux = r
-            if self.page in ("decouvrir", "jeux", "recherche"):
+            if premier:
                 self.rafraichit()
         if vieux and not neuf:  # absent, ou plus vieux qu'un jour : on le telecharge sans rien bloquer
             en_fond(lambda: self._lit_catalogue(True), lambda r, e: self._recoit_catalogue(r, e, True))
 
+    @staticmethod
+    def _lit_listes():
+        """Le classement de Flathub, garde un jour."""
+        try:
+            l = json.load(open(CACHE_LISTES, encoding="utf-8"))
+        except (OSError, ValueError):
+            l = {}
+        if time.time() - l.get("le", 0) < 86400:
+            return l
+
+        def demande(quoi):
+            r = urllib.request.urlopen(urllib.request.Request(API + quoi, headers={"Accept-Encoding": "gzip", "User-Agent": "Boutique"}), timeout=15)
+            d = r.read()
+            return json.loads(gzip.decompress(d) if r.headers.get("Content-Encoding") == "gzip" else d)
+        try:
+            l = {k: [a["app_id"] for a in demande(f"collection/{k}?page=1&per_page={n}")["hits"]] for k, _t, n in LISTES}
+            l["jour"] = demande("app-picks/app-of-the-day/" + time.strftime("%Y-%m-%d"))["app_id"]
+            l["le"] = time.time()
+            os.makedirs(os.path.dirname(CACHE_LISTES), exist_ok=True)
+            with open(CACHE_LISTES, "w", encoding="utf-8") as f:
+                json.dump(l, f)
+        except (OSError, ValueError, KeyError, http.client.HTTPException) as e:  # les applis restent la, seulement sans classement
+            print("boutique : listes :", e, flush=True)
+        return l
+
+    def _recoit_listes(self, r, _e):
+        self.listes = r or {}
+        self.rang = {i: n for n, i in enumerate(self.listes.get("popular", []))}
+        if self.applis and self.page == "decouvrir":
+            self.rafraichit()
+
     def fiche_de(self, i):
         """Nom, genre, editeur, licence, texte."""
+        a = self.applis.get(i)
         if i in CHOIX:
             return CHOIX[i]
-        a = self.applis.get(i)
         if a:
             return NOMS.get(i, a["nom"]), GENRES.get(i, a["quoi"]), a["qui"], a["licence"], a["texte"]
         n = self.installees.get(i, (i, "", ""))
@@ -263,13 +364,16 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     def _termine(self, ident, suite, erreur):
         self.en_cours.pop(ident, None)
         if erreur and "cancel" not in str(erreur).lower() and "not authorized" not in str(erreur).lower():
-            print("boutique :", erreur)
             self.infos.add_toast(Adw.Toast(title=html.escape(dit(erreur)), timeout=6))
         en_fond(self._lit_installees, lambda r, e: (self._recoit_installees(r, e), suite and suite(erreur)))
 
-    def _transaction(self, ident, prepare, suite=None):
+    def _transaction(self, ident, prepare, suite=None, ref=None):
+        """ref : l'appli a demander d'abord a Flathub ; rien pour une desinstallation."""
         def travail(avance):
-            t = Flatpak.Transaction.new_for_installation(Flatpak.Installation.new_system(None), None)
+            inst = Flatpak.Installation.new_system(None)
+            if ref:
+                joint(inst, ref)
+            t = Flatpak.Transaction.new_for_installation(inst, None)
             t.add_default_dependency_sources()
             prepare(t)
 
@@ -301,7 +405,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
                 lance("flatpak", "run", i)
             return
         ref = self.applis.get(i, {}).get("ref") or f"app/{i}/{Flatpak.get_default_arch()}/stable"
-        self._transaction(i, lambda t: t.add_install("flathub", ref, None), lambda e: e or self._annonce(self.fiche_de(i)[0]))
+        self._transaction(i, lambda t: t.add_install("flathub", ref, None), lambda e: e or self._annonce(self.fiche_de(i)[0]), ref)
 
     def _annonce(self, nom):
         if not self.is_active():
@@ -345,23 +449,40 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             f.append(Gtk.FlowBoxChild(child=r, focusable=False))
         return f
 
-    def rayon(self, titre, ids, haut=26):
-        return boite(texte(titre, "t21", margin_top=haut, margin_bottom=8), self.liste(ids), vertical=True)
+    def rayon(self, titre, ids, haut=26, n=None):
+        """Un titre et ses applis ; n : seulement les premieres, avec un bouton pour voir la suite."""
+        t = boite(texte(titre, "t21", hexpand=True), margin_top=haut, margin_bottom=8)
+        if n and len(ids) > n:
+            t.append(bouton(T("Tout voir", "See all"), "tout", lambda: self.montre(self.p_liste(titre, ids), 1)))
+        return boite(t, self.liste(ids[:n]), vertical=True)
 
     def connues(self, ids):
-        return [i for i in ids.split() if i in CHOIX or i in self.applis]
+        return [i for i in ids if i in self.applis]
+
+    def range(self, ids):
+        """Les plus installees d'abord, puis par ordre alphabetique."""
+        return sorted(ids, key=lambda i: (self.rang.get(i, 9999), self.applis[i]["cles"][0]))
 
     def montre(self, page, sens, nom="recherche"):
-        """Glisse vers la nouvelle page ; sens 0 : remplace sans bouger."""
+        """Glisse vers la nouvelle page ; sens 0 : remplace sans bouger. sens 1 : la page quittee attend le retour, la ou elle etait."""
+        avant = self.pile.get_visible_child(), self.page
         self.page = nom if not isinstance(page, tuple) else page[1]
         page = page[0] if isinstance(page, tuple) else page
-        self.pile.set_transition_type({1: Gtk.StackTransitionType.SLIDE_LEFT, -1: Gtk.StackTransitionType.SLIDE_RIGHT}.get(sens, Gtk.StackTransitionType.NONE))
-        vieilles = [p for p in self.pile]
-        self.pile.add_child(page)
-        self.pile.set_visible_child(page)
-        GLib.timeout_add(400 if sens else 0, lambda: [self.pile.remove(p) for p in vieilles if p.get_parent() == self.pile] and False)
+        if sens == 1:
+            self.chemin.append(avant)
+        elif self.page in self.onglets or self.page == "recherche":
+            self.chemin = []
+        if page.get_parent() != self.pile:
+            self.pile.add_child(page)
+        self._glisse(page, sens)
         for k, b in self.onglets.items():
-            b.set_active(k == self.page)
+            b.set_active(k == (self.page if self.page in self.onglets else self.onglet if self.page != "recherche" else None))
+
+    def _glisse(self, page, sens):
+        self.pile.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT if sens > 0 else Gtk.StackTransitionType.SLIDE_RIGHT if sens else Gtk.StackTransitionType.NONE)
+        self.pile.set_visible_child(page)
+        # Le menage attend la fin du glissement, et garde les pages ou l'on peut revenir.
+        GLib.timeout_add(400 if sens else 0, lambda: [self.pile.remove(p) for p in list(self.pile) if p != self.pile.get_visible_child() and p not in [c for c, _n in self.chemin]] and False)
 
     def va_onglet(self, k):
         cles = [o[0] for o in ONGLETS]
@@ -369,37 +490,82 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         self.onglet = k
         if self.cherche.get_text():
             self.cherche.set_text("")
-        self.montre(getattr(self, "p_" + k)(), sens, k)
+        self.montre(getattr(self, "p_" + k)(), sens * 2, k)  # 2 : d'un onglet a l'autre, rien a retenir
 
     def rafraichit(self):
         if self.page == "recherche":
             self.montre(self.p_recherche(), 0)
         elif self.page and self.page.startswith("fiche:"):
             self.montre(self.p_fiche(self.page[6:]), 0)
-        elif self.page in ("decouvrir", "jeux", "installees"):
+        elif self.page in ("decouvrir", "rayons", "installees"):
             self.montre(getattr(self, "p_" + self.page)(), 0, self.page)
 
     # --- Pages ---
+    def attente(self):
+        if self.souci:
+            return vide(self.souci, T("Les applis de Flathub s'affichent dès que la connexion revient.", "Flathub's apps show up as soon as the connection is back."), "wifi", bouton(T("Réessayer", "Try again"), "obtenir", self.charge))
+        r = Adw.Spinner(width_request=36, height_request=36, halign=Gtk.Align.CENTER, margin_bottom=8)
+        b = vide(T("Je prépare les applis de Flathub", "Getting Flathub's apps ready"), T("La première fois, ça prend un petit moment.", "The first time takes a little while."))
+        b.prepend(r)
+        return b
+
+    def photo(self, u, large, haut):
+        """Une capture d'ecran, posee quand elle arrive."""
+        p = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, css_classes=["vue", "bloc"], overflow=Gtk.Overflow.HIDDEN)
+        p.set_size_request(large, haut)
+        en_fond(lambda: Gdk.Texture.new_from_bytes(GLib.Bytes.new(urllib.request.urlopen(u, timeout=20).read())), lambda t, _e: t and p.set_paintable(t))
+        return p
+
     def p_decouvrir(self):
-        im = Gtk.Picture.new_for_filename("/usr/share/teraoctet/images/toile.jpg")
-        im.set_content_fit(Gtk.ContentFit.COVER)
-        im.set_size_request(440, 294)
-        im.set_overflow(Gtk.Overflow.HIDDEN)
-        im.set_hexpand(True)
-        droite = boite(texte(T("Dessine sans payer d'abonnement", "Draw without paying a subscription"), "t32", wrap=True, max_width_chars=18), texte(CHOIX["org.kde.krita"][4], "gris", wrap=True, max_width_chars=38),
-                       self.rangee("org.kde.krita"), vertical=True, espace=12, valign=Gtk.Align.CENTER, width_request=360)
-        b = boite(boite(im, droite, espace=32, classes=["une"]), self.rayon(T("Les indispensables", "The essentials"), [i for i in CHOIX if i != "org.kde.krita"]), vertical=True)
-        for titre, ids in RAYONS:
-            la = self.connues(ids)
+        if not self.applis:
+            return self.attente()
+        l = self.listes or {}
+        b = boite(vertical=True)
+        jour = next((i for i in [l.get("jour"), *l.get("trending", []), "org.kde.krita"] if self.applis.get(i, {}).get("vues")), None)
+        if jour:
+            nom, genre = self.fiche_de(jour)[:2]
+            im = self.photo(self.applis[jour]["vues"][0], 440, 280)
+            im.set_hexpand(True)
+            va = boite(Obtenir(self, jour), bouton(T("Voir l'appli", "View app"), "tout", lambda: self.montre(self.p_fiche(jour), 1)), espace=8, margin_top=14)
+            mots = boite(self.icone(jour, 64), texte(T("L'appli du jour", "App of the day"), "gris", "petit", margin_top=14), texte(nom, "t32", wrap=True, max_width_chars=18), texte(genre, "gris", wrap=True, max_width_chars=34, lines=3, ellipsize=Pango.EllipsizeMode.END), va, vertical=True, espace=3, valign=Gtk.Align.CENTER, width_request=340)
+            b.append(boite(im, mots, espace=32, classes=["une"]))
+        b.append(self.rayon(T("Les indispensables", "The essentials"), self.connues(CHOIX)))
+        for k, titre, _n in LISTES:
+            la = self.connues(l.get(k, []))
             if la:
-                b.append(self.rayon(titre, la))
+                b.append(self.rayon(titre, la, n=6))
         return defile(b, large=1240)
 
-    def p_jeux(self):
-        b = self.rayon(T("Pour jouer", "Play"), self.connues(JEUX), 8)
+    def p_rayons(self):
         if not self.applis:
-            b.append(texte(T("D'autres jeux arrivent dès que tu es connecté à Internet.", "More games appear once you are online."), "gris", margin_top=16))
-        return defile(b, large=1240)
+            return self.attente()
+        f = Gtk.FlowBox(css_classes=["liste"], selection_mode=Gtk.SelectionMode.NONE, column_spacing=14, row_spacing=14, homogeneous=True, min_children_per_line=2, max_children_per_line=3, valign=Gtk.Align.START, margin_top=8)
+        for k, nom in RAYONS:
+            ids = self.range(i for i, a in self.applis.items() if not k or k in a["genres"])
+            n = f"{len(ids):,}".replace(",", "\u202f" if FR else ",") + T(" applis", " apps")
+            devant = boite(*[self.icone(i, 44) for i in ids[:3]])
+            t = Gtk.Button(child=boite(devant, boite(texte(nom, "nom", "t18"), texte(n, "gris", "petit"), vertical=True, espace=1, valign=Gtk.Align.CENTER), espace=16), css_classes=["famille"])
+            t.connect("clicked", lambda _b, nom=nom, ids=ids: self.montre(self.p_liste(nom, ids), 1))
+            f.append(Gtk.FlowBoxChild(child=t, focusable=False))
+        return defile(f, large=1240)
+
+    def p_liste(self, titre, ids, retour=True):
+        """Autant d'applis qu'il y en a : la suite se pose pendant qu'on descend."""
+        b = boite(texte(titre, "t26", margin_top=6 if retour else 8, margin_bottom=8), vertical=True)
+        if retour:
+            b.prepend(self._retour())
+        page = defile(b, large=1240)
+        a, pose = page.get_vadjustment(), [0]
+
+        def suite():
+            if pose[0] < len(ids) and (not pose[0] or a.get_upper() - a.get_value() - a.get_page_size() < 1500):
+                b.append(self.liste(ids[pose[0]:pose[0] + 30]))
+                pose[0] += 30
+            return False
+        suite()
+        for s in ("changed", "value-changed"):
+            a.connect(s, lambda _a: GLib.idle_add(suite))
+        return page, "liste"
 
     def p_installees(self):
         if not self.installees:
@@ -411,7 +577,9 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         coque = boite(vide(T("Je regarde…", "Checking…")), vertical=True)
 
         def cherche():
-            return [r.get_name() for r in Flatpak.Installation.new_system(None).list_installed_refs_for_update(None) if r.get_kind() == Flatpak.RefKind.APP]
+            inst = Flatpak.Installation.new_system(None)
+            joint(inst)
+            return [r.get_name() for r in inst.list_installed_refs_for_update(None) if r.get_kind() == Flatpak.RefKind.APP]
 
         def montre(r, e):
             if coque.get_first_child():
@@ -426,31 +594,38 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             def tout():
                 for i in r:
                     if i in self.installees and i not in self.en_cours:
-                        self._transaction(i, lambda t, i=i: t.add_update(self.installees[i][2], None, None))
+                        self._transaction(i, lambda t, i=i: t.add_update(self.installees[i][2], None, None), ref=self.installees[i][2])
             haut = boite(texte(T("À mettre à jour", "To update"), "t21", hexpand=True), bouton(T("Tout mettre à jour", "Update all"), "plein", tout), margin_top=8, margin_bottom=8)
             coque.append(defile(boite(haut, self.liste(r), vertical=True), large=1240))
         en_fond(cherche, montre)
         return coque
 
     def p_recherche(self):
-        q = simple(self.cherche.get_text().strip())
-        notes = []
-        for i in {**dict.fromkeys(CHOIX), **dict.fromkeys(self.applis)}:
-            nom, genre, _q, _l, long = self.fiche_de(i)
-            n, g = simple(nom), simple(genre + " " + self.applis.get(i, {}).get("mots", ""))
-            p = 5 * (n == q) + 3 * n.startswith(q) + 2 * (q in n) + (q in g) + (.4 if q in simple(long) else 0) + (.7 if i in CHOIX else 0)
-            if p >= (1.1 if i in CHOIX else 1):
-                notes.append((-p, n, i))
-        ids = [i for _, _, i in sorted(notes)[:48]]
-        if ids:
-            return defile(self.rayon(T(f"Résultats pour « {self.cherche.get_text().strip()} »", f"Results for “{self.cherche.get_text().strip()}”"), ids, 8), large=1240)
-        return vide(T(f"Rien pour « {self.cherche.get_text().strip()} »", f"Nothing for “{self.cherche.get_text().strip()}”"),
-                    T("Essaie « musique », « dessin » ou « vidéo ».", "Try “music”, “drawing” or “video”.") if self.applis else T("Connecte-toi à Internet pour chercher dans toutes les applis.", "Go online to search every app."), "loupe")
+        if not self.applis:
+            return self.attente()
+        mots = self.cherche.get_text().strip()
+        q, notes = simple(mots), []
+        for i, a in self.applis.items():
+            n, g, long = a["cles"]
+            if i in CHOIX or i in GENRES:
+                g += " " + simple(self.fiche_de(i)[1])
+            p = 5 * (n == q) + 3 * n.startswith(q) + 2 * (q in n) + (q in g) + .5 * (q in long)
+            if p or q == i.lower():
+                notes.append((-p, self.rang.get(i, 9999), n, i))
+        if notes:
+            return self.p_liste(T(f"Résultats pour « {mots} »", f"Results for “{mots}”"), [n[-1] for n in sorted(notes)], False)[0]
+        return vide(T(f"Rien pour « {mots} »", f"Nothing for “{mots}”"), T("Essaie « musique », « dessin » ou « vidéo ».", "Try “music”, “drawing” or “video”."), "loupe")
 
     def _retour(self):
-        r = Gtk.Button(child=boite(trait("retour", 18), texte(T("Boutique", "Store")), espace=6), css_classes=["retour"], halign=Gtk.Align.START)
-        r.connect("clicked", lambda _b: self.montre(self.p_recherche(), -1) if self.cherche.get_text().strip() else self.va_onglet(self.onglet))
+        r = Gtk.Button(child=boite(trait("retour", 18), texte(T("Retour", "Back")), espace=6), css_classes=["retour"], halign=Gtk.Align.START)
+        r.connect("clicked", lambda _b: self.revient())
         return r
+
+    def revient(self):
+        if not self.chemin:
+            return self.va_onglet(self.onglet)
+        page, self.page = self.chemin.pop()
+        self._glisse(page, -1)
 
     def p_fiche(self, i):
         nom, genre, qui, licence, long = self.fiche_de(i)
@@ -463,14 +638,11 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         if vues:
             rang = boite(espace=14)
             for u in vues:
-                p = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, css_classes=["vue", "bloc"], overflow=Gtk.Overflow.HIDDEN)
-                p.set_size_request(400, 250)
-                rang.append(p)
-                en_fond(lambda u=u: Gdk.Texture.new_from_bytes(GLib.Bytes.new(urllib.request.urlopen(u, timeout=20).read())), lambda t, _e, p=p: t and p.set_paintable(t))
+                rang.append(self.photo(u, 400, 250))
             b.append(Gtk.ScrolledWindow(child=rang, vscrollbar_policy=Gtk.PolicyType.NEVER, margin_bottom=22))
         b.append(texte(long, "t18", wrap=True, max_width_chars=70, selectable=False))
         table = boite(vertical=True, margin_top=22, halign=Gtk.Align.START, width_request=560)
-        for c, v in ((T("Éditeur", "Publisher"), qui), (T("Licence", "Licence"), licence), ("Source", "Flathub"), (T("Accès", "Access"), T("Seulement ce que tu autorises", "Only what you allow"))):
+        for c, v in ((T("Éditeur", "Publisher"), qui), (T("Licence", "Licence"), licence), ("Source", "Flathub")):
             if v:
                 table.append(boite(texte(c, "gris", width_request=120), texte(v, wrap=True, max_width_chars=48), classes=["fait"]))
         b.append(table)
@@ -480,6 +652,8 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     def va(self, arg, cl):
         if arg.startswith("appstream:"):
             self.montre(self.p_fiche(urllib.parse.urlparse(arg).netloc.removesuffix(".desktop") or arg.split(":")[1].strip("/")), 0)
+        elif arg.startswith("flatpak+https://dl.flathub.org/"):  # le bouton "Install" du site flathub.org
+            self.montre(self.p_fiche(os.path.basename(urllib.parse.urlparse(arg).path).removesuffix(".flatpakref")), 0)
         elif arg in self.onglets:
             self.va_onglet(arg)
         elif arg.endswith((".deb", ".flatpakref")):

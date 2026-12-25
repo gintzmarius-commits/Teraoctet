@@ -36,6 +36,13 @@ flatpak remotes --system | grep -q flathub
 flatpak override --system --filesystem=xdg-config/gtk-4.0:ro --filesystem=/run/teraoctet:ro --filesystem=~/.themes:ro
 systemctl enable teraoctet-graphismes.service teraoctet-applis.timer
 
+# --- Horloge : a l'heure des que le PC est connecte ---
+# Sans ca, une horloge fausse coupe toute la Boutique : Flathub refuse la connexion securisee.
+# /etc/adjtime dit LOCAL : l'horloge de la carte mere reste comme Windows l'a reglee.
+ln -sf /usr/share/zoneinfo/Europe/Paris /etc/localtime
+echo Europe/Paris > /etc/timezone
+systemctl enable systemd-timesyncd.service
+
 # --- Nom du systeme ---
 # Detournement : les mises a jour de base-files ecrivent a cote et laissent notre fichier.
 dpkg-divert --local --rename --divert /usr/lib/os-release.debian --add /usr/lib/os-release

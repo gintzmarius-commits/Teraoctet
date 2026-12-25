@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
 """Banc d'essai : greffe les fichiers du projet sur une ISO deja construite, puis photographie. ~10 min au lieu de 30."""
-import pathlib, subprocess, sys, time
+import subprocess, sys, time
 
-from vm import L, SORTIE, VM
+from vm import L, SORTIE, VM, charger, greffe
 
-TAR, DISQUE = "/tmp/greffe.tar", "/tmp/disque.qcow2"
-subprocess.run(["tar", "cf", TAR, "--owner=0", "--group=0", "-C", "config/includes.chroot", "."], check=True)
+DISQUE = "/tmp/disque.qcow2"
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", DISQUE, "30G"], check=True)
-GREFFE = ["-drive", f"file={TAR},format=raw,if=virtio,readonly=on"]
-PAQUETS = " ".join(l for l in pathlib.Path("config/package-lists/teraoctet.list.chroot").read_text().split("\n") if l and l[0] != "#")
-CHARGER = ("rm -rf /usr/share/gnome-shell/extensions/teraoctet@teraoctet; tar xf /dev/vdb -C / --no-same-permissions; export DEBIAN_FRONTEND=noninteractive; "
-           f"apt-get update -qq; apt-get purge -y -qq gnome-software 2>&1 | tail -1; apt-get install -y -qq --no-install-recommends {PAQUETS} 2>&1 | tail -3; "
-           "sh /usr/share/teraoctet/preparer.sh > /tmp/p 2>&1 && echo PREPARE-OK; tail -12 /tmp/p; systemctl daemon-reload; systemctl restart teraoctet-graphismes; "
-           "cp -rT /etc/skel /home/user; chown -R user:user /home/user; systemctl restart gdm")
 journal = []
 
 
@@ -21,9 +14,9 @@ def note(titre, texte):
     print(journal[-1], flush=True)
 
 
-vm = VM("atelier", disque=DISQUE, options=GREFFE)
+vm = VM("atelier", disque=DISQUE, options=greffe())
 vm.pret(); time.sleep(10)
-note("greffe", vm.sh(CHARGER, 420))
+note("greffe", vm.sh(charger(), 420))
 time.sleep(10); vm.pret(); time.sleep(20)
 
 
@@ -105,7 +98,7 @@ erreurs("applis")
 
 vm.lancer("teraoctet-boutique"); time.sleep(6); vm.capture("d1-boutique")
 time.sleep(60); vm.capture("d2-boutique-catalogue")
-vm.lancer("teraoctet-boutique jeux"); time.sleep(4); vm.capture("d3-jeux")
+vm.lancer("teraoctet-boutique rayons"); time.sleep(4); vm.capture("d3-categories")
 vm.lancer("teraoctet-boutique maj"); time.sleep(8); vm.capture("d4-maj")
 vm.lancer("teraoctet-boutique appstream://org.gimp.GIMP"); time.sleep(8); vm.capture("d5-fiche")
 for c in "dessin":

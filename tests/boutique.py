@@ -1,45 +1,86 @@
 #!/usr/bin/env python3
-"""Ce que repond Flatpak quand le PC n'arrive pas a joindre Flathub, panne par panne."""
-import subprocess, time
+"""La Boutique pour de vrai : une horloge fausse, une panne de reseau, puis Spotify installe et ouvert a la souris."""
+import base64, subprocess, sys, time
 
-from vm import SORTIE, VM
+from vm import SORTIE, VM, charger, greffe
 
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/b.qcow2", "30G"], check=True)
-vm = VM("boutique", disque="/tmp/b.qcow2")
-vm.pret(); time.sleep(20)
-journal = []
+GREFFE = "greffe" in sys.argv
+vm = VM("boutique", disque="/tmp/b.qcow2", options=greffe() if GREFFE else ())
+vm.pret(); time.sleep(15)
+journal, rate = [], []
 
 
-def note(commande, delai=90):
-    journal.append(f"===== {commande}\n{vm.sh(commande, delai)}"); print(journal[-1], flush=True)
+def note(titre, texte):
+    journal.append(f"===== {titre}\n{texte}"); print(journal[-1], flush=True)
 
 
+def exige(titre, texte, mot):
+    note(titre, texte)
+    if mot not in texte:
+        rate.append(titre)
+
+
+if GREFFE:
+    note("greffe", vm.sh(charger(), 420)); time.sleep(10); vm.pret(); time.sleep(20)
+exige("service de temps", vm.sh("systemctl is-active systemd-timesyncd; timedatectl; cat /etc/adjtime"), "active\r\n")
+
+# 1. Une horloge en retard, sans serveur de temps : la Boutique dit pourquoi, puis le PC se corrige des qu'il se reconnecte.
+vm.sh("systemctl stop systemd-timesyncd; date -s '2026-01-05 10:00'; systemctl mask --runtime teraoctet-heure.service")
+vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(6); vm.clic(752, 443); time.sleep(16); vm.capture("a-horloge-fausse")
+vm.touches("alt", "f4")
+vm.sh("systemctl unmask --runtime teraoctet-heure.service; nmcli networking off; sleep 2; nmcli networking on; sleep 45", 90)
+exige("horloge corrigee", vm.sh("date; journalctl -b --no-pager -o cat -u teraoctet-heure | tail -5; date +%Y-%m | grep -qv 2026-01 && echo BONNE''-HEURE"), "BONNE-HEURE")
+
+# 2. Tout le catalogue, et chaque appli mise en avant existe dans le depot.
+vm.lancer("teraoctet-boutique"); time.sleep(3); vm.capture("b-attente")
+for i in range(30):
+    time.sleep(5)
+    if "LA" in vm.sh("test -s /home/user/.cache/teraoctet/boutique.json && echo L''A", 10):
+        break
+time.sleep(6); vm.capture("b-decouvrir")
 CODE = r'''
-import gi; gi.require_version("Flatpak","1.0"); gi.require_version("NM","1.0")
-from gi.repository import Flatpak as F, Gio
-print("RESEAU", Gio.NetworkMonitor.get_default().get_network_available(), Gio.NetworkMonitor.get_default().get_connectivity().value_nick)
-i = F.Installation.new_system(None)
-t = F.Transaction.new_for_installation(i, None); t.add_default_dependency_sources(); t.add_install("flathub", "app/com.spotify.Client/x86_64/stable", None)
-t.connect("ready", lambda t: print("PRET") or False)
-try: t.run(None)
-except Exception as e: print("TRANSACTION", e)
-try: print("DIRECT", F.Installation.new_system(None).fetch_remote_ref_sync("flathub", F.RefKind.APP, "com.spotify.Client", None, "stable", None).get_commit())
-except Exception as e: print("DIRECT", e)
+import json, re, subprocess
+c = json.load(open("/home/user/.cache/teraoctet/boutique.json"))["applis"]
+source = open("/usr/share/teraoctet/applis/boutique.py").read()
+choix = re.findall(r'^    "([\w.-]+)": \(', source.split("CHOIX = {")[1].split("\n}")[0], re.M)
+l = json.load(open("/home/user/.cache/teraoctet/flathub.json"))
+depot = set(subprocess.run(["flatpak", "remote-ls", "--system", "--app", "--columns=application", "flathub"], capture_output=True, text=True).stdout.split())
+print("CATALOGUE", len(c), "DEPOT", len(depot), "INDISPENSABLES", len(choix))
+print("ABSENTES", [i for i in choix if i not in depot or i not in c], "hors depot :", [i for i in c if i not in depot][:9])
+print("LISTES", {k: len(v) for k, v in l.items() if isinstance(v, list)}, l.get("jour"))
 '''
-import base64
-vm.sh("echo " + base64.b64encode(CODE.encode()).decode() + " | base64 -d > /tmp/essai.py; chmod 644 /tmp/essai.py")
-U = "runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "
-E = U + "python3 /tmp/essai.py 2>&1 | grep -a '^RESEAU\\|^PRET\\|^TRANS\\|^DIRECT'"
-V = "rm -rf /home/user/.cache/flatpak; "
-note("timedatectl; dpkg -l | grep -i 'timesync\\|chrony\\|ntp\\|ca-cert\\|network-manager\\|curl'; nmcli general")
-note(E)
-note(V + "date -s '2020-01-01'; " + E)
-note(V + "date -s '2026-12-20'; " + E)
-note(V + "hwclock -s; date -s '+1 hour'; " + E)
-note(V + "hwclock -s; date; cp /etc/hosts /tmp/h; echo '127.0.0.1 dl.flathub.org' >> /etc/hosts; " + E + "; cp /tmp/h /etc/hosts")
-note(V + "cp /etc/resolv.conf /tmp/r; echo 'nameserver 127.0.0.9' > /etc/resolv.conf; " + E + "; cat /tmp/r > /etc/resolv.conf")
-note(V + "mkdir -p /home/user/.cache/flatpak; chown root /home/user/.cache/flatpak; " + E + "; ls -la /home/user/.cache")
-note(V + "nmcli networking off; sleep 2; nmcli general; " + E)
-vm.user("systemd-run --user -q teraoctet-boutique appstream://com.spotify.Client"); time.sleep(5); vm.clic(752, 443); time.sleep(6); vm.capture("sans-reseau")
-note("nmcli networking on; sleep 8; nmcli general; " + E)
-(SORTIE / "journal.txt").write_text("\n".join(journal)); vm.fin()
+vm.sh("echo " + base64.b64encode(CODE.encode()).decode() + " | base64 -d > /tmp/c.py")
+exige("catalogue", vm.sh("python3 /tmp/c.py", 90), "ABSENTES []")
+vm.souris(960, 700)
+for i in range(3):
+    for _ in range(6):
+        vm.qmp("input-send-event", events=[{"type": "btn", "data": {"down": b, "button": "wheel-down"}} for b in (True, False)]); time.sleep(.1)
+    time.sleep(2); vm.capture(f"b-decouvrir-{i}")
+vm.lancer("teraoctet-boutique rayons"); time.sleep(4); vm.capture("c-categories")
+vm.clic(660, 370); time.sleep(4); vm.capture("c-jeux")
+for _ in range(60):
+    vm.qmp("input-send-event", events=[{"type": "btn", "data": {"down": b, "button": "wheel-down"}} for b in (True, False)]); time.sleep(.05)
+time.sleep(3); vm.capture("c-jeux-plus-bas")
+for c in "music":
+    vm.touches(c); time.sleep(.2)
+time.sleep(3); vm.capture("c-recherche")
+vm.lancer("teraoctet-boutique 'flatpak+https://dl.flathub.org/repo/appstream/org.videolan.VLC.flatpakref'"); time.sleep(4); vm.capture("c-lien-du-site")
+
+# 3. Flathub injoignable : un message clair.
+vm.sh("cp /etc/hosts /tmp/h; echo 127.0.0.1 dl.flathub.org >> /etc/hosts"); vm.clic(752, 443); time.sleep(12); vm.capture("d-flathub-coupe"); vm.sh("cat /tmp/h > /etc/hosts")
+
+# 4. Spotify, au clic, jusqu'a sa fenetre.
+vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(5); vm.clic(752, 443); time.sleep(8); vm.capture("e-en-cours")
+for i in range(60):
+    time.sleep(8)
+    if "POSEE" in vm.sh("flatpak info com.spotify.Client >/dev/null 2>&1 && echo POS''EE", 15):
+        break
+time.sleep(8); vm.capture("e-installee")
+exige("spotify", vm.sh("flatpak info com.spotify.Client | head -12"), "app/com.spotify.Client")
+vm.clic(752, 443); time.sleep(25); vm.capture("e-spotify-ouvert")
+exige("spotify tourne", vm.sh("flatpak ps --columns=application"), "com.spotify.Client")
+note("journal", vm.sh("journalctl -b --no-pager -o cat | grep -E '^boutique|Traceback|JS ERROR|Gtk-CRITICAL|Gtk-WARNING' -A6 | tail -60"))
+(SORTIE / "journal.txt").write_text("\n".join(journal).replace("\r", "")); vm.fin()
+print("RATE :", rate or "rien")
+sys.exit(bool(rate))

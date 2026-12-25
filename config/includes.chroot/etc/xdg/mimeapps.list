@@ -3,4 +3,5 @@ application/vnd.debian.binary-package=org.teraoctet.Boutique.desktop
 application/x-deb=org.teraoctet.Boutique.desktop
 application/vnd.flatpak.ref=org.teraoctet.Boutique.desktop
 x-scheme-handler/appstream=org.teraoctet.Boutique.desktop
+x-scheme-handler/flatpak+https=org.teraoctet.Boutique.desktop
 text/plain=org.gnome.TextEditor.desktop

@@ -9,7 +9,7 @@ chmod +x config/hooks/normal/*.hook.chroot
 
 lb clean --purge >/dev/null 2>&1 || true
 
-O="hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr"
+O="hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris"
 lb config \
   --distribution trixie \
   --archive-areas "main contrib non-free non-free-firmware" \

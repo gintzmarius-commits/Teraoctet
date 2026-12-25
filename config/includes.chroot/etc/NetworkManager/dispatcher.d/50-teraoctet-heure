@@ -1,0 +1,3 @@
+#!/bin/sh
+# A chaque connexion : l'horloge du PC est verifiee.
+if [ "$2" = up ]; then systemctl start --no-block teraoctet-heure.service; fi
