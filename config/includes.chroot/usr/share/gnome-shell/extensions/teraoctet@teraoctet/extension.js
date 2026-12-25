@@ -77,18 +77,24 @@ export default class Teraoctet extends Extension {
         o.showApps = () => this.tiroir.ouvre();
         if (o._swipeTracker)
             o._swipeTracker.enabled = false;
+        // Disque lent : GNOME a pu l'ouvrir avant que nous soyons chargés. On la ferme d'un coup : animée, elle laisse
+        // une vieille image à l'écran.
+        const bureau = () => {
+            St.Settings.get().inhibit_animations();
+            o.hide();
+            St.Settings.get().uninhibit_animations();
+        };
         // Le bureau d'abord : sans cela, la session s'ouvre sur la vue d'ensemble.
         if (Main.layoutManager._startingUp) {
             this._avait = Main.sessionMode.hasOverview;
             Main.sessionMode.hasOverview = false;
             Main.layoutManager.connectObject('startup-complete', () => {
                 Main.sessionMode.hasOverview = this._avait;
-                o.hide();
+                bureau();
                 this.dock.maj();
             }, this);
         }
-        // Disque lent : GNOME a pu l'ouvrir avant que nous soyons chargés.
-        o.hide();
+        bureau();
     }
 
     _clair() {
