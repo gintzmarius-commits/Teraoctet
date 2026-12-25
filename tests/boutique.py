@@ -27,7 +27,7 @@ exige("service de temps", vm.sh("systemctl is-active systemd-timesyncd; timedate
 
 # 1. Une horloge en retard, sans serveur de temps : la Boutique dit pourquoi, puis le PC se corrige des qu'il se reconnecte.
 vm.sh("systemctl stop systemd-timesyncd; date -s '2026-01-05 10:00'; systemctl mask --runtime teraoctet-heure.service")
-vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(6); vm.clic(752, 443); time.sleep(16); vm.capture("a-horloge-fausse")
+vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(6); vm.clic(752, 443); time.sleep(9); vm.capture("a-horloge-fausse")
 vm.touches("alt", "f4")
 vm.sh("systemctl unmask --runtime teraoctet-heure.service; nmcli networking off; sleep 2; nmcli networking on; sleep 45", 90)
 exige("horloge corrigee", vm.sh("date; journalctl -b --no-pager -o cat -u teraoctet-heure | tail -5; date +%Y-%m | grep -qv 2026-01 && echo BONNE''-HEURE"), "BONNE-HEURE")
@@ -62,13 +62,13 @@ vm.clic(660, 370); time.sleep(4); vm.capture("c-jeux")
 for _ in range(60):
     vm.qmp("input-send-event", events=[{"type": "btn", "data": {"down": b, "button": "wheel-down"}} for b in (True, False)]); time.sleep(.05)
 time.sleep(3); vm.capture("c-jeux-plus-bas")
-for c in "music":
+for c in "jeu":
     vm.touches(c); time.sleep(.2)
 time.sleep(3); vm.capture("c-recherche")
 vm.lancer("teraoctet-boutique 'flatpak+https://dl.flathub.org/repo/appstream/org.videolan.VLC.flatpakref'"); time.sleep(4); vm.capture("c-lien-du-site")
 
 # 3. Flathub injoignable : un message clair.
-vm.sh("cp /etc/hosts /tmp/h; echo 127.0.0.1 dl.flathub.org >> /etc/hosts"); vm.clic(752, 443); time.sleep(12); vm.capture("d-flathub-coupe"); vm.sh("cat /tmp/h > /etc/hosts")
+vm.sh("cp /etc/hosts /tmp/h; echo 127.0.0.1 dl.flathub.org >> /etc/hosts"); vm.clic(752, 443); time.sleep(8); vm.capture("d-flathub-coupe"); vm.sh("cat /tmp/h > /etc/hosts")
 
 # 4. Spotify, au clic, jusqu'a sa fenetre.
 vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(5); vm.clic(752, 443); time.sleep(8); vm.capture("e-en-cours")
@@ -79,7 +79,7 @@ for i in range(60):
 time.sleep(8); vm.capture("e-installee")
 exige("spotify", vm.sh("flatpak info com.spotify.Client | head -12"), "app/com.spotify.Client")
 vm.clic(752, 443); time.sleep(25); vm.capture("e-spotify-ouvert")
-exige("spotify tourne", vm.sh("flatpak ps --columns=application"), "com.spotify.Client")
+exige("spotify tourne", vm.user("flatpak ps --columns=application"), "com.spotify.Client\r\n")
 note("journal", vm.sh("journalctl -b --no-pager -o cat | grep -E '^boutique|Traceback|JS ERROR|Gtk-CRITICAL|Gtk-WARNING' -A6 | tail -60"))
 (SORTIE / "journal.txt").write_text("\n".join(journal).replace("\r", "")); vm.fin()
 print("RATE :", rate or "rien")

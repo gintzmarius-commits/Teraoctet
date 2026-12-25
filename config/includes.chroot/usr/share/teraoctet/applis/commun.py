@@ -93,7 +93,8 @@ def defile(enfant, marges=(4, 24, 24, 24), large=None):
     enfant.set_margin_end(dr)
     enfant.set_margin_bottom(bas)
     enfant.set_margin_start(ga)
-    return Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True, hexpand=True, child=enfant)
+    # NATURAL : la hauteur minimale des listes sur plusieurs colonnes est trop courte, le bas de la page serait coupe.
+    return Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True, hexpand=True, child=Gtk.Viewport(child=enfant, vscroll_policy=Gtk.ScrollablePolicy.NATURAL))
 
 
 def ligne(titre, detail, fin=None):

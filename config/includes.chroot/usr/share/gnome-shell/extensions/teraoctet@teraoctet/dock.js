@@ -124,6 +124,8 @@ class Icone {
     }
 
     _pose() {
+        if (this.suivie)
+            return;
         const {y, sc} = this.an.s, {ho, pr} = this.ge.s;
         this.image.translation_y = y.v - 4 * this.dock.S * ho.v;
         this.image.scale_x = this.image.scale_y = Math.max(0, sc.v * pr.v);
@@ -139,6 +141,36 @@ class Icone {
     rect() {
         const d = this.dock, t = this.taille;
         return {x: d.ecran.x + d.anL.s.x.to + this.place.s.x.to, y: d.haut + HAUT * d.u, w: t, h: t};
+    }
+
+    // Où elle se repose, un peu soulevée quand la souris est dessus.
+    repos() {
+        const r = this.rect();
+        r.y -= 4 * this.dock.S * this.ge.s.ho.v;
+        return r;
+    }
+
+    // Une fenêtre en sort ou s'y pose : l'icône et elle ne font plus qu'un, donc aucun saut quand l'une remplace l'autre.
+    suit(vol, cx, cy, z) {
+        if (this.suivie !== vol) {
+            this.suivie = vol;
+            this.image.remove_all_transitions();
+            this.an.pose({y: 0, sc: 1});
+            this.image.opacity = 255;
+        }
+        const d = this.dock, t = this.taille / 2;
+        this.image.translation_x = cx - (d.ecran.x + d.anL.s.x.v + this.place.s.x.v + t);
+        this.image.translation_y = cy - (d.haut + d.corps.translation_y + HAUT * d.u + t);
+        this.image.scale_x = this.image.scale_y = Math.max(0, z);
+    }
+
+    lache(vol) {
+        if (this.suivie !== vol)
+            return;
+        this.suivie = null;
+        this.image.translation_x = 0;
+        this.image.opacity = this.vues.size ? 0 : 255;
+        this._pose();
     }
 
     // Où on la voit en ce moment.
@@ -280,6 +312,7 @@ class Icone {
 export class Dock {
     constructor({tiroir}) {
         this.par = new Map();
+        this.lances = new Set();
         this.ordre = [];
         this.panneau = false;
         this.montre = false;
@@ -430,10 +463,11 @@ export class Dock {
         this.maj();
     }
 
-    // Que des applis épinglées ou ouvertes, dans un ordre stable.
+    // Que des applis épinglées, ouvertes ou en train de s'ouvrir, dans un ordre stable.
     _liste() {
         const f = AppFavorites.getAppFavorites().getFavorites();
-        const o = Shell.AppSystem.get_default().get_running().filter(a => !f.includes(a) && a.get_windows().some(w => !w.skip_taskbar));
+        const o = Shell.AppSystem.get_default().get_running().filter(a => !f.includes(a) && (this.lances.has(a) || a.get_windows().some(w => !w.skip_taskbar)));
+        o.push(...[...this.lances].filter(a => !f.includes(a) && !o.includes(a)));
         const rang = a => {
             const i = this.ordre.indexOf(a);
             return i < 0 ? 999 : i;
@@ -476,7 +510,7 @@ export class Dock {
         this.ordre = liste;
         const voulu = new Set(liste.map(a => a.get_id()));
         for (const [id, i] of [...this.par]) {
-            if (voulu.has(id) || i.vues.size)
+            if (voulu.has(id) || i.vues.size || i.suivie)
                 continue;
             this.par.delete(id);
             i.bouton.reactive = false;
@@ -567,8 +601,10 @@ export class Dock {
             return;
         }
         if (!fs.length) {
-            app.activate();
-            i.attend();
+            if (app.get_n_windows())
+                app.activate();
+            else
+                this.lance(app);
             return;
         }
         let f = global.display.focus_window;
@@ -664,10 +700,11 @@ export class Dock {
         let f = global.display.focus_window;
         while (f?.get_transient_for())
             f = f.get_transient_for();
-        const actif = f && !f.minimized && !f.skip_taskbar ? Shell.WindowTracker.get_default().get_window_app(f) : null;
+        // L'appli qu'on vient de lancer compte déjà comme celle qu'on utilise.
+        const actif = [...this.lances].at(-1) ?? (f && !f.minimized && !f.skip_taskbar ? Shell.WindowTracker.get_default().get_window_app(f) : null);
         for (const [id, i] of this.par) {
             const ws = i.app.get_windows().filter(w => !w.skip_taskbar), act = actif?.get_id() === id;
-            const pt = !ws.length || act && this.temoin === 'barre' ? 0 : this.temoin === 'point' ? act ? 1.4 : .8 : 1;
+            const pt = !ws.length && !this.lances.has(i.app) || act && this.temoin === 'barre' ? 0 : this.temoin === 'point' ? act ? 1.4 : .8 : 1;
             i.place.va({pt}, vie().ui);
             i.point.opacity = ws.length && ws.every(w => w.minimized) ? 140 : 255;
         }

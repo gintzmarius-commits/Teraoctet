@@ -208,7 +208,7 @@ class Fenetre(Adw.ApplicationWindow):
 .vers image { transition: transform 180ms; }
 .famille { padding: 18px 20px; border-radius: 22px; background-color: var(--creux); background-image: none; box-shadow: none; font-weight: 400; }
 .famille:hover { background-color: var(--creux2); }
-.famille .icone + .icone { margin-left: -14px; }
+
 .tout { min-height: 34px; padding: 0 12px; border-radius: 17px; background: none; box-shadow: none; font-weight: 600; color: var(--accent-color); }
 .tout:hover { background-color: var(--creux); }
 .fait { border-top: 1px solid var(--ligne); min-height: 44px; }
@@ -364,7 +364,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     def _termine(self, ident, suite, erreur):
         self.en_cours.pop(ident, None)
         if erreur and "cancel" not in str(erreur).lower() and "not authorized" not in str(erreur).lower():
-            self.infos.add_toast(Adw.Toast(title=html.escape(dit(erreur)), timeout=6))
+            self.infos.add_toast(Adw.Toast(title=html.escape(dit(erreur)), timeout=12))
         en_fond(self._lit_installees, lambda r, e: (self._recoit_installees(r, e), suite and suite(erreur)))
 
     def _transaction(self, ident, prepare, suite=None, ref=None):
@@ -527,7 +527,9 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             im = self.photo(self.applis[jour]["vues"][0], 440, 280)
             im.set_hexpand(True)
             va = boite(Obtenir(self, jour), bouton(T("Voir l'appli", "View app"), "tout", lambda: self.montre(self.p_fiche(jour), 1)), espace=8, margin_top=14)
-            mots = boite(self.icone(jour, 64), texte(T("L'appli du jour", "App of the day"), "gris", "petit", margin_top=14), texte(nom, "t32", wrap=True, max_width_chars=18), texte(genre, "gris", wrap=True, max_width_chars=34, lines=3, ellipsize=Pango.EllipsizeMode.END), va, vertical=True, espace=3, valign=Gtk.Align.CENTER, width_request=340)
+            signe = self.icone(jour, 64)
+            signe.set_halign(Gtk.Align.START)
+            mots = boite(signe, texte(T("L'appli du jour", "App of the day"), "gris", "petit", margin_top=14), texte(nom, "t32", wrap=True, max_width_chars=18), texte(genre, "gris", wrap=True, max_width_chars=34, lines=3, ellipsize=Pango.EllipsizeMode.END), va, vertical=True, espace=3, valign=Gtk.Align.CENTER, width_request=340)
             b.append(boite(im, mots, espace=32, classes=["une"]))
         b.append(self.rayon(T("Les indispensables", "The essentials"), self.connues(CHOIX)))
         for k, titre, _n in LISTES:
@@ -543,7 +545,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         for k, nom in RAYONS:
             ids = self.range(i for i, a in self.applis.items() if not k or k in a["genres"])
             n = f"{len(ids):,}".replace(",", "\u202f" if FR else ",") + T(" applis", " apps")
-            devant = boite(*[self.icone(i, 44) for i in ids[:3]])
+            devant = boite(*[self.icone(i, 44) for i in ids[:3]], espace=6)
             t = Gtk.Button(child=boite(devant, boite(texte(nom, "nom", "t18"), texte(n, "gris", "petit"), vertical=True, espace=1, valign=Gtk.Align.CENTER), espace=16), css_classes=["famille"])
             t.connect("clicked", lambda _b, nom=nom, ids=ids: self.montre(self.p_liste(nom, ids), 1))
             f.append(Gtk.FlowBoxChild(child=t, focusable=False))

@@ -3,10 +3,11 @@ import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 
 // [réponse en secondes, amortissement]
+// pose : la fin d'une ouverture. fond : la fin d'un retour dans l'icône.
 const VIE = {
-    calme: {open: [.62, 1], close: [.6, 1], move: [.58, 1], ui: [.52, 1], pose: [.46, .75]},
-    fluide: {open: [.42, .88], close: [.44, .94], move: [.42, .86], ui: [.38, .86], pose: [.36, .5]},
-    rebond: {open: [.46, .66], close: [.44, .84], move: [.48, .62], ui: [.46, .6], pose: [.42, .38]},
+    calme: {open: [.62, 1], close: [.6, 1], move: [.58, 1], ui: [.52, 1], pose: [.42, 1], fond: [.4, .85]},
+    fluide: {open: [.42, .88], close: [.44, .94], move: [.42, .86], ui: [.38, .86], pose: [.34, .8], fond: [.36, .6]},
+    rebond: {open: [.46, .66], close: [.44, .9], move: [.48, .62], ui: [.46, .6], pose: [.4, .66], fond: [.42, .48]},
 };
 export const reglages = {settings: null};
 export const vie = () => VIE[reglages.settings?.get_string('caractere')] ?? VIE.fluide;
@@ -114,7 +115,8 @@ export class Anim {
     }
 
     // Calcule le trajet « haut vers bas » jusqu'à ce que assez() dise stop, puis le joue de la fin vers le début.
-    rebours(haut, bas, profil, assez, fin = null) {
+    // Dès que relais() dit oui, un ressort prend la suite avec le même élan : l'arrivée ne marque aucun temps d'arrêt.
+    rebours(haut, bas, profil, assez, fin = null, relais = null, suite = null) {
         if (fige()) {
             this.pose(haut);
             fin?.();
@@ -135,7 +137,7 @@ export class Anim {
             film.push(p);
         } while (!assez(m) && film.length < 500);
         film.reverse();
-        this.film = {p: film, t: 0, d: {}};
+        this.film = {p: film, t: 0, d: {}, relais, suite};
         for (const k in m) {
             this.film.d[k] = this.s[k].v - film[0][k][0];
             this.s[k].to = haut[k];
@@ -156,6 +158,11 @@ export class Anim {
             this.s[k].v = a[0] + (b[0] - a[0]) * (i - n) + d[k] * (1 - lisse(i / p.length, 0, .35));
             this.s[k].q = a[1];
         }
+        if (this.film.relais?.(this.s)) {
+            for (const k in d)
+                this.s[k].regle(this.film.suite);
+            this.film = null;
+        }
         return false;
     }
 
@@ -165,7 +172,7 @@ export class Anim {
             repos = this._projette(dt);
         } else {
             for (const k in this.s) {
-                const s = this.s[k], e = k.length > 1 ? .002 : .15;
+                const s = this.s[k], e = k.length > 1 ? .002 : .25;
                 for (let i = 0; i < n; i++)
                     s.avance(dt / n);
                 if (Math.abs(s.v - s.to) > e || Math.abs(s.q) > e * 12)
@@ -181,8 +188,12 @@ export class Anim {
             this.s[k].q = 0;
         }
         actifs.delete(this);
+        const f = this.fin;
+        this.fin = null;
         this.dessin(this.s);
-        this._finir();
+        // Le dernier dessin a pu relancer un mouvement : la fin est alors la sienne.
+        if (!this.active)
+            f?.();
     }
 
     pose(buts) {

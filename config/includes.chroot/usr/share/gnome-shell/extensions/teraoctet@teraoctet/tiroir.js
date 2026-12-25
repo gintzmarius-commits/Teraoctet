@@ -138,14 +138,16 @@ export class Tiroir {
         if (!c)
             return;
         const app = Shell.AppSystem.get_default().lookup_app(c.id);
+        const [x, y] = c.image.get_transformed_position(), [w, h] = c.image.get_transformed_size();
         this.ferme();
         if (!app) {
             c.info.launch([], global.create_app_launch_context(0, -1));
             return;
         }
-        app.activate();
-        if (!app.get_n_windows())
-            this.dock.par.get(c.id)?.attend();
+        if (app.get_n_windows())
+            app.activate();
+        else
+            this.dock.lance(app, {x, y, w, h});
     }
 
     _dehors(e) {

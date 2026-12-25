@@ -1,8 +1,11 @@
 // Entre l'icône et la fenêtre : un seul mouvement, joué dans les deux sens.
 // place : l'icône quitte le dock et devient la fenêtre. attrape : elle saute pour la lancer ou la rattraper.
 // aspire : la fenêtre s'étire jusqu'à l'icône.
+// Au clic, le mouvement part tout de suite avec une fenêtre d'attente ; la vraie prend sa place dès qu'elle est prête.
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -10,17 +13,20 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {LEGER, PARTAGE, image} from './outils.js';
 import {Anim, borne, fige, lisse, reglages, vie} from './ressorts.js';
 
 const SAUT = 74, BARRE = 34;
 const L = .6, COL = 24;
+const SIGNE = 84, PATIENCE = 20;
+const FEUX = ['#ff5f57', '#febc2e', '#28c840'];
 
 // Peau de la fenêtre en vol : coins ronds, et fondu vers la couleur de l'icône.
 // Le tampon d'un acteur de taille t couvre de -2 à t + 1.
 const DECL = `
 uniform vec2 taille;
 uniform vec4 cadre;
-uniform vec3 trait;
+uniform vec4 trait;
 uniform vec4 haut;
 uniform vec4 bas;
 `;
@@ -41,6 +47,7 @@ float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - trait.x;
 float m = clamp(0.5 - d * trait.y, 0.0, 1.0);
 if (haut.a < 0.0 && max(q.x, q.y) > trait.x)
   m = 1.0;
+m = mix(m, 1.0, trait.w);
 float a = mix(c.a, cogl_color_in.a, op) * m;
 cogl_color_out = vec4(mix(c.rgb, g, op) * a, a);
 `;
@@ -91,24 +98,31 @@ const cadreDe = f => {
 const pleine = f => f.is_fullscreen() || f.maximized_horizontally || f.maximized_vertically;
 
 class Vol {
-    constructor(vols, acteur, icone) {
+    // acteur : la fenêtre. attente : l'appli qui se charge et la place qu'on lui prévoit, quand la fenêtre n'existe pas encore.
+    constructor(vols, acteur, icone, attente = null) {
         this.vols = vols;
-        this.acteur = acteur;
-        this.fen = acteur.meta_window;
+        this.acteur = null;
+        this.fen = null;
         this.icone = icone;
         this.S = vols.dock.S;
+        this.app = attente?.app ?? null;
         this.guet = null;
-        this.vide = false;
+        this.vide = false;   // l'icône a quitté le dock
+        this.colle = false;  // l'icône et la fenêtre ne font qu'un
+        this.loin = false;   // partie d'ailleurs que du dock
         this.nu = false;
         this.asp = false;
+        this.vue = false;
+        this.fond = false;
         this.monte = true;
         this.pm = 1;
+        this.cv = 0;
+        this.mort = 0;
+        this.neuve = !!attente;
 
         this.ombre = new St.Widget({style_class: 'teraoctet-ombre', opacity: 0});
         this.tuyau = new Clutter.Actor();
         this.boite = new Clutter.Actor({clip_to_allocation: true});
-        this.clone = new Clutter.Clone({source: acteur});
-        this.boite.add_child(this.clone);
         this.tuyau.add_child(this.boite);
         this.peau = new Peau();
         this.boite.add_effect(this.peau);
@@ -120,10 +134,87 @@ class Vol {
         const {haut, bas} = icone.couleurs;
         this.haut = haut;
         this.bas = bas;
+        if (attente) {
+            this.B = attente.B;
+            this.plein = attente.plein;
+            this._attente();
+        } else {
+            this._prend(acteur);
+        }
         this.mesure();
-        this.an = new Anim({...this.B, r: this.rayon(), op: 1, uu: 0}, () => this.dessine());
-        this.acteur.opacity = 0;
+        this.an = new Anim({...this.B, r: this.rayon(), uu: 0}, () => this.dessine());
+    }
+
+    get vivant() {
+        return this.acteurs.length > 0;
+    }
+
+    _prend(acteur) {
+        this.acteur = acteur;
+        this.fen = acteur.meta_window;
+        this.clone = new Clutter.Clone({source: acteur});
+        this.boite.insert_child_at_index(this.clone, 0);
+        acteur.opacity = 0;
         this.mort = acteur.connect('destroy', () => this.abandonne());
+    }
+
+    // La fenêtre d'attente : la même que les nôtres, avec l'icône de l'appli au milieu.
+    _attente() {
+        const S = this.S, c = this.cache = new St.Widget({style_class: 'teraoctet-attente', reactive: true});
+        c.style = `border-radius: ${this.plein ? 0 : reglages.settings.get_int('coins')}px;`;
+        FEUX.forEach((f, i) => c.add_child(new St.Widget({
+            style_class: 'teraoctet-feu', style: `background-color: ${f};`, x: (19 + 22 * i) * S, y: 21 * S, width: 14 * S, height: 14 * S,
+        })));
+        this.signe = image(this.icone.source, SIGNE);
+        this.signe.set_pivot_point(.5, .5);
+        c.add_child(this.signe);
+        c.connect('button-press-event', (_c, e) => {
+            const [, x, y] = c.transform_stage_point(...e.get_coords());
+            if (y < 48 * S && x < 52 * S)
+                this.vols.annule(this);
+            return Clutter.EVENT_STOP;
+        });
+        this.boite.add_child(c);
+        this.cv = 1;
+        this.voile = new Anim({cv: 1}, s => {
+            this.cv = borne(s.cv.v, 0, 1);
+            this.dessine();
+        });
+    }
+
+    // L'appli est prête : sa fenêtre apparaît dans celle d'attente, sans arrêter le mouvement.
+    adopte(acteur) {
+        const A = this.B, p = this.plein;
+        this.signe.remove_all_transitions();
+        this.cache.reactive = false;
+        this._prend(acteur);
+        this.mesure();
+        const B = this.B, pareil = A.x === B.x && A.y === B.y && A.w === B.w && A.h === B.h && p === this.plein;
+        this.voile.va({cv: 0}, [.26, 1], () => {
+            this.cache.destroy();
+            this.cache = this.signe = null;
+            if (this.monte && !this.an.active)
+                this.finit();
+        });
+        if (!this.monte)
+            this.sort(false);
+        else if (!pareil && !this.asp)
+            this.an.va(this.but(), vie().move, () => this.arrivee());
+        this.dessine();
+    }
+
+    // Une appli lente : son icône respire doucement.
+    respire() {
+        if (LEGER || !this.signe)
+            return;
+        this.signe.ease({opacity: 130, duration: 750, delay: 700, autoReverse: true, repeatCount: -1, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE});
+    }
+
+    arrivee() {
+        if (!this.fen)
+            this.respire();
+        else if (!this.cache)
+            this.finit();
     }
 
     etage(couche) {
@@ -134,18 +225,40 @@ class Vol {
     }
 
     rayon() {
-        return pleine(this.fen) ? 0 : reglages.settings.get_int('coins') * this.S;
+        return this.plein ? 0 : reglages.settings.get_int('coins') * this.S;
     }
 
     mesure() {
-        this.B = cadreDe(this.fen);
+        const avant = this.W;
+        if (this.fen) {
+            this.B = cadreDe(this.fen);
+            this.plein = pleine(this.fen);
+        }
         this.W = this.B.w;
         this.H = this.B.h;
-        this.boite.set_size(this.W, this.H);
         this.tuyau.set_size(this.W, this.H);
         this.ombre.set_size(this.W, this.H);
-        this.clone.set_position(this.acteur.x - this.B.x, this.acteur.y - this.B.y);
-        this.clone.set_size(this.acteur.width, this.acteur.height);
+        if (this.cache) {
+            // Elle garde son échelle : son contenu ne saute pas quand la vraie fenêtre a une autre taille.
+            const e = this.ec = (this.ec ?? 1) * (avant ? this.W / avant : 1);
+            this.cache.set_scale(e, e);
+            this.cache.set_size(this.W / e, this.H / e);
+            this.signe.set_position((this.W / e - this.signe.width) / 2, (this.H / e - this.signe.height) / 2);
+        }
+        this.marges();
+    }
+
+    // La boîte prend toute la fenêtre, ombre comprise ; pour l'étirer, le cadre seul.
+    marges() {
+        const a = this.acteur, {x, y} = this.B, large = a && !this.asp;
+        this.mx = large ? x - a.x : 0;
+        this.my = large ? y - a.y : 0;
+        this.BW = large ? a.width : this.W;
+        this.BH = large ? a.height : this.H;
+        this.boite.set_size(this.BW, this.BH);
+        this.clone?.set_position(a.x - x + this.mx, a.y - y + this.my);
+        this.clone?.set_size(a.width, a.height);
+        this.cache?.set_position(this.mx, this.my);
     }
 
     but() {
@@ -163,6 +276,18 @@ class Vol {
         return {def: p, x: [p[0] * .86, p[1]], y: [p[0], .8]};
     }
 
+    // Là où l'icône se trouve en ce moment : la fenêtre la suit si le dock bouge ou si elle saute.
+    vise() {
+        const I = this.I = {...this.icone.repos(), r: this.arrondi()}, {y, sc} = this.icone.an.s;
+        if (this.nu) {
+            I.x -= I.w * (sc.v - 1) / 2;
+            I.y += y.v - I.h * (sc.v - 1) / 2;
+            I.w = I.h = I.w * sc.v;
+        }
+        for (const k in I)
+            this.an.s[k].to = I[k];
+    }
+
     posee(s, I) {
         return s.w.v < I.w + 4 * this.S && Math.abs(s.x.v - I.x) < 2 && Math.abs(s.y.v - I.y) < 7 * this.S;
     }
@@ -178,18 +303,26 @@ class Vol {
 
     dessine() {
         // La fenêtre a changé de place ou de taille pendant le vol : on vise la nouvelle.
-        if (this.monte && !this.asp) {
+        if (this.monte && !this.asp && this.fen) {
             const n = cadreDe(this.fen);
             if (n.w && (n.x !== this.B.x || n.y !== this.B.y || n.w !== this.B.w || n.h !== this.B.h)) {
                 this.mesure();
-                this.an.va(this.but(), vie().move, () => this.finit());
+                this.an.va(this.but(), vie().move, () => this.arrivee());
                 return;
             }
         }
-        const s = this.an.s;
+        const s = this.an.s, cache = this.cache;
+        if (cache)
+            cache.opacity = 255 * this.cv;
+        if (this.asp && this.monte && s.uu.v <= 0) {
+            this.arrive();
+            return;
+        }
         if (this.asp) {
             const u = borne(s.uu.v, 0, 1);
-            this.peau.regle({taille: [this.W, this.H], cadre: [0, 0, this.W, this.H], trait: [this.rayon(), 1, 0], haut: [...this.haut, 0], bas: [...this.bas, u]});
+            if (cache)
+                this.signe.set_scale(1, 1);
+            this.peau.regle({taille: [this.W, this.H], cadre: [0, 0, this.W, this.H], trait: [this.rayon(), 1, 0, 0], haut: [...this.haut, 0], bas: [...this.bas, u]});
             this.tuyau.set_translation(this.B.x, this.B.y, 0);
             this.boite.set_translation(0, 0, 0);
             this.boite.set_scale(1, 1);
@@ -201,60 +334,109 @@ class Vol {
             this.guet?.(u);
             return;
         }
+        if (!this.monte && !this.vue)
+            this.vise();
         const x = s.x.v, y = s.y.v, w = Math.max(8, s.w.v), h = Math.max(8, s.h.v), i = this.icone.taille;
-        const p = borne((w - i) / Math.max(1, this.W - i), 0, 1.2);
+        const p = borne((w - i) / Math.max(1, this.W - i), 0, 1.2), z = Math.min(w, h) / i;
         const k = Math.max(w / this.W, h / this.H), cx = Math.max(0, (this.W - w / k) / 2);
+        // Tout près de la taille de l'icône, la peau s'efface : dessous, c'est la vraie icône, à la même place.
+        const f = this.loin ? 1 : lisse(z / (this.nu ? this.icone.an.s.sc.v : 1), 1.04, 1.6);
+        this._colle(x + w / 2, y + h / 2, z, f);
+        if (!this.monte && !this.vue && !this.nu && !this.fond && w < 2.1 * i) {
+            this.fond = true;
+            for (const c of ['x', 'y', 'w', 'h', 'r'])
+                s[c].regle(vie().fond);
+        }
         const petite = k < .52;
         if (this.petite && !petite)
             this.nette();
         this.petite = petite;
         const op = 1 - lisse(p / this.pm, .14, .92), g = this.nu ? 0 : 1 - lisse(p / this.pm, .02, .34);
-        this.tuyau.set_translation(x - cx * k, y, 0);
+        // En place, on montre la fenêtre entière avec sa propre ombre : la vraie lui succède sans que rien change.
+        const vraie = this.fen ? lisse(p, .92, 1) * (1 - this.cv) : 0;
+        this.tuyau.opacity = 255 * f;
+        this.tuyau.set_translation(x - (cx + this.mx) * k, y - this.my * k, 0);
         this.boite.set_scale(k, k);
         this.peau.regle({
-            taille: [this.W, this.H], cadre: [cx, 0, w / k, h / k], trait: [Math.max(0, s.r.v) / k, k, op],
+            taille: [this.BW, this.BH], cadre: [cx + this.mx, this.my, w / k, h / k], trait: [Math.max(0, s.r.v) / k, k, op, vraie],
             haut: [...this.haut, g], bas: [...this.bas, -1],
         });
+        // Fenêtre d'attente : l'icône reste au centre, son fond s'étend autour d'elle.
+        if (cache) {
+            const t = borne(Math.min(w, h), 1, SIGNE * this.S) / (SIGNE * this.S * k * this.ec);
+            this.signe.set_scale(t, t);
+        }
         const c = Math.min(w, h) * 1.03 * this.icone.part;
         this.motif.set_translation(x + w / 2 - this.motif.width / 2, y + h / 2 - this.motif.height / 2, 0);
         this.motif.set_scale(c / this.motif.width, c / this.motif.width);
-        this.motif.opacity = 255 * g;
+        this.motif.opacity = cache || this.app && this.monte ? 0 : 255 * g * f;
         this.ombre.set_translation(x, y, 0);
         this.ombre.set_scale(w / this.W, h / this.H);
-        this.ombre.opacity = this.rayon() ? 255 * lisse(p, .03, .4) : 0;
+        this.ombre.opacity = this.rayon() ? 255 * lisse(p, .03, .4) * (1 - vraie) : 0;
         this.guet?.(w, p);
+    }
+
+    // L'icône part avec la fenêtre, puis revient avec elle : c'est toujours elle qu'on voit au début et à la fin.
+    _colle(cx, cy, z, f) {
+        if (this.monte && this.colle && f >= 1) {
+            this.decolle();
+            this.sansIcone(true, true);
+        } else if (!this.monte && !this.colle && this.vide && z < 1.7) {
+            this.sansIcone(false, true);
+            this.colle = true;
+        }
+        if (this.colle)
+            this.icone.suit(this, cx, cy, z);
+    }
+
+    decolle() {
+        this.colle = false;
+        this.icone.lache(this);
     }
 
     // Sous la moitié de sa taille, GNOME dessine la fenêtre depuis une image réduite, et les effets gardent
     // ce dessin tant que l'appli ne bouge pas : sans ça, elle peut rester floue une fois en place.
     nette() {
-        this.acteur.queue_redraw();
-        this.acteur.get_first_child()?.queue_redraw();
+        this.acteur?.queue_redraw();
+        this.acteur?.get_first_child()?.queue_redraw();
     }
 
-    sansIcone(oui) {
+    sansIcone(oui, net = false) {
         if (this.vide === oui)
             return;
         this.vide = oui;
-        this.icone.absente(this, oui);
+        this.icone.absente(this, oui, net);
     }
 
     // Petit rebond à l'arrivée : la fenêtre dépasse d'environ 2 % puis se pose. Pas en plein écran.
+    get pose() {
+        const p = vie().pose;
+        return this.plein ? [p[0], 1] : p;
+    }
+
+    // Le film du retour joué à l'envers, puis un ressort qui garde l'élan : un seul geste jusqu'au bout.
+    _ouvre(B, I, profil, assez) {
+        this.an.rebours(B, I, profil, assez, () => this.arrivee(), s => s.w.v >= I.w + .8 * (B.w - I.w), this.pose);
+    }
+
+    // Aspirer : la fenêtre finit de se déplier, et son élan l'emporte un peu plus loin.
     arrive() {
-        if (pleine(this.fen) || fige()) {
-            this.finit();
-            return;
-        }
-        const s = this.an.s, v = .045 * 2 * Math.PI / vie().pose[0];
+        this.aspire(false);
+        const s = this.an.s, v = this.plein ? 0 : .047 * 2 * Math.PI / vie().pose[0];
+        this.an.pose({...this.but(), uu: 0});
         s.w.q = v * this.B.w;
         s.h.q = v * this.B.h;
         s.x.q = -s.w.q / 2;
         s.y.q = -s.h.q / 2;
-        this.an.va(this.but(), vie().pose, () => this.finit());
+        this.an.va(this.but(), this.pose, () => this.arrivee());
     }
 
     aspire(oui) {
+        if (this.asp === oui)
+            return;
         this.asp = oui;
+        this.marges();
+        this.tuyau.opacity = 255;
         if (oui && !this.effet) {
             this.effet = new Tuyau(this);
             this.tuyau.add_effect(this.effet);
@@ -264,25 +446,35 @@ class Vol {
         }
     }
 
-    sort(neuve) {
-        this._sort(neuve);
-        if (this.mort)
+    // neuve : elle part de l'icône ; sinon elle rebrousse chemin. depuis : l'endroit d'où elle part, hors du dock.
+    sort(neuve, depuis = null) {
+        this._sort(neuve, depuis);
+        if (this.vivant)
             this.dessine();
     }
 
-    _sort(neuve) {
+    _sort(neuve, depuis) {
         const p = vie().close, B = this.but(), a = this.icone.an, S = this.S;
-        const I = this.I = {...this.icone.rect(), r: this.arrondi()};
-        const trajet = this.vide ? 'place' : reglages.settings.get_string('trajet');
+        const I = this.I = {...depuis ?? this.icone.rect(), r: this.arrondi()};
+        const trajet = depuis || this.vide || this.colle ? 'place' : reglages.settings.get_string('trajet');
         this.monte = true;
-        a.guet = null;
+        this.vue = this.fond = false;
+        this.icone.guet = null;
         if (this.asp) {
             a.va({y: 0, sc: 1}, [.3, .9]);
             this.guet = null;
-            this.an.va({uu: 0}, [vie().open[0], 1], () => this.finit());
+            this.an.va({uu: 0}, this.pose);
             return;
         }
         this.nu = trajet === 'attrape';
+        if (depuis) {
+            this.loin = true;
+            I.r *= I.w / this.icone.taille;
+            this.etage(this.vols.dessus);
+            this.an.pose(I);
+            this._ouvre(B, I, this.versIcone(), s => s.w.v < I.w + 4 * S);
+            return;
+        }
         // Elle part de l'icône telle qu'on la voit, survolée ou enfoncée.
         const part = () => {
             const r = this.icone.rectVu();
@@ -299,10 +491,7 @@ class Vol {
                     a.va({sc: 1, y: 0}, [.4, .5]);
                 }
             };
-            this.an.rebours({uu: 0}, {uu: 1.14}, [p[0] * 1.2, 1], s => s.uu.v >= 1, () => {
-                this.aspire(false);
-                this.arrive();
-            });
+            this.an.rebours({uu: 0}, {uu: 1.14}, [p[0] * 1.2, 1], s => s.uu.v >= 1, null, s => s.uu.v < .3, [vie().pose[0], .7]);
             return;
         }
         if (trajet === 'attrape') {
@@ -310,15 +499,15 @@ class Vol {
             if (!neuve) {
                 this.guet = null;
                 tombe();
-                this.an.va(B, p, () => this.finit());
+                this.an.va(B, p, () => this.arrivee());
                 return;
             }
             this.etage(this.vols.dessous);
             this.montre(false);
-            a.guet = y => {
+            this.icone.guet = y => {
                 if (y > -SAUT * S * .82)
                     return;
-                a.guet = null;
+                this.icone.guet = null;
                 this.montre(true);
                 part();
                 this.guet = (_w, q) => {
@@ -327,15 +516,16 @@ class Vol {
                         tombe();
                     }
                 };
-                this.an.rebours(B, {...I, y: I.y - SAUT * S}, p, s => s.w.v < 72 * S, () => this.arrive());
+                this._ouvre(B, {...I, y: I.y - SAUT * S}, p, s => s.w.v < 72 * S);
             };
             a.va({y: -SAUT * S, sc: 1.25}, [.27, .7]);
             return;
         }
         this.etage(this.vols.dessus);
-        if (neuve)
+        if (neuve) {
+            this.colle = true;
             part();
-        this.sansIcone(true);
+        }
         this.guet = (_w, q) => {
             if (q > .42) {
                 this.guet = null;
@@ -343,14 +533,14 @@ class Vol {
             }
         };
         if (neuve)
-            this.an.rebours(B, I, this.versIcone(), s => this.posee(s, I), () => this.arrive());
+            this._ouvre(B, I, this.versIcone(), s => this.posee(s, I));
         else
-            this.an.va(B, this.versIcone(), () => this.finit());
+            this.an.va(B, vie().open, () => this.arrivee());
     }
 
     rentre() {
         this._rentre();
-        if (this.mort)
+        if (this.vivant)
             this.dessine();
     }
 
@@ -360,11 +550,11 @@ class Vol {
         const net = this.an.s.w.v > this.W * .9 && !this.vide;
         let trajet = this.asp ? 'aspire' : reglages.settings.get_string('trajet');
         // Encore en train de s'ouvrir : elle repart par où elle vient.
-        if (this.vide || trajet === 'aspire' && !this.asp && !net)
+        if (this.vide || this.colle || trajet === 'aspire' && !this.asp && !net)
             trajet = 'place';
-        this.monte = false;
+        this.monte = this.vue = this.fond = this.loin = false;
         this.nu = trajet === 'attrape';
-        a.guet = null;
+        this.icone.guet = null;
         this.montre(true);
         if (trajet === 'aspire') {
             this.etage(this.vols.dessous);
@@ -386,44 +576,46 @@ class Vol {
         }
         if (trajet === 'attrape') {
             this.etage(this.vols.dessous);
+            // L'icône saute à sa rencontre, la prend, et retombe avec elle.
             a.va({y: -SAUT * S, sc: 1.25}, [.32, .7]);
-            this.guet = w => {
-                if (w >= 72 * S)
-                    return;
-                this.finit();
-                a.s.sc.q = 2.4;
+            let prise = false;
+            const s = this.an.s, tient = () => {
+                prise = true;
+                a.s.y.q += borne(s.y.q * .25, 0, 400 * S);
                 a.va({y: 0, sc: 1}, [.46, .5]);
             };
-            this.an.va({...I, y: I.y - SAUT * S}, p, () => this.finit());
+            this.guet = w => {
+                const t = this.icone.taille * a.s.sc.v;
+                if (!prise && w < 1.7 * t)
+                    tient();
+                if (w < 1.05 * t)
+                    this.finit();
+            };
+            this.an.va(I, p, () => {
+                if (!prise)
+                    tient();
+                this.finit();
+            });
             return;
         }
-        // Elle se pose en gardant son élan : c'est l'icône qui finit le mouvement.
-        const s = this.an.s;
-        const pose = () => {
-            const v = {sc: s.w.v / I.w, y: s.y.v - I.y}, q = {sc: s.w.q / I.w - 1.6, y: s.y.q};
-            this.finit();
-            for (const k in v) {
-                a.s[k].v = v[k];
-                a.s[k].q = q[k];
-            }
-            a.va({sc: 1, y: 0}, [.36, .5]);
-        };
+        // Elle se pose en gardant son élan, et l'icône finit le mouvement avec elle.
         this.etage(this.vols.dessus);
-        this.sansIcone(true);
-        this.guet = () => {
-            if (this.posee(s, I))
-                pose();
-        };
-        this.an.va(I, this.versIcone(), pose);
+        if (!this.colle)
+            this.sansIcone(true);
+        this.guet = null;
+        this.an.va(I, this.versIcone(), () => this.finit());
     }
 
     // Vers sa place dans « toutes les fenêtres », puis retour.
     versVue(but, depuisIcone) {
-        this.guet = this.icone.an.guet = null;
+        this.guet = this.icone.guet = null;
         this.aspire(false);
+        this.vue = true;
         this.an.pose({uu: 0});
+        if (this.colle)
+            this.decolle();
         this.sansIcone(false);
-        this.monte = this.nu = false;
+        this.monte = this.nu = this.loin = false;
         this.montre(true);
         if (depuisIcone)
             this.an.pose({...this.icone.rectVu(), r: this.arrondi()});
@@ -441,7 +633,8 @@ class Vol {
             return;
         }
         this.monte = true;
-        this.an.va(this.but(), vie().move, () => this.finit());
+        this.vue = false;
+        this.an.va(this.but(), vie().move, () => this.arrivee());
     }
 
     montre(oui) {
@@ -451,10 +644,12 @@ class Vol {
     finit() {
         this.vols.oublie(this);
         this.an.arrete();
+        this.voile?.arrete();
         this.guet = null;
         if (this.vide)
             this.icone.absente(this, false, true);
         this.vide = false;
+        this.decolle();
         if (this.mort)
             this.acteur.disconnect(this.mort);
         if (this.mort) {
@@ -465,13 +660,14 @@ class Vol {
         for (const a of this.acteurs)
             a.destroy();
         this.acteurs = [];
+        this.cache = this.signe = null;
     }
 
     // La fenêtre se ferme pendant le vol.
     abandonne() {
         this.mort = 0;
         const a = this.icone.an;
-        a.guet = null;
+        this.icone.guet = null;
         this.finit();
         if (a.s.y.to || a.s.sc.to !== 1)
             a.va({y: 0, sc: 1}, [.3, .9]);
@@ -494,7 +690,7 @@ class Coins {
         const f = this.fen.get_frame_rect(), b = this.fen.get_buffer_rect(), S = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         this.peau.enabled = !pleine(this.fen);
         this.peau.regle({
-            taille: [b.width, b.height], cadre: [f.x - b.x, f.y - b.y, f.width, f.height], trait: [reglages.settings.get_int('coins') * S, 1, 0],
+            taille: [b.width, b.height], cadre: [f.x - b.x, f.y - b.y, f.width, f.height], trait: [reglages.settings.get_int('coins') * S, 1, 0, 0],
             haut: [0, 0, 0, -1], bas: [0, 0, 0, -1],  // -1 : on garde l'ombre autour du cadre
         });
     }
@@ -518,6 +714,10 @@ export class Vols {
         this.dock = dock;
         this.vols = new Map();
         this.prets = new Set();
+        this.attentes = new Map();
+        this.refus = new Map();
+        dock.lance = (app, depuis) => this.lance(app, depuis);
+        this._lisTailles();
         const couche = () => {
             const a = new Clutter.Actor();
             Main.uiGroup.add_child(a);
@@ -540,15 +740,22 @@ export class Vols {
                     retime(acteur, 190, Clutter.AnimationMode.EASE_OUT_QUAD, {scale_x: .88, scale_y: .88});
                 return true;
             }
-            if (acteur.meta_window.window_type !== Meta.WindowType.NORMAL)
+            const attendue = pile.includes('_mapWindow@') && this._attendue(acteur.meta_window);
+            if (acteur.meta_window.window_type !== Meta.WindowType.NORMAL && !attendue)
                 return true;
             if (pile.includes('_sizeChangeWindow@'))
                 return !this.vols.has(acteur);
-            if (fige() || !this.dock.present || !this._icone(acteur.meta_window))
+            if (fige() || !this.dock.present || !attendue && !this._icone(acteur.meta_window))
                 return true;
             this.prets.add(acteur);
             return false;
         };
+
+        global.display.connectObject('notify::focus-window', () => {
+            const f = global.display.focus_window;
+            if (f && this.attentes.size && !this.vols.has(f.get_compositor_private()) && !this._attendue(f))
+                this.renonce();
+        }, this);
 
         this.coins = new Map();
         for (const a of global.get_window_actors())
@@ -557,6 +764,7 @@ export class Vols {
         this.ids = [
             gwm.connect('map', (_g, a) => {
                 this._arrondit(a);
+                a.meta_window.connectObject('unmanaging', f => this._retient(f, 'ferme'), a);
                 this._part(a, true);
             }),
             gwm.connect('unminimize', (_g, a) => this._part(a, false)),
@@ -574,6 +782,105 @@ export class Vols {
                 retime(a, 380, m);
             }),
         ];
+    }
+
+    // Clic sur une appli fermée : le mouvement part tout de suite, l'appli se charge pendant ce temps.
+    lance(app, depuis = null) {
+        const id = app.get_id(), d = this.dock, deja = this.attentes.get(id);
+        this.refus.delete(id);
+        if (deja) {
+            if (!deja.monte)
+                deja.sort(false);
+            return;
+        }
+        if (fige() || !d.present) {
+            app.activate();
+            d.par.get(id)?.attend();
+            return;
+        }
+        d.lances.add(app);
+        d.range();
+        const v = new Vol(this, null, d.icone(app), {app, ...this._prevoit(id)});
+        this.attentes.set(id, v);
+        v.sort(true, depuis);
+        v.delai = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, PATIENCE * St.Settings.get().slow_down_factor, () => {
+            v.delai = 0;
+            this.renonce(v);
+            return GLib.SOURCE_REMOVE;
+        });
+        // Plus aucune fenêtre n'a la main : cliquer sur une autre, c'est vouloir y retourner.
+        global.display.unset_input_focus(global.get_current_time());
+        app.activate();
+        d.maj();
+    }
+
+    // L'appli tarde trop, ou on est passé à autre chose : la fenêtre d'attente rentre dans l'icône.
+    renonce(v = null) {
+        for (const x of v ? [v] : [...this.attentes.values()]) {
+            if (x.monte)
+                x.rentre();
+        }
+    }
+
+    // Bouton rouge pendant le chargement : l'appli ne doit pas s'ouvrir quand même.
+    annule(v) {
+        this.refus.set(v.app.get_id(), GLib.get_monotonic_time() + PATIENCE * 1000000);
+        this.renonce(v);
+    }
+
+    // La fenêtre qu'on attendait, ou rien.
+    _attendue(f) {
+        const {NORMAL, DIALOG, MODAL_DIALOG} = Meta.WindowType;
+        if (!f || !this.attentes.size || f.get_transient_for() || ![NORMAL, DIALOG, MODAL_DIALOG].includes(f.window_type) || f.get_frame_rect().width < 40)
+            return null;
+        const app = Shell.WindowTracker.get_default().get_window_app(f), v = this.attentes.get(app?.get_id());
+        return v ?? (this.attentes.size === 1 && (!app || app.is_window_backed()) ? [...this.attentes.values()][0] : null);
+    }
+
+    // La taille d'une fenêtre avant qu'elle existe : celle de la dernière fois. Certaines applis reprennent leur dernière
+    // taille, d'autres reviennent toujours à la même : on note les deux et on voit laquelle elles suivent.
+    _prevoit(id) {
+        const m = Main.layoutManager, z = m.getWorkAreaForMonitor(m.primaryIndex), S = this.dock.S, t = this.tailles[id] ?? {};
+        const [l, h, plein] = t.reprend !== false && t.ferme || t.ouvre || [1000, 650, false];
+        if (plein)
+            return {B: {x: z.x, y: z.y, w: z.width, h: z.height}, plein: true};
+        const B = {w: Math.min(z.width, Math.round(l * S)), h: Math.min(z.height, Math.round(h * S))};
+        B.x = z.x + Math.floor((z.width - B.w) / 2);
+        B.y = this._auDessus(z.y + Math.floor((z.height - B.h) / 2), B.h);
+        return {B, plein: false};
+    }
+
+    _retient(f, quand) {
+        const app = f?.window_type === Meta.WindowType.NORMAL && !f.get_transient_for() && !f.minimized && Shell.WindowTracker.get_default().get_window_app(f);
+        const {width, height} = f?.get_frame_rect() ?? {}, S = this.dock.S;
+        if (!this.tailles || !app || app.is_window_backed() || !(width > 40))
+            return;
+        const t = this.tailles[app.get_id()] ??= {}, n = [Math.round(width / S), Math.round(height / S), !!pleine(f)];
+        const pareil = o => o && n.every((v, i) => v === o[i]);
+        if (quand === 'ouvre' && t.ferme && pareil(t.ferme) !== pareil(t.ouvre))
+            t.reprend = pareil(t.ferme);
+        if (pareil(t[quand]))
+            return;
+        t[quand] = n;
+        this._ecrit ||= GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 3, () => {
+            this._ecrit = 0;
+            GLib.mkdir_with_parents(GLib.path_get_dirname(this.fichier), 0o700);
+            Gio.File.new_for_path(this.fichier).replace_contents_bytes_async(
+                new GLib.Bytes(new TextEncoder().encode(JSON.stringify(this.tailles))), null, false, Gio.FileCreateFlags.NONE, null, null);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _lisTailles() {
+        this.fichier = GLib.build_filenamev([GLib.get_user_cache_dir(), 'teraoctet', 'fenetres.json']);
+        this.tailles = {};
+        for (const f of [`${PARTAGE}/fenetres.json`, this.fichier]) {
+            try {
+                Object.assign(this.tailles, JSON.parse(new TextDecoder().decode(GLib.file_get_contents(f)[1])));
+            } catch {
+                // Pas encore de fichier.
+            }
+        }
     }
 
     _arrondit(a) {
@@ -598,26 +905,55 @@ export class Vols {
     }
 
     _part(acteur, neuve) {
-        if (!this.prets.delete(acteur))
+        const f = acteur.meta_window, attente = neuve && this._attendue(f), pret = this.prets.delete(acteur);
+        if (neuve) {
+            const id = Shell.WindowTracker.get_default().get_window_app(f)?.get_id(), limite = this.refus.get(id);
+            if (limite && f.window_type === Meta.WindowType.NORMAL) {
+                this.refus.delete(id);
+                if (GLib.get_monotonic_time() < limite) {
+                    // Si elle refuse de se fermer, elle réapparaît.
+                    acteur.opacity = 0;
+                    acteur.ease({opacity: 255, delay: 1500, duration: 150});
+                    f.delete(global.get_current_time());
+                    return;
+                }
+            }
+        }
+        if (!pret) {
+            if (attente)
+                this.renonce(attente);
             return;
-        const f = acteur.meta_window;
+        }
         if (neuve)
             this._degage(f);
+        if (attente) {
+            this._arrivee(attente);
+            this.vols.set(acteur, attente);
+            attente.adopte(acteur);
+            return;
+        }
         const deja = this.vols.get(acteur);
-        if (deja)
+        if (deja) {
             deja.sort(false);
-        else
-            this._vol(acteur, this._icone(f)).sort(true);
+            return;
+        }
+        const v = this._vol(acteur, this._icone(f));
+        v.neuve = neuve;
+        v.sort(true);
     }
 
     // Une fenêtre neuve ne passe pas sous le dock si elle tient au-dessus.
     _degage(f) {
         if (pleine(f) || f.get_monitor() !== Main.layoutManager.primaryIndex)
             return;
-        const r = f.get_frame_rect(), S = this.dock.S, haut = Main.layoutManager.primaryMonitor.y + (BARRE + 8) * S;
-        const bas = this.dock.haut - 10 * S;
-        if (r.height && r.y + r.height > bas && r.height <= bas - haut)
-            f.move_frame(false, r.x, Math.round(bas - r.height));
+        const r = f.get_frame_rect(), y = r.height ? this._auDessus(r.y, r.height) : r.y;
+        if (y !== r.y)
+            f.move_frame(false, r.x, y);
+    }
+
+    _auDessus(y, h) {
+        const S = this.dock.S, haut = Main.layoutManager.primaryMonitor.y + (BARRE + 8) * S, bas = this.dock.haut - 10 * S;
+        return y + h > bas && h <= bas - haut ? Math.round(bas - h) : y;
     }
 
     vue(f, couche, but) {
@@ -635,13 +971,34 @@ export class Vols {
             v.quitteVue(choisie);
     }
 
+    // L'appli n'est plus attendue : sa fenêtre est là, ou on a renoncé.
+    _arrivee(vol) {
+        if (vol.delai)
+            GLib.source_remove(vol.delai);
+        vol.delai = 0;
+        this.attentes.delete(vol.app.get_id());
+        this.dock.lances.delete(vol.app);
+        this.dock.bientot(true);
+    }
+
     oublie(vol) {
-        this.vols.delete(vol.acteur);
+        if (vol.acteur) {
+            this.vols.delete(vol.acteur);
+            if (vol.mort && vol.monte && vol.neuve)
+                this._retient(vol.fen, 'ouvre');
+        }
+        if (this.attentes.get(vol.app?.get_id()) === vol)
+            this._arrivee(vol);
     }
 
     detruit() {
-        for (const v of [...this.vols.values()])
+        global.display.disconnectObject(this);
+        for (const v of [...this.vols.values(), ...this.attentes.values()])
             v.finit();
+        if (this._ecrit)
+            GLib.source_remove(this._ecrit);
+        this._ecrit = 0;
+        this.tailles = null;
         for (const id of this.ids)
             this.gwm.disconnect(id);
         delete Main.wm._shouldAnimateActor;

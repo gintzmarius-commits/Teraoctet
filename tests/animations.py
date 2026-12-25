@@ -24,6 +24,22 @@ note("greffe", vm.sh(charger(), 420)); time.sleep(10); vm.pret(); time.sleep(40)
 note("ralenti", vm.sh("tr '\\0' '\\n' < /proc/$(pgrep -u user -x gnome-shell)/environ | grep SLOW"))
 
 
+def ecran():
+    vm.qmp("screendump", filename="/tmp/a.ppm")
+    return np.frombuffer(pathlib.Path("/tmp/a.ppm").read_bytes()[-L * H * 3:], np.uint8).reshape(H, L, 3)
+
+
+vm.souris(300, 600); time.sleep(3)
+BUREAU = ecran()[:985].astype(np.int16)
+
+
+def cadre(image):
+    """La fenetre a l'ecran : ce qui differe nettement du bureau vide, au-dessus du dock."""
+    d = np.abs(image[:951].astype(np.int16) - BUREAU[34:]).max(axis=2) > 70
+    x, y = np.flatnonzero(d.sum(axis=0) > 8), np.flatnonzero(d.sum(axis=1) > 8)
+    return f"{x[0]},{y[0] + 34} {x[-1] - x[0] + 1}x{y[-1] - y[0] + 1}" if len(x) and len(y) else "-"
+
+
 def film(nom, geste, duree=14, zone=None, vues=24):
     """Filme le geste, garde les images distinctes, mesure de combien l'image bouge a chaque fois."""
     geste()
@@ -34,10 +50,12 @@ def film(nom, geste, duree=14, zone=None, vues=24):
         if brut != avant:
             images.append((time.time() - t0, np.frombuffer(brut, np.uint8).reshape(H, L, 3)[34:].copy())); avant = brut
     ecarts = [0] + [float(np.abs(a[1].astype(np.int16) - b[1]).mean()) for a, b in zip(images, images[1:])]
-    # Difference avec l'image finale : elle doit fondre jusqu'a zero, sans marche.
-    fin = images[-1][1].astype(np.int16)
-    loin = [float(np.abs(i[1].astype(np.int16) - fin).mean()) for i in images]
-    note(nom, f"{len(images)} images ; temps reel (ms) : ecart avec la precedente / avec la derniere\n" + "  ".join(f"{t * 1000 / LENT:.0f}:{e:.2f}/{l:.2f}" for (t, _), e, l in zip(images, ecarts, loin)))
+    suite, vu = [], None
+    for (t, i), e in zip(images, ecarts):
+        c = cadre(i)
+        if e >= .004 or c != vu:
+            suite.append(f"{t * 1000 / LENT:.0f}ms {c} ({e:.2f})"); vu = c
+    note(nom, f"{len(images)} images : temps, cadre de la fenetre, (ecart avec la precedente)\n" + "\n".join("   ".join(suite[i:i + 6]) for i in range(0, len(suite), 6)))
     choix = sorted({round(i * (len(images) - 1) / (vues - 1)) for i in range(vues)}) if len(images) > vues else range(len(images))
     x, y, l, h = zone or (0, 0, L, H - 34)
     k = 480 / l
@@ -67,6 +85,19 @@ for trajet in ("place", "attrape", "aspire"):
     film(f"{trajet}-5-rouvre-zoom", lambda: dock("notes", False), 13, ZOOM, 32)
     vm.sh("pkill gnome-text-edit"); time.sleep(4)
 vm.user("gsettings set org.teraoctet trajet place")
+
+# Une appli longue a charger : la fenetre d'attente, puis la vraie qui prend sa place.
+film("lente-1-navigateur", lambda: dock("navigateur"), 40, vues=32)
+vm.clic(DOCK["navigateur"], 1024); vm.souris(300, 600); time.sleep(12)
+# Une appli qui ne s'ouvre jamais : bouton rouge, puis clic ailleurs.
+vm.sh(r"printf '[Desktop Entry]\nType=Application\nName=Lente\nExec=sleep 90\nIcon=com.valvesoftware.Steam\n' > /usr/share/applications/lente.desktop; update-desktop-database")
+vm.user("gsettings set org.gnome.shell favorite-apps \"['org.gnome.Nautilus.desktop', 'org.gnome.TextEditor.desktop', 'lente.desktop']\""); time.sleep(12)
+vm.capture("lente-dock")
+X = {n: 960 - (5 * 54 + 4 * 11 + 13) // 2 + 27 + 65 * i for i, n in enumerate(("fichiers", "notes", "lente"))}
+film("lente-2-attente", lambda: (vm.clic(X["lente"], 1024), vm.souris(300, 600)), 16)
+film("lente-3-rouge", lambda: vm.clic(486, 235), 12)
+vm.capture("lente-apres-rouge")
+note("ordre des calques", vm.sh("cat /home/user/.cache/teraoctet/fenetres.json"))
 if "--court" not in sys.argv:
     for c in ("calme", "rebond"):
         vm.user(f"gsettings set org.teraoctet caractere {c}"); time.sleep(1)

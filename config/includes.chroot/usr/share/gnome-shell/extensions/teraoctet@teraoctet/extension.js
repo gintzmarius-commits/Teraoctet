@@ -65,7 +65,10 @@ export default class Teraoctet extends Extension {
         this.recents = new Recents(this.dock, this.vols);
         this.barre = new Barre(this.dock, this.recents);
         this.tiroir.avant = () => this.recents.ferme();
-        this.recents.avant = () => this.tiroir.ferme();
+        this.recents.avant = () => {
+            this.tiroir.ferme();
+            this.vols.renonce();
+        };
 
         // La vue d'ensemble de GNOME laisse la place au tiroir et à « toutes les fenêtres ».
         const o = Main.overview;
