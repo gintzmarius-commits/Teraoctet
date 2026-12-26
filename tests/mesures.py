@@ -34,7 +34,12 @@ def sonder(vm, quoi, nom, delai=240):
 
 
 def ranger(vm, nom):
-    vm.sh("tar cf /dev/vdc -C /run/m . ; sync", 60); vm.fin()
+    vm.sh("tar cf /dev/vdc -C /run/m . ; sync", 60)
+    vm.s.sendall(b"systemctl poweroff\n")  # un vrai arret : une coupure abime l'index de recherche et fausse la suite
+    try:
+        vm.p.wait(90)
+    except subprocess.TimeoutExpired:
+        print(nom, "ne s'eteint pas", flush=True); vm.fin()
     (SORTIE / nom).mkdir(exist_ok=True)
     subprocess.run(["tar", "xf", f"/tmp/{nom}.raw", "-C", str(SORTIE / nom)])
 
@@ -51,7 +56,7 @@ def attendre(vm, quoi):
 vm = machine("cle")
 attendre(vm, "gnome-shell"); time.sleep(120); vm.capture("cle")
 sonder(vm, "repos", "cle")
-print(vm.sh("mkdir -p /m; mount /dev/vda1 /m && sed -i '/^\\s*linux/s/ quiet/ systemd.debug_shell=ttyS0 quiet/' /m/boot/grub/grub.cfg && grep -c debug_shell /m/boot/grub/grub.cfg; umount /m; sync"), flush=True)
+print(vm.sh("mkdir -p /m; mount /dev/vda1 /m && sed -i '/^\\s*linux/s/ quiet/ systemd.debug_shell=ttyS0 quiet/' /m/boot/grub/grub.cfg && grep -c debug_shell /m/boot/grub/grub.cfg; rm -rf /m/home/teo/.cache/tracker3; umount /m; sync"), flush=True)
 ranger(vm, "cle")
 
 # 2. Installe, trois demarrages, puis deux pour la RAM pleine.

@@ -106,7 +106,8 @@ def repos(dossier, compte):
     session = re.findall(r"\[\s*([\d.]+)\][^\n]*GNOME Shell started at", j)
     if ouverte and session:
         r["ouverture_session_s"] = round(float(session[-1]) - float(ouverte[1]), 1)
-        r["ecran_connexion_s"] = round(float(session[0]), 1)  # depuis le debut du noyau
+    if logo := re.search(r"\[\s*([\d.]+)\].*Finished plymouth-quit-wait", j):
+        r["fin_du_logo_s"] = round(float(logo[1]), 1)  # depuis le debut du noyau : l'ecran de connexion est la
     paquets = sh("dpkg-query -W -f '${db:Status-Abbrev}|${Package}|${Version}|${Installed-Size}\n'").splitlines()
     r["paquets"] = sum(l.startswith("ii") for l in paquets)
     r["paquets_mo"] = sum(int(l.split("|")[3] or 0) for l in paquets if l.startswith("ii")) // 1024
