@@ -9,6 +9,9 @@ on:
       essais:
         description: Essais a lancer, par exemple ["mesures"]
         required: false
+      avant:
+        description: Pour l'essai "mesures", commandes a passer d'abord dans le systeme installe
+        required: false
   push:
     branches: [main, "4.3"]
 
@@ -62,7 +65,9 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
-          sudo python3 tests/${{ matrix.essai }}.py teraoctet-amd64.hybrid.iso /tmp/iso captures
+          sudo --preserve-env=AVANT python3 tests/${{ matrix.essai }}.py teraoctet-amd64.hybrid.iso /tmp/iso captures
+        env:
+          AVANT: ${{ inputs.avant }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

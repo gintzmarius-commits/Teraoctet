@@ -3,6 +3,8 @@
 
 Installe, chaque chiffre est releve sur 3 demarrages, 2 minutes apres l'ouverture du bureau.
 Puis beaucoup d'applis et la RAM pleine, avec un disque ralenti : petit stockage soude (eMMC), puis vieux disque dur.
+Avec la variable AVANT : ces commandes passent d'abord dans le systeme installe, pour savoir ce qu'un changement rapporte
+(sans les essais de RAM pleine).
 Resume dans mesures.json, details dans un dossier par demarrage. Le travail dans la VM est fait par sonde.py.
 """
 import json, os, pathlib, re, subprocess, sys, time
@@ -12,7 +14,9 @@ from vm import ISO, MONTE, SORTIE, VM
 DISQUE = pathlib.Path("/tmp/disque.qcow2")
 if not DISQUE.exists():  # une vraie installation, a la souris
     subprocess.run([sys.executable, "tests/installation.py", ISO, str(MONTE), str(SORTIE / "installation")], check=True)
-subprocess.run(["tar", "cf", "/tmp/sonde.tar", "--owner=0", "--group=0", "-C", "tests", "sonde.py"], check=True)
+AVANT = os.environ.get("AVANT", "")
+pathlib.Path("/tmp/avant.sh").write_text(AVANT + "\n")
+subprocess.run(["tar", "cf", "/tmp/sonde.tar", "--owner=0", "--group=0", "-C", "tests", "sonde.py", "-C", "/tmp", "avant.sh"], check=True)
 resultats = {"iso_mo": os.path.getsize(ISO) // 1_000_000}
 
 
@@ -57,11 +61,14 @@ vm = machine("cle")
 attendre(vm, "gnome-shell"); time.sleep(120); vm.capture("cle")
 sonder(vm, "repos", "cle")
 print(vm.sh("mkdir -p /m; mount /dev/vda1 /m && sed -i '/^\\s*linux/s/ quiet/ systemd.debug_shell=ttyS0 quiet/' /m/boot/grub/grub.cfg && grep -c debug_shell /m/boot/grub/grub.cfg; rm -rf /m/home/teo/.cache/tracker3; umount /m; sync"), flush=True)
+if AVANT:
+    print(vm.sh("mount /dev/vda1 /m; for d in dev proc sys; do mount --bind /$d /m/$d; done; cp /run/avant.sh /m/root/; "
+                "DEBIAN_FRONTEND=noninteractive chroot /m sh /root/avant.sh > /run/m/avant.txt 2>&1; tail -15 /run/m/avant.txt; rm /m/root/avant.sh; umount -R /m; sync", 900), flush=True)
 ranger(vm, "cle")
 
 # 2. Installe, trois demarrages, puis deux pour la RAM pleine.
 STOCKAGE = {"emmc": (150_000_000, 4000), "disque-dur": (100_000_000, 120)}  # octets et acces par seconde
-for nom in ("installe-1", "installe-2", "installe-3", *STOCKAGE):
+for nom in ("installe-1", "installe-2", "installe-3", *(() if AVANT else STOCKAGE)):
     vm = machine(nom, installe=True, compte="teo")
     attendre(vm, "gnome-shell"); time.sleep(15)
     vm.touches("ret"); time.sleep(3)
