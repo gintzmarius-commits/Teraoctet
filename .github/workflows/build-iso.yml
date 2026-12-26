@@ -6,8 +6,11 @@ on:
       iso_de:
         description: Numero d'une construction deja faite, pour refaire seulement les captures
         required: false
+      essais:
+        description: Essais a lancer, par exemple ["mesures"]
+        required: false
   push:
-    branches: [main]
+    branches: [main, "4.3"]
 
 jobs:
   iso:
@@ -40,14 +43,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: [captures, installation, demarrage, boutique]
+        essai: ${{ fromJSON(inputs.essais || '["captures", "installation", "demarrage", "boutique", "mesures"]') }}
     needs: iso
     if: ${{ !cancelled() && (needs.iso.result == 'success' || inputs.iso_de) }}
     permissions:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

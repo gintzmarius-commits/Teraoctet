@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Mesure ce que Teraoctet consomme avec 8 Go de RAM : sur la cle USB, puis installe.
+
+Installe, chaque chiffre est releve sur 3 demarrages, 2 minutes apres l'ouverture du bureau.
+Resume dans mesures.json, details dans un dossier par demarrage. Le travail dans la VM est fait par sonde.py.
+"""
+import json, os, pathlib, re, subprocess, sys, time
+
+from vm import ISO, MONTE, SORTIE, VM
+
+DISQUE = pathlib.Path("/tmp/disque.qcow2")
+if not DISQUE.exists():  # une vraie installation, a la souris
+    subprocess.run([sys.executable, "tests/installation.py", ISO, str(MONTE), str(SORTIE / "installation")], check=True)
+subprocess.run(["tar", "cf", "/tmp/sonde.tar", "--owner=0", "--group=0", "-C", "tests", "sonde.py"], check=True)
+resultats = {"iso_mo": os.path.getsize(ISO) // 1_000_000}
+
+
+def machine(nom, **k):
+    """Disques de la VM : vda le systeme installe, vdb la sonde, vdc ce qu'elle rapporte."""
+    subprocess.run(["truncate", "-s", "96M", f"/tmp/{nom}.raw"], check=True)
+    return VM(nom, disque=str(DISQUE), ram="8G", options=["-drive", "file=/tmp/sonde.tar,format=raw,if=virtio,readonly=on",
+                                                          "-drive", f"file=/tmp/{nom}.raw,format=raw,if=virtio"], **k)
+
+
+def sonder(vm, quoi, nom, delai=240):
+    recu = vm.sh(f"test -e /run/sonde.py || tar xf /dev/vdb -C /run; python3 /run/sonde.py {quoi} {nom} {vm.compte}", delai)
+    m = re.search(r"RESULTAT (\{.*\})", recu)
+    if not m:
+        sys.exit(f"{quoi} {nom} : pas de reponse\n{recu[-3000:]}")
+    resultats.setdefault(nom, {})[quoi] = json.loads(m[1])
+    (SORTIE / "mesures.json").write_text(json.dumps(resultats, indent=1, ensure_ascii=False))
+    print(quoi, nom, json.dumps(json.loads(m[1]), ensure_ascii=False)[:1500], flush=True)
+
+
+def ranger(vm, nom):
+    vm.sh("tar cf /dev/vdc -C /run/m . ; sync", 60); vm.fin()
+    (SORTIE / nom).mkdir(exist_ok=True)
+    subprocess.run(["tar", "xf", f"/tmp/{nom}.raw", "-C", str(SORTIE / nom)])
+
+
+def attendre(vm, quoi):
+    for _ in range(120):
+        if "PRET" in vm.sh(f"pgrep {quoi} >/dev/null && echo PR''ET", 5):
+            return
+        time.sleep(1)
+    vm.capture(f"{vm.nom}-echec"); sys.exit(f"{vm.nom} : le bureau ne s'ouvre pas")
+
+
+# 1. Depuis la cle USB. On en profite pour ouvrir une console de mesure sur le disque installe.
+vm = machine("cle")
+attendre(vm, "gnome-shell"); time.sleep(120); vm.capture("cle")
+sonder(vm, "repos", "cle")
+print(vm.sh("mkdir -p /m; mount /dev/vda1 /m && sed -i '/^\\s*linux/s/ quiet/ systemd.debug_shell=ttyS0 quiet/' /m/boot/grub/grub.cfg && grep -c debug_shell /m/boot/grub/grub.cfg; umount /m; sync"), flush=True)
+ranger(vm, "cle")
+
+# 2. Installe, trois demarrages.
+for i in (1, 2, 3):
+    nom = f"installe-{i}"
+    vm = machine(nom, installe=True, compte="teo")
+    attendre(vm, "gnome-shell"); time.sleep(15)
+    vm.touches("ret"); time.sleep(3)
+    for c in "tresordunord":  # mot de passe de la VM d'essai (voir installation.py)
+        vm.touches(c); time.sleep(0.15)
+    vm.touches("ret")
+    attendre(vm, "-u teo gnome-shell"); time.sleep(120); vm.capture(nom)
+    sonder(vm, "repos", nom)
+    if i == 3:
+        # 3. Beaucoup d'applis, puis la RAM pleine.
+        sonder(vm, "charge", nom, 400); vm.capture(f"{nom}-charge")
+        vm.sh(f"systemd-run -q --unit=pression -p OOMScoreAdjust=-1000 python3 /run/sonde.py pression {nom} teo")
+        p, debut, muet = {}, time.time(), 0
+        while not p.get("fini") and time.time() - debut < 600:
+            time.sleep(10); t = time.time()
+            m = re.search(r"(\{.*\})", vm.sh("cat /dev/shm/pression.json", 90))
+            muet = max(muet, round(time.time() - t))
+            p = json.loads(m[1]) if m else p
+        p["console_muette_s"] = muet
+        vm.capture(f"{nom}-pression")
+        resultats[nom]["pression"] = p
+        (SORTIE / "mesures.json").write_text(json.dumps(resultats, indent=1, ensure_ascii=False))
+        print("pression", json.dumps(p), flush=True)
+    ranger(vm, nom)

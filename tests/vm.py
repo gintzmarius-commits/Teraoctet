@@ -23,8 +23,8 @@ def charger(disque="vdb"):
 
 
 class VM:
-    def __init__(self, nom, extra="", disque=None, installe=False, uefi=False, options=(), taille=(L, H)):
-        self.nom, self.taille = nom, taille
+    def __init__(self, nom, extra="", disque=None, installe=False, uefi=False, options=(), taille=(L, H), ram="6G", compte="user"):
+        self.nom, self.taille, self.compte = nom, taille, compte
         self.qmp_f, self.ser_f = f"/tmp/{nom}.qmp", f"/tmp/{nom}.ser"
         demarrage = [] if installe else [
             "-kernel", str(next(MONTE.glob("live/vmlinuz*"))), "-initrd", str(next(MONTE.glob("live/initrd*"))),
@@ -36,7 +36,7 @@ class VM:
         if disque:
             demarrage += ["-drive", f"file={disque},format=qcow2,if=virtio"]
         self.p = subprocess.Popen([
-            "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "4", "-m", "6G", *demarrage,
+            "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "4", "-m", ram, *demarrage,
             "-device", f"virtio-vga,xres={taille[0]},yres={taille[1]}", "-display", "none", "-usb", "-device", "usb-tablet",
             "-nic", "user,model=virtio-net-pci", *options,
             "-qmp", f"unix:{self.qmp_f},server,nowait", "-serial", f"unix:{self.ser_f},server,nowait"])
@@ -91,7 +91,7 @@ class VM:
 
     def user(self, cmd):
         """Commande dans la session graphique de l'utilisateur."""
-        return self.sh("runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 "
+        return self.sh(f"runuser -u {self.compte} -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 "
                        f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus {cmd}")
 
     def lancer(self, app):
