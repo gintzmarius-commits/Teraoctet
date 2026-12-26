@@ -80,7 +80,8 @@ def temoin(compte, fichier):
 
 def reponses(fichier, depuis=0):
     v = [[float(x) for x in l.split()] for l in open(fichier) if l.count(" ") == 2]
-    v = [x[1] for x in v if x[0] >= depuis] or [0]
+    en_cours = time.monotonic() - v[-1][0] - v[-1][1] / 1000 - 0.1 if v else 0  # une question restee sans reponse compte aussi
+    v = [x[1] for x in v if x[0] + x[1] / 1000 >= depuis] + ([en_cours * 1000] if en_cours > 0.5 else []) or [0]
     return {"mediane_ms": round(statistics.median(v), 1), "pire_ms": round(max(v)), "mesures": len(v)}
 
 
@@ -101,10 +102,11 @@ def repos(dossier, compte):
     r["services"] = services
     r["demarrage"] = sh("systemd-analyze time").strip()
     j = sh("journalctl -b --no-pager -o short-monotonic")
-    instants = [re.search(r"\[\s*([\d.]+)\].*" + m, j) for m in (rf"session opened for user {compte}\b.*", "GNOME Shell started at")]
+    ouverte = re.search(rf"\[\s*([\d.]+)\].*session opened for user {compte}\b", j)
     session = re.findall(r"\[\s*([\d.]+)\][^\n]*GNOME Shell started at", j)
-    if instants[0] and session:
-        r["ouverture_session_s"] = round(float(session[-1]) - float(instants[0][1]), 1)
+    if ouverte and session:
+        r["ouverture_session_s"] = round(float(session[-1]) - float(ouverte[1]), 1)
+        r["ecran_connexion_s"] = round(float(session[0]), 1)  # depuis le debut du noyau
     paquets = sh("dpkg-query -W -f '${db:Status-Abbrev}|${Package}|${Version}|${Installed-Size}\n'").splitlines()
     r["paquets"] = sum(l.startswith("ii") for l in paquets)
     r["paquets_mo"] = sum(int(l.split("|")[3] or 0) for l in paquets if l.startswith("ii")) // 1024
@@ -168,11 +170,12 @@ def pression(dossier, compte):
         etat.with_suffix(".tmp").write_text(json.dumps(r)); etat.with_suffix(".tmp").rename(etat)
         return n - vivants
 
-    for n in range(1, 46):
+    debut = time.monotonic()
+    for n in range(1, 57):
         t = time.monotonic()
         subprocess.Popen(utilisateur(compte) + "systemd-run --user -q python3 /run/sonde.py bloc", shell=True)
         time.sleep(3)
-        if note(n, t) >= 4:  # le systeme sait se defendre : inutile d'insister
+        if note(n, t) >= 4 or t - debut > 420:  # le systeme sait se defendre : inutile d'insister
             break
     for _ in range(4):
         t = time.monotonic(); time.sleep(5); note(n, t)
@@ -182,6 +185,7 @@ def pression(dossier, compte):
     r["fini"] = True
     etat.write_text(json.dumps(r))
     (dossier / "pression.json").write_text(json.dumps(r, indent=1))
+    (dossier / "reponses.txt").write_text(pathlib.Path("/dev/shm/pression.txt").read_text())
     (dossier / "journal-pression.txt").write_text(sh("journalctl -b --no-pager | tail -3000"))
     return r
 

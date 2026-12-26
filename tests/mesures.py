@@ -2,6 +2,7 @@
 """Mesure ce que Teraoctet consomme avec 8 Go de RAM : sur la cle USB, puis installe.
 
 Installe, chaque chiffre est releve sur 3 demarrages, 2 minutes apres l'ouverture du bureau.
+Puis beaucoup d'applis et la RAM pleine, avec un disque ralenti : petit stockage soude (eMMC), puis vieux disque dur.
 Resume dans mesures.json, details dans un dossier par demarrage. Le travail dans la VM est fait par sonde.py.
 """
 import json, os, pathlib, re, subprocess, sys, time
@@ -53,9 +54,9 @@ sonder(vm, "repos", "cle")
 print(vm.sh("mkdir -p /m; mount /dev/vda1 /m && sed -i '/^\\s*linux/s/ quiet/ systemd.debug_shell=ttyS0 quiet/' /m/boot/grub/grub.cfg && grep -c debug_shell /m/boot/grub/grub.cfg; umount /m; sync"), flush=True)
 ranger(vm, "cle")
 
-# 2. Installe, trois demarrages.
-for i in (1, 2, 3):
-    nom = f"installe-{i}"
+# 2. Installe, trois demarrages, puis deux pour la RAM pleine.
+STOCKAGE = {"emmc": (150_000_000, 4000), "disque-dur": (100_000_000, 120)}  # octets et acces par seconde
+for nom in ("installe-1", "installe-2", "installe-3", *STOCKAGE):
     vm = machine(nom, installe=True, compte="teo")
     attendre(vm, "gnome-shell"); time.sleep(15)
     vm.touches("ret"); time.sleep(3)
@@ -63,19 +64,22 @@ for i in (1, 2, 3):
         vm.touches(c); time.sleep(0.15)
     vm.touches("ret")
     attendre(vm, "-u teo gnome-shell"); time.sleep(120); vm.capture(nom)
-    sonder(vm, "repos", nom)
-    if i == 3:
-        # 3. Beaucoup d'applis, puis la RAM pleine.
+    if nom not in STOCKAGE:
+        sonder(vm, "repos", nom)
+    else:
         sonder(vm, "charge", nom, 400); vm.capture(f"{nom}-charge")
+        debit, acces = STOCKAGE[nom]
+        vm.qmp("block_set_io_throttle", device="virtio0", bps=debit, bps_rd=0, bps_wr=0, iops=acces, iops_rd=0, iops_wr=0)
         vm.sh(f"systemd-run -q --unit=pression -p OOMScoreAdjust=-1000 python3 /run/sonde.py pression {nom} teo")
         p, debut, muet = {}, time.time(), 0
-        while not p.get("fini") and time.time() - debut < 600:
+        while not p.get("fini") and time.time() - debut < 700:
             time.sleep(10); t = time.time()
             m = re.search(r"(\{.*\})", vm.sh("cat /dev/shm/pression.json", 90))
             muet = max(muet, round(time.time() - t))
             p = json.loads(m[1]) if m else p
         p["console_muette_s"] = muet
         vm.capture(f"{nom}-pression")
+        vm.qmp("block_set_io_throttle", device="virtio0", bps=0, bps_rd=0, bps_wr=0, iops=0, iops_rd=0, iops_wr=0)
         resultats[nom]["pression"] = p
         (SORTIE / "mesures.json").write_text(json.dumps(resultats, indent=1, ensure_ascii=False))
         print("pression", json.dumps(p), flush=True)
