@@ -100,6 +100,7 @@ printer-driver-hpcups
 printer-driver-splix
 
 # Mots de passe et securite
+fwupd
 gnome-keyring
 libpam-gnome-keyring
 cracklib-runtime

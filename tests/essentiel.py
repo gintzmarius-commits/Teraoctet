@@ -3,6 +3,8 @@
 impression, veille, deux ecrans. Echoue si l'un manque."""
 import base64, sys, time
 
+from PIL import Image, ImageStat
+
 from vm import SORTIE, VM
 
 journal, rate = [], []
@@ -39,7 +41,7 @@ time.sleep(6)
 
 # La barre d'espace montre une image sans l'ouvrir.
 vm.user("cp /usr/share/backgrounds/teraoctet/aube.jpg /home/user/Images/"); vm.lancer("nautilus -s /home/user/Images/aube.jpg"); time.sleep(8); vm.touches("spc"); time.sleep(6); vm.capture("apercu")
-exige("apercu", vm.user("busctl --user -l --no-pager list | grep -c 'Nautilus''Previewer.*gjs' && echo APERCU''-LA"), "APERCU-LA")
+exige("apercu", vm.user("gdbus call --session --dest org.freedesktop.DBus --object-path / --method org.freedesktop.DBus.NameHasOwner org.gnome.NautilusPreviewer"), "(true,)")
 vm.touches("esc"); time.sleep(1); vm.touches("alt", "f4")
 
 exige("son", vm.user("wpctl status"), "[alsa]")
@@ -57,11 +59,17 @@ vm.lancer("gnome-control-center printers"); time.sleep(10); vm.capture("impriman
 vm.sh("pkill ippeveprinter"); time.sleep(150)
 exige("impression au repos", vm.sh("systemctl is-active cups.service cups.socket"), "inactive\r\nactive")
 
-# Veille de huit secondes.
+exige("journal", vm.sh("systemctl --failed --no-pager; journalctl -b --no-pager -o cat | grep -E 'JS ERROR|Traceback|Failed to load module|No such file.*(gst|spa)' -A4 | tail -40"), "0 loaded")
+vm.fin()
+
+# Veille de huit secondes. La carte graphique habituelle de la machine virtuelle ne se rallume pas : on en prend une autre.
+vm = VM("veille", carte="VGA")
+vm.pret(); time.sleep(30); vm.capture("avant-veille")
 vm.sh("rtcwake -m mem -s 8", 40); time.sleep(6); vm.souris(900, 600); vm.touches("spc"); time.sleep(6); vm.capture("apres-veille")
+image = Image.open(SORTIE / "apres-veille.png").convert("L")
+exige("ecran apres la veille", f"{image.size} {'ALLUME' if ImageStat.Stat(image).mean[0] > 30 else 'NOIR'}", "ALLUME")
 exige("veille", vm.sh("journalctl -b --no-pager -o cat | grep -E 'PM: suspend (entry|exit)'"), "PM: suspend exit")
 exige("bureau apres la veille", vm.user("gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion"), "'48")
-exige("journal", vm.sh("systemctl --failed --no-pager; journalctl -b --no-pager -o cat | grep -E 'JS ERROR|Traceback|Failed to load module|No such file.*(gst|spa)' -A4 | tail -40"), "0 loaded")
 vm.fin()
 
 vm = VM("deux-ecrans", options=["-device", "virtio-gpu-pci,id=ecran2,xres=1280,yres=720"])
