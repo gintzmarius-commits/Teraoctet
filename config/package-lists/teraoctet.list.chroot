@@ -32,6 +32,13 @@ gir1.2-adw-1
 gir1.2-flatpak-1.0
 gir1.2-nm-1.0
 
+# Zone externe : les .deb et .AppImage dans leur enclos (applis/externe.py)
+bubblewrap
+xdg-dbus-proxy
+mmdebstrap
+squashfs-tools
+flatpak-xdg-utils
+
 # Portails : choisir un fichier, partager l'ecran, imprimer depuis une appli Flathub
 xdg-desktop-portal
 xdg-desktop-portal-gnome

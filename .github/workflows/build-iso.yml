@@ -13,7 +13,7 @@ on:
         description: Pour l'essai "mesures", commandes a passer d'abord dans le systeme installe
         required: false
   push:
-    branches: [main, "4.3"]
+    branches: [main, "4.3", "4.4"]
 
 jobs:
   iso:

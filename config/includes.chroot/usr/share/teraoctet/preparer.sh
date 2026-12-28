@@ -47,7 +47,10 @@ for a in boutique parametres photos; do
   printf '#!/bin/sh\nexec python3 /usr/share/teraoctet/applis/%s.py "$@"\n' $a > /usr/bin/teraoctet-$a
   chmod 755 /usr/bin/teraoctet-$a
 done
+printf '#!/bin/sh\nexec /usr/bin/python3 -I /usr/share/teraoctet/applis/externe.py ouvre "$@"\n' > /usr/bin/teraoctet-externe
+chmod 755 /usr/bin/teraoctet-externe
 python3 -m compileall -q $T/applis
+update-mime-database /usr/share/mime
 python3 $T/raccourcis.py
 update-desktop-database -q /usr/share/applications || true
 
@@ -76,6 +79,6 @@ icon-theme='Teraoctet'
 font-name='Figtree 11'
 F
 ln -sf /run/teraoctet-ecran.xml /etc/xdg/monitors.xml
-chmod 755 /usr/libexec/teraoctet-graphismes /usr/libexec/teraoctet-ecran /usr/libexec/teraoctet-applis /usr/libexec/teraoctet-heure /usr/libexec/teraoctet-fenetres /usr/libexec/teraoctet-manettes /usr/libexec/teraoctet-memoire /usr/lib/live/config/9990-teraoctet-trousseau /etc/NetworkManager/dispatcher.d/50-teraoctet-heure
+chmod 755 /usr/libexec/teraoctet-graphismes /usr/libexec/teraoctet-ecran /usr/libexec/teraoctet-applis /usr/libexec/teraoctet-heure /usr/libexec/teraoctet-fenetres /usr/libexec/teraoctet-manettes /usr/libexec/teraoctet-externe /usr/libexec/teraoctet-memoire /usr/lib/live/config/9990-teraoctet-trousseau /etc/NetworkManager/dispatcher.d/50-teraoctet-heure
 rm -f /etc/dconf/db/local.d/50-leger
 dconf update

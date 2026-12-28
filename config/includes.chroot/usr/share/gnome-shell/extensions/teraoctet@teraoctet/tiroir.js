@@ -4,10 +4,11 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 import {Anim, borne, fige, vie} from './ressorts.js';
-import {T, image, trait} from './outils.js';
+import {T, image, menuAppli, trait} from './outils.js';
 
 const LARGE = 830, COLS = 6;
 const simple = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -30,6 +31,7 @@ export class Tiroir {
             this.panneau.add_child(a);
         this.fond.add_child(this.panneau);
         Main.uiGroup.insert_child_below(this.fond, dock.acteur);
+        this.menus = new PopupMenu.PopupMenuManager(this.fond);
 
         this.an = new Anim({pp: 0}, s => {
             const v = s.pp.v;
@@ -66,9 +68,22 @@ export class Tiroir {
             b.add_child(l);
             c.bouton = new St.Button({style_class: 'teraoctet-case', can_focus: true, track_hover: true, child: b, label_actor: l, x_expand: true});
             c.bouton.connect('clicked', () => this.lance(c));
+            c.bouton.connect('button-press-event', (_b, e) => e.get_button() === 3 ? this._menu(c) : Clutter.EVENT_PROPAGATE);
             c.bouton.connect('key-focus-in', () => ensureActorVisibleInScrollView(this.vue, c.bouton));
             c.bouton.connect('notify::hover', () => c.image.ease({translation_y: c.bouton.hover ? -3 : 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD}));
         }
+    }
+
+    _menu(c) {
+        const app = Shell.AppSystem.get_default().lookup_app(c.id);
+        if (app) {
+            this.menu?.destroy();
+            this.menu = menuAppli(c.bouton, St.Side.TOP, app);
+            this.menu.connect('activate', () => this.ferme());
+            this.menus.addMenu(this.menu);
+            this.menu.open();
+        }
+        return Clutter.EVENT_STOP;
     }
 
     _filtre() {
@@ -178,6 +193,7 @@ export class Tiroir {
 
     detruit() {
         this.ferme();
+        this.menu?.destroy();
         this.an.arrete();
         Shell.AppSystem.get_default().disconnectObject(this);
         St.Settings.get().disconnectObject(this);

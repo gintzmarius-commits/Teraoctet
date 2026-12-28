@@ -9,13 +9,13 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
-import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
+
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {Anim, borne, fige, reglages, vie} from './ressorts.js';
-import {LEGER, T, connue, gicon, image} from './outils.js';
+import {LEGER, T, connue, gicon, image, menuAppli} from './outils.js';
 
 const IC = 54, ECART = 11, HAUT = 11, COTE = 13, BAS = 17, MARGE = 12, SEP = 5.5, FUITE = 116;
 const FORMES = {'Teraoctet-ronde': 2.6, 'Teraoctet-carree': 5};
@@ -273,23 +273,17 @@ class Icone {
     menu_() {
         if (!this.menu) {
             if (this.app) {
-                this.menu = new AppMenu(this.bouton, St.Side.BOTTOM, {favoritesSection: true, showSingleWindows: true});
-                this.menu.setApp(this.app);
-                const nomme = () => {
-                    const garde = AppFavorites.getAppFavorites().isFavorite(this.app.get_id());
-                    this.menu._toggleFavoriteItem.label.text = garde ? T('Retirer du dock', 'Remove from Dock') : T('Garder dans le dock', 'Keep in Dock');
-                };
-                this.menu.connect('open-state-changed', (_m, o) => o && nomme());
+                this.menu = menuAppli(this.bouton, St.Side.BOTTOM, this.app);
             } else if (this._menu) {
                 this.menu = new PopupMenu.PopupMenu(this.bouton, .5, St.Side.BOTTOM);
                 for (const [t, f] of this._menu)
                     this.menu.addAction(t, f);
+                this.menu.actor.add_style_class_name('teraoctet-menu');
+                this.menu.actor.hide();
+                Main.uiGroup.add_child(this.menu.actor);
             } else {
                 return;
             }
-            this.menu.actor.add_style_class_name('teraoctet-menu');
-            this.menu.actor.hide();
-            Main.uiGroup.add_child(this.menu.actor);
             this.dock.menus.addMenu(this.menu);
         }
         this.dock.etiquette(null, this);

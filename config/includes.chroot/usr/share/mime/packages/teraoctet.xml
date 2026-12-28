@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Un .AppImage est un programme : Fichiers le lancerait directement. Avec ce type a part, il passe toujours par la Boutique, donc par l'enclos. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-teraoctet-appimage">
+    <comment>AppImage app</comment>
+    <comment xml:lang="fr">Appli AppImage</comment>
+    <glob weight="90" pattern="*.appimage"/>
+  </mime-type>
+</mime-info>

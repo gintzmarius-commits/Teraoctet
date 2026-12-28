@@ -146,7 +146,7 @@ FICHIERS = {
     "application-pdf": ("PDF", "#ef4444"), "x-office-document": ("DOC", "#1f6bff"), "x-office-spreadsheet text-csv": ("TAB", "#12a150"),
     "x-office-presentation": ("PRES", "#f0701e"), "application-x-cd-image application-x-iso": ("ISO", "#5b677b"),
     "package-x-generic application-zip application-x-compressed-tar": ("ZIP", "#b7791f"), "application-vnd.debian.binary-package application-x-deb": ("DEB", "#d81f5a"),
-    "text-html": ("WEB", "#17a5f5"), "text-x-script application-x-shellscript text-x-python": ("CODE", "#2b3344"), "application-x-executable": ("EXE", "#5b677b"),
+    "text-html": ("WEB", "#17a5f5"), "text-x-script application-x-shellscript text-x-python": ("CODE", "#2b3344"), "application-x-executable": ("EXE", "#5b677b"), "application-x-teraoctet-appimage": ("APP", "#d81f5a"),
     "image-x-generic": ("", "#22b39a", "image"), "audio-x-generic": ("", "#7a5cff", "note"), "video-x-generic": ("", "#f0446a", "film"), "font-x-generic": ("Aa", "#16202f"),
 }
 

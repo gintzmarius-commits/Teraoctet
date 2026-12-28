@@ -5,6 +5,10 @@ import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
+import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 const FR = GLib.get_language_names().some(l => l.startsWith('fr'));
 export const T = (fr, en) => FR ? fr : en;
 export const PARTAGE = '/usr/share/teraoctet';
@@ -52,6 +56,24 @@ export function image(source, taille, classe = 'teraoctet-image') {
     i.set_position(Math.round((taille - n) * S / 2), Math.round((taille - n) * S / 2));
     a.add_child(i);
     return a;
+}
+
+// Le menu d'une icône d'appli, dans le dock comme dans le tiroir.
+export function menuAppli(bouton, cote, app) {
+    const menu = new AppMenu(bouton, cote, {favoritesSection: true, showSingleWindows: true}), info = app.app_info;
+    menu.setApp(app);
+    menu.connect('open-state-changed', (_m, o) => {
+        if (o)
+            menu._toggleFavoriteItem.label.text = AppFavorites.getAppFavorites().isFavorite(app.get_id()) ? T('Retirer du dock', 'Remove from Dock') : T('Garder dans le dock', 'Keep in Dock');
+    });
+    // La Boutique s'en occupe, pour ses applis comme pour celles de la zone externe.
+    const cle = info?.get_string('X-Teraoctet-Externe') ?? info?.get_string('X-Flatpak');
+    if (cle)
+        menu.addAction(T('Désinstaller', 'Uninstall'), () => ouvre('org.teraoctet.Boutique.desktop', `enleve:${cle}`));
+    menu.actor.add_style_class_name('teraoctet-menu');
+    menu.actor.hide();
+    Main.uiGroup.add_child(menu.actor);
+    return menu;
 }
 
 export const appli = id => Shell.AppSystem.get_default().lookup_app(id);

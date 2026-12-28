@@ -1,0 +1,3 @@
+#!/bin/sh
+# Installe, retire et met a jour les .deb dans leur zone a part. Lance par la Boutique avec le mot de passe, et par la mise a jour quotidienne.
+exec /usr/bin/python3 -I /usr/share/teraoctet/applis/externe.py admin "$@"

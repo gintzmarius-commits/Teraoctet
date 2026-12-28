@@ -68,6 +68,7 @@ if len(sys.argv) == 5 and sys.argv[1] == "--indexe":
     indexe(*sys.argv[2:])
     sys.exit()
 
+import externe  # noqa: E402
 from commun import *  # noqa: E402
 import gi  # noqa: E402
 
@@ -154,6 +155,8 @@ def dit(e):
     """Une erreur en mots de tous les jours. Le detail technique va dans le journal."""
     if isinstance(e, Souci):
         return str(e)
+    if isinstance(e, externe.Souci):
+        return dit_externe(e)
     print("boutique :", repr(e), flush=True)
     if "space" in str(e):
         if os.path.exists("/run/live"):
@@ -173,6 +176,41 @@ def administrateur(*commande):
         raise RuntimeError(r.stderr)
 
 
+def zone_externe(avance, *args):
+    """Demande le mot de passe, puis change les .deb de la zone externe (voir externe.py)."""
+    p = subprocess.Popen(["pkexec", "/usr/libexec/teraoctet-externe", *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    souci = None
+    for l in p.stdout:
+        mot, _, suite = l.strip().partition(" ")
+        if mot == "AVANCE":
+            avance(min(99, int(suite)))
+        elif mot == "SOUCI":
+            souci = externe.Souci(*json.loads(suite))
+    code = p.wait()
+    if souci:
+        raise souci
+    if code in (126, 127):
+        raise RuntimeError("cancelled")
+    if code:
+        raise externe.Souci("echec")
+
+
+def dit_externe(e):
+    mot, detail = [*e.args, ""][:2]
+    print("boutique : zone externe :", mot, detail, flush=True)
+    return {
+        "format": T("Ce fichier est abîmé, ou trop ancien pour être lu. Télécharge-le à nouveau.", "This file is damaged, or too old to be read. Download it again."),
+        "processeur": T("Cette appli est faite pour un autre type de processeur. Cherche la version « x86_64 » ou « amd64 ».", "This app is made for another kind of processor. Look for the “x86_64” or “amd64” version."),
+        "pilote": T("C'est un pilote : il a besoin d'entrer dans le système, pas dans la zone à part.", "This is a driver: it has to go into the system, not the separate area."),
+        "sans-appli": T("Ce fichier n'ajoute aucune appli avec une fenêtre.", "This file does not add any app with a window."),
+        "ouverte": T("Ferme d'abord l'appli, puis réessaie.", "Close the app first, then try again."),
+        "depend": T(f"Il manque « {detail} », qui n'existe pas dans Debian 13. Cette appli est faite pour un autre système.", f"“{detail}” is missing and does not exist in Debian 13. This app is made for another system."),
+        "place": T("Plus assez de place en mode essai. Installe Teraoctet sur le disque pour ajouter cette appli.", "Not enough room in trial mode. Install Teraoctet on the disk to add this app.") if os.path.exists("/run/live")
+        else T("Il n'y a plus assez de place sur le disque.", "Not enough disk space."),
+        "reseau": T("Le téléchargement s'est arrêté. Vérifie ta connexion, puis réessaie.", "The download stopped. Check your connection, then try again."),
+    }.get(mot, T("Cette appli n'a pas voulu s'installer. Elle n'est peut-être pas faite pour Debian 13.", "This app could not be installed. It may not be made for Debian 13."))
+
+
 class Obtenir(Gtk.Button):
     """Installer, puis l'avancement qui remplit le bouton, puis Ouvrir."""
 
@@ -186,7 +224,8 @@ class Obtenir(Gtk.Button):
     def maj(self):
         p = self.fen.en_cours.get(self.ident)
         self.part = p or 0
-        self.set_label(f"{int(p)} %" if p is not None else T("Ouvrir", "Open") if self.ident in self.fen.installees else T("Installer", "Install"))
+        la = self.ident in self.fen.installees
+        self.set_label(f"{int(p)} %" if p is not None else T("Remplacer", "Replace") if la and self.ident in self.fen.fichiers else T("Ouvrir", "Open") if la else T("Installer", "Install"))
         self.queue_draw()
 
     def do_snapshot(self, s):
@@ -231,7 +270,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         super().__init__(application=app, title=T("Boutique", "Store"), default_width=px(1000), default_height=px(650))
         self.set_size_request(px(760), px(480))
         self.boutons, self.installees, self.en_cours = weakref.WeakSet(), {}, {}
-        self.applis, self.icones = {}, None
+        self.applis, self.icones, self.externes, self.fichiers = {}, None, {}, {}
         self.listes, self.rang, self.souci = None, {}, None
         self.file = queue.Queue()
         self.page, self.onglet, self.chemin = None, "decouvrir", []
@@ -269,13 +308,14 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     @staticmethod
     def _lit_installees():
         inst = Flatpak.Installation.new_system(None)
-        return {r.get_name(): (r.get_appdata_name() or r.get_name(), r.get_appdata_summary() or "", r.format_ref()) for r in inst.list_installed_refs_by_kind(Flatpak.RefKind.APP, None)}
+        r = {r.get_name(): (r.get_appdata_name() or r.get_name(), r.get_appdata_summary() or "", r.format_ref()) for r in inst.list_installed_refs_by_kind(Flatpak.RefKind.APP, None)}
+        return r | {k: (a["nom"], a["detail"] or T("Appli externe", "External app"), a) for k, a in externe.installees().items()}
 
     def _recoit_installees(self, r, e):
         if e:
             print("boutique :", e)
             return
-        self.installees = r
+        self.installees, self.externes = r, {i: v[2] for i, v in r.items() if ":" in i}
         for b in list(self.boutons):
             b.maj()
         if self.page == "installees":
@@ -417,6 +457,14 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     def clic(self, i):
         if i in self.en_cours:
             return
+        if i in self.fichiers:
+            self.confiance(self.fichiers[i])
+            return
+        if i in self.externes:
+            a = Gio.DesktopAppInfo.new_from_filename(externe.lanceur(self.externes[i]))
+            if a:
+                a.launch([], self.get_display().get_app_launch_context())
+            return
         if i in self.installees:
             a = Gio.DesktopAppInfo.new(i + ".desktop")
             if a:
@@ -455,22 +503,63 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         n.set_body(texte)
         self.get_application().send_notification(None, n)
 
+    def confiance(self, f):
+        """Avant un fichier qui ne vient pas de la Boutique : on dit ce qu'on sait, et l'utilisateur choisit."""
+        def reponse(_d, r):
+            if r == "oui":
+                self._met(f["cle"], lambda avance: zone_externe(avance, "pose", f["chemin"], f["origine"]) if f["genre"] == "deb" else externe.pose_appimage(f), fini)
+
+        def fini(e):
+            if not e:
+                self.fichiers.pop(f["cle"], None)
+                self._annonce(f["nom"])
+                if self.page == "fichier":
+                    self.montre(self.p_fiche(f["cle"]), 0)
+        site = T(f"Il vient de {f['origine']}.", f"It comes from {f['origine']}.") if f["origine"] else T("On ne sait pas de quel site il vient.", "We don't know which site it comes from.")
+        d = Adw.AlertDialog(heading=T("Tu fais confiance à ce fichier ?", "Do you trust this file?"),
+                            body=site + "\n" + T("Personne ne l'a vérifié pour toi. L'appli pourra lire et modifier tes documents et tes photos, et utiliser Internet.", "Nobody has checked it for you. The app will be able to read and change your documents and photos, and use the Internet."))
+        d.add_response("non", T("Annuler", "Cancel"))
+        d.add_response("oui", T("Installer", "Install"))
+        d.set_response_appearance("oui", Adw.ResponseAppearance.SUGGESTED)
+        d.connect("response", reponse)
+        d.present(self)
+
     def enleve(self, i):
-        d = Adw.AlertDialog(heading=T(f"Désinstaller {self.fiche_de(i)[0]} ?", f"Uninstall {self.fiche_de(i)[0]}?"), body=T("Tes fichiers personnels ne sont pas touchés.", "Your personal files are not touched."))
+        if i in self.externes and externe.ouverte(i):
+            self.infos.add_toast(Adw.Toast(title=dit(externe.Souci("ouverte"))))
+            return
+        d = Adw.AlertDialog(heading=T(f"Désinstaller {self.fiche_de(i)[0]} ?", f"Uninstall {self.fiche_de(i)[0]}?"), body=T("Tes fichiers personnels ne sont pas touchés.", "Your personal files are not touched.")
+                            + (T(" Les réglages de l'appli vont dans la corbeille.", " The app's settings go to the trash.") if i in self.externes else ""))
         d.add_response("non", T("Garder", "Keep"))
         d.add_response("oui", T("Désinstaller", "Uninstall"))
         d.set_response_appearance("oui", Adw.ResponseAppearance.DESTRUCTIVE)
-        d.connect("response", lambda _d, r: r == "oui" and self._transaction(i, lambda t: t.add_uninstall(self.installees[i][2]), lambda _e: self.rafraichit()))
+        def travail(avance):
+            zone_externe(avance, "retire", i.split(":")[1]) if i.startswith("deb:") else externe.retire_appimage(i.split(":")[1])
+            if os.path.exists(externe.maison(i)):
+                Gio.File.new_for_path(externe.maison(i)).trash(None)
+
+        def fini(e):
+            if not e and self.page == "fiche:" + i:
+                self.va_onglet("installees")
+            else:
+                self.rafraichit()
+        d.connect("response", lambda _d, r: r == "oui" and (self._met(i, travail, fini) if i in self.externes else self._transaction(i, lambda t: t.add_uninstall(self.installees[i][2]), lambda _e: self.rafraichit())))
         d.present(self)
 
     # --- Morceaux de page ---
-    def icone(self, i, taille):
+    def icone(self, i, taille, octets=None):
+        """octets : l'image d'une appli pas encore installee."""
         taille = px(taille)
         if self.theme.has_icon(i) and i in CHOIX:
             return Gtk.Image(icon_name=i, pixel_size=taille, css_classes=["icone"])
         o = Gtk.Overlay(child=Gtk.Image(icon_name="teraoctet-carreau", pixel_size=taille, css_classes=["icone"]), valign=Gtk.Align.CENTER)
-        png = f"{self.icones}/{i}.png"
-        dessus = Gtk.Image.new_from_file(png) if self.icones and os.path.exists(png) else Gtk.Image(icon_name=i if self.theme.has_icon(i) else "teraoctet-fen-symbolic")
+        png = self.externes[i]["image"] if i in self.externes else f"{self.icones}/{i}.png"
+        dessus = Gtk.Image.new_from_file(png) if os.path.exists(png) else Gtk.Image(icon_name=i if self.theme.has_icon(i) else "teraoctet-fen-symbolic")
+        if octets:
+            try:
+                dessus = Gtk.Image.new_from_paintable(Gdk.Texture.new_from_bytes(GLib.Bytes.new(octets)))
+            except GLib.Error as e:
+                print("boutique : icone :", e, flush=True)
         dessus.set_pixel_size(round(taille * .7))
         dessus.set_halign(Gtk.Align.CENTER)
         dessus.set_valign(Gtk.Align.CENTER)
@@ -687,13 +776,17 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             b.append(Gtk.ScrolledWindow(child=rang, vscrollbar_policy=Gtk.PolicyType.NEVER, margin_bottom=22))
         b.append(texte(long, "t18", wrap=True, max_width_chars=70, selectable=False))
         table = boite(vertical=True, margin_top=22, halign=Gtk.Align.START, width_request=560)
-        for c, v in ((T("Éditeur", "Publisher"), qui), (T("Licence", "Licence"), licence), ("Source", "Flathub")):
+        a = self.externes.get(i)
+        faits = ((T("Éditeur", "Publisher"), qui), (T("Licence", "Licence"), licence), ("Source", "Flathub")) if not a else (
+            ("Version", a["version"]), (T("Éditeur", "Publisher"), a["auteur"]), ("Source", a["origine"] or T("Un fichier téléchargé", "A downloaded file")),
+            (T("Mises à jour", "Updates"), T("Une fois par jour, si l'éditeur les propose", "Once a day, if the publisher offers them") if a["genre"] == "deb" else T("Télécharge le nouveau fichier et ouvre-le", "Download the new file and open it")))
+        for c, v in faits:
             if v:
                 table.append(boite(texte(c, "gris", width_request=120), texte(v, wrap=True, max_width_chars=48), classes=["fait"]))
         b.append(table)
         return defile(b, large=900), "fiche:" + i
 
-    # --- Fichiers telecharges : .deb et .flatpakref ---
+    # --- Fichiers telecharges : .deb, .AppImage et .flatpakref ---
     def va(self, arg, cl):
         if arg.startswith("appstream:"):
             self.montre(self.p_fiche(urllib.parse.urlparse(arg).netloc.removesuffix(".desktop") or arg.split(":")[1].strip("/")), 0)
@@ -701,37 +794,68 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             self.montre(self.p_fiche(os.path.basename(urllib.parse.urlparse(arg).path).removesuffix(".flatpakref")), 0)
         elif arg in self.onglets:
             self.va_onglet(arg)
-        elif arg.endswith((".deb", ".flatpakref")):
+        elif arg.startswith("enleve:"):  # le menu d'une icone
+            en_fond(self._lit_installees, lambda r, e: [self._recoit_installees(r, e), i := arg[7:], self.montre(self.p_fiche(i), 0), i in self.installees and self.enleve(i)])
+        elif arg.lower().endswith((".deb", ".appimage", ".flatpakref")):
             chemin = cl.create_file_for_arg(arg).get_path()
-            en_fond(lambda: self._lit_fichier(chemin), lambda r, e: self.montre(self.p_fichier(chemin, *(r or (os.path.basename(chemin), "", dit(e), ""))), 0))
+            en_fond(lambda: self._lit_fichier(chemin), lambda r, e: self.montre(self.p_illisible(chemin, e) if e else self.p_externe(r) if isinstance(r, dict) else self.p_fichier(chemin, *r), 0))
 
     @staticmethod
     def _lit_fichier(chemin):
-        if chemin.endswith(".deb"):
-            t = subprocess.run(["dpkg-deb", "-f", chemin, "Package", "Version", "Description"], capture_output=True, text=True, check=True).stdout
-            c = dict(l.split(": ", 1) for l in t.split("\n") if ": " in l and l[0] != " ")
-            return c["Package"], "Version " + c.get("Version", "?"), c.get("Description", ""), c["Package"]
+        if not chemin.endswith(".flatpakref"):
+            return externe.examine(chemin)
         k = GLib.KeyFile()
         k.load_from_file(chemin, 0)
         return k.get_string("Flatpak Ref", "Title") if k.has_key("Flatpak Ref", "Title") else k.get_string("Flatpak Ref", "Name"), "Flatpak", "", k.get_string("Flatpak Ref", "Name")
 
+    def p_illisible(self, chemin, e):
+        return vide(os.path.basename(chemin), dit(e)), "fichier"
+
+    def p_externe(self, f):
+        """La fenetre d'installation d'un .deb ou d'un .AppImage."""
+        i, la = f["cle"], self.externes.get(f["cle"])
+        mots = boite(texte(f["nom"], "t34", wrap=True), texte("  ·  ".join(x for x in (f["version"] and "Version " + f["version"], f["auteur"]) if x), "gris", wrap=True), vertical=True, espace=2, valign=Gtk.Align.CENTER, hexpand=True)
+        lignes = []
+        if f["refus"]:
+            lignes.append(ligne(T("Impossible dans la zone à part", "Not possible in the separate area"), dit(externe.Souci(f["refus"]))))
+        else:
+            self.fichiers[i] = f
+            mots.append(boite(Obtenir(self, i), margin_top=12))
+            if la:
+                lignes.append(ligne(T("Déjà installée", "Already installed"), "Version " + la["version"] if la["version"] else T("Tes réglages seront gardés.", "Your settings will be kept.")))
+            ou = T("Dans une zone à part, séparée du système.", "In an area of its own, separate from the system.")
+            if f["genre"] == "deb" and not os.path.isdir(externe.RACINE):
+                ou += T(" La première fois, Teraoctet la prépare : compte quelques minutes.", " The first time, Teraoctet gets it ready: allow a few minutes.")
+            lignes += [ligne(T("Où elle s'installe", "Where it goes"), ou),
+                       ligne(T("Ce qu'elle pourra utiliser", "What it can use"), T("Tes documents, tes photos, Internet, le son, le micro et la caméra. Pas tes mots de passe enregistrés, ni les réglages du système.", "Your documents, photos, the Internet, sound, microphone and camera. Not your saved passwords, nor the system settings."))]
+        lignes.insert(0, ligne(T("D'où vient ce fichier", "Where this file comes from"), f["origine"] or T("On ne sait pas. Installe-le seulement si tu fais confiance au site où tu l'as pris.", "We don't know. Only install it if you trust the site you got it from.")))
+        if f["service"] and not f["refus"]:
+            lignes.append(ligne(T("À savoir", "Good to know"), T("Une partie de cette appli est faite pour tourner en permanence dans le système. Dans la zone à part, cette partie ne marchera pas.", "Part of this app is meant to run all the time inside the system. In the separate area, that part will not work.")))
+        b = boite(boite(self.icone(i, 112, f["image"]), mots, espace=26, margin_top=14, margin_bottom=22), texte(f["detail"], "t18", wrap=True, max_width_chars=70, margin_bottom=18, visible=bool(f["detail"])), bloc(*lignes), vertical=True)
+        if f["service"] or f["refus"]:
+            b.append(bouton(T("Installer dans le système…", "Install into the system…"), "discret", lambda: self.systeme(f)))
+            b.get_last_child().set_halign(Gtk.Align.START)
+        return defile(b, large=760), "fichier"
+
+    def systeme(self, f):
+        """Pour un pilote, il n'y a pas d'autre moyen : il entre dans le systeme, avec tous les droits."""
+        d = Adw.AlertDialog(heading=T("Lui donner tous les droits ?", "Give it full rights?"),
+                            body=T("Dans le système, ce fichier peut tout changer sur ce PC, et l'empêcher de démarrer s'il est mal fait. Continue seulement si c'est un pilote pris sur le site du fabricant.", "Inside the system, this file can change anything on this PC, and stop it from starting if it is badly made. Only continue if it is a driver from the manufacturer's site."))
+        d.add_response("non", T("Annuler", "Cancel"))
+        d.add_response("oui", T("Installer dans le système", "Install into the system"))
+        d.set_response_appearance("oui", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def reponse(_d, r):
+            if r == "oui":
+                self.infos.add_toast(Adw.Toast(title=T("Installation en cours…", "Installing…"), timeout=4))
+                self._met("systeme", lambda _avance: administrateur("apt-get", "install", "-y", f["chemin"]), lambda e: e or self.infos.add_toast(Adw.Toast(title=T(f"{f['nom']} est installé.", f"{f['nom']} is installed."), timeout=12)))
+        d.connect("response", reponse)
+        d.present(self)
+
     def p_fichier(self, chemin, nom, version, detail, ident):
         def installe():
-            if chemin.endswith(".flatpakref"):
-                self._transaction(ident, lambda t: t.add_install_flatpakref(GLib.Bytes.new(open(chemin, "rb").read())), lambda e: e or self.montre(self.p_fiche(ident), 1))
-                return
-
-            def travail(_avance):
-                administrateur("apt-get", "install", "-y", chemin)
-            b.set_label(T("Installation…", "Installing…"))
-            b.set_sensitive(False)
-
-            def fini(e):
-                b.set_sensitive(bool(e))
-                b.set_label(T("Installer", "Install") if e else T("C'est installé", "Installed"))
-            self._met("deb:" + ident, travail, fini)
+            self._transaction(ident, lambda t: t.add_install_flatpakref(GLib.Bytes.new(open(chemin, "rb").read())), lambda e: e or self.montre(self.p_fiche(ident), 1))
         b = bouton(T("Installer", "Install"), "plein", installe)
-        b.set_sensitive(bool(ident))
         note = T("Ce fichier ne vient pas de la Boutique. Installe-le seulement si tu fais confiance au site d'où il vient.", "This file does not come from the Store. Only install it if you trust the site it came from.")
         im = Gtk.Image(icon_name="package-x-generic", pixel_size=px(112), css_classes=["icone"])
         c = boite(im, texte(nom, "t32", xalign=.5, wrap=True), texte(version, "gris", xalign=.5), texte(detail, xalign=.5, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=52, margin_top=6),
