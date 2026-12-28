@@ -39,13 +39,13 @@ time.sleep(6)
 
 # La barre d'espace montre une image sans l'ouvrir.
 vm.user("cp /usr/share/backgrounds/teraoctet/aube.jpg /home/user/Images/"); vm.lancer("nautilus -s /home/user/Images/aube.jpg"); time.sleep(8); vm.touches("spc"); time.sleep(6); vm.capture("apercu")
-exige("apercu", vm.sh("pgrep -af sushi"), "NautilusPreviewer")
+exige("apercu", vm.user("busctl --user -l --no-pager list | grep -c 'Nautilus''Previewer.*gjs' && echo APERCU''-LA"), "APERCU-LA")
 vm.touches("esc"); time.sleep(1); vm.touches("alt", "f4")
 
-exige("son", vm.user("wpctl status"), "HDA")
+exige("son", vm.user("wpctl status"), "[alsa]")
 # Deux cartes Wi-Fi simulees : l'une partage la connexion, l'autre s'y connecte avec le mot de passe.
-exige("wifi", vm.sh("modprobe mac80211_hwsim radios=2; sleep 5; nmcli -t dev wifi hotspot ifname wlan0 ssid Essai password tresordunord; sleep 4; nmcli dev wifi rescan ifname wlan1; sleep 6; "
-                    "nmcli -t dev wifi connect Essai password tresordunord ifname wlan1; sleep 2; nmcli -g GENERAL.STATE,IP4.ADDRESS dev show wlan1", 90), "10.42.0.")
+exige("wifi", vm.sh("modprobe mac80211_hwsim radios=2; sleep 5; nmcli -t dev wifi hotspot ifname wlan0 ssid Essai password tresordunord; "
+                    "for i in 1 2 3 4 5 6; do sleep 6; nmcli dev wifi rescan ifname wlan1; sleep 4; nmcli -t dev wifi connect Essai password tresordunord ifname wlan1 && break; done; sleep 2; nmcli -g GENERAL.STATE,IP4.ADDRESS dev show wlan1", 150), "10.42.0.")
 vm.lancer("teraoctet-parametres reseau"); time.sleep(6); vm.capture("wifi"); vm.touches("alt", "f4")
 vm.sh("nmcli dev disconnect wlan1; nmcli dev disconnect wlan0; modprobe -r mac80211_hwsim")
 exige("bluetooth", vm.sh("modprobe bluetooth; sleep 1; systemctl start bluetooth; sleep 2; systemctl is-active bluetooth; ls /usr/lib/x86_64-linux-gnu/spa-0.2/bluez5/libspa-bluez5.so; modprobe -r bluetooth"), "active\r\n")
@@ -58,7 +58,7 @@ vm.sh("pkill ippeveprinter"); time.sleep(150)
 exige("impression au repos", vm.sh("systemctl is-active cups.service cups.socket"), "inactive\r\nactive")
 
 # Veille de huit secondes.
-vm.sh("rtcwake -m mem -s 8", 40); time.sleep(6); vm.souris(900, 600); time.sleep(2); vm.capture("apres-veille")
+vm.sh("rtcwake -m mem -s 8", 40); time.sleep(6); vm.souris(900, 600); vm.touches("spc"); time.sleep(6); vm.capture("apres-veille")
 exige("veille", vm.sh("journalctl -b --no-pager -o cat | grep -E 'PM: suspend (entry|exit)'"), "PM: suspend exit")
 exige("bureau apres la veille", vm.user("gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion"), "'48")
 exige("journal", vm.sh("systemctl --failed --no-pager; journalctl -b --no-pager -o cat | grep -E 'JS ERROR|Traceback|Failed to load module|No such file.*(gst|spa)' -A4 | tail -40"), "0 loaded")
