@@ -374,8 +374,18 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     def _termine(self, ident, suite, erreur):
         self.en_cours.pop(ident, None)
         if erreur and "cancel" not in str(erreur).lower() and "not authorized" not in str(erreur).lower():
-            self.infos.add_toast(Adw.Toast(title=html.escape(dit(erreur)), timeout=12))
-        en_fond(self._lit_installees, lambda r, e: (self._recoit_installees(r, e), suite and suite(erreur)))
+            if self.get_visible():
+                self.infos.add_toast(Adw.Toast(title=html.escape(dit(erreur)), timeout=12))
+            else:
+                self._previent(self.fiche_de(ident)[0], dit(erreur))
+
+        def fin(r, e):
+            self._recoit_installees(r, e)
+            if suite:
+                suite(erreur)
+            if not self.en_cours and not self.get_visible():  # fermee pendant l'installation. Partir plus tot laisserait tourner deux programmes de Flatpak
+                self.close()
+        en_fond(self._lit_installees, fin)
 
     def _transaction(self, ident, prepare, suite=None, ref=None):
         """ref : l'appli a demander d'abord a Flathub ; rien pour une desinstallation."""
@@ -438,9 +448,12 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
 
     def _annonce(self, nom):
         if not self.is_active():
-            n = Gio.Notification.new(nom)
-            n.set_body(T("L'appli est installée.", "The app is installed."))
-            self.get_application().send_notification(None, n)
+            self._previent(nom, T("L'appli est installée.", "The app is installed."))
+
+    def _previent(self, titre, texte):
+        n = Gio.Notification.new(titre)
+        n.set_body(texte)
+        self.get_application().send_notification(None, n)
 
     def enleve(self, i):
         d = Adw.AlertDialog(heading=T(f"Désinstaller {self.fiche_de(i)[0]} ?", f"Uninstall {self.fiche_de(i)[0]}?"), body=T("Tes fichiers personnels ne sont pas touchés.", "Your personal files are not touched."))

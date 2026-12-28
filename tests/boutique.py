@@ -26,7 +26,7 @@ if GREFFE:
 exige("service de temps", vm.sh("systemctl is-active systemd-timesyncd; timedatectl; cat /etc/adjtime"), "active\r\n")
 
 # 1. Une horloge en retard, sans serveur de temps : la Boutique dit pourquoi, puis le PC se corrige des qu'il se reconnecte.
-vm.sh("systemctl stop systemd-timesyncd; date -s '2026-01-05 10:00'; systemctl mask --runtime teraoctet-heure.service")
+vm.sh("systemctl mask --runtime --now teraoctet-heure.service; systemctl stop systemd-timesyncd; date -s '2026-01-05 10:00'")
 vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(6); vm.clic(752, 443); time.sleep(9); vm.capture("a-horloge-fausse")
 vm.touches("alt", "f4")
 vm.sh("systemctl unmask --runtime teraoctet-heure.service; nmcli networking off; sleep 2; nmcli networking on; sleep 45", 90)
@@ -70,13 +70,15 @@ vm.lancer("teraoctet-boutique 'flatpak+https://dl.flathub.org/repo/appstream/org
 # 3. Flathub injoignable : un message clair.
 vm.sh("cp /etc/hosts /tmp/h; echo 127.0.0.1 dl.flathub.org >> /etc/hosts"); vm.clic(752, 443); time.sleep(8); vm.capture("d-flathub-coupe"); vm.sh("cat /tmp/h > /etc/hosts")
 
-# 4. Spotify, au clic, jusqu'a sa fenetre.
+# 4. Spotify, au clic, jusqu'a sa fenetre. La Boutique fermee en route finit l'installation, puis s'arrete.
 vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(5); vm.clic(752, 443); time.sleep(8); vm.capture("e-en-cours")
+vm.user("gapplication action org.teraoctet.Boutique ferme"); time.sleep(3); vm.capture("e-fermee-en-cours")
 for i in range(60):
     time.sleep(8)
     if "POSEE" in vm.sh("flatpak info com.spotify.Client >/dev/null 2>&1 && echo POS''EE", 15):
         break
-time.sleep(8); vm.capture("e-installee")
+time.sleep(8); exige("arret apres l'installation", vm.sh("pgrep -af applis/boutique.py || echo PAR''TIE"), "PARTIE")
+vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(6); vm.capture("e-installee")
 exige("spotify", vm.sh("flatpak info com.spotify.Client | head -12"), "app/com.spotify.Client")
 exige("cadre du bureau", vm.sh("cat /var/lib/flatpak/overrides/com.spotify.Client; ls /var/lib/flatpak/extension/*/*/*"), "sockets=x11;!wayland;")
 vm.clic(752, 443); time.sleep(25); vm.capture("e-spotify-ouvert")

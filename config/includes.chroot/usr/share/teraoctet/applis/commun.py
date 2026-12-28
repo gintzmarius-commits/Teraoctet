@@ -210,7 +210,10 @@ class Appli(Adw.Application):
         self.fen.present()
         return 0
 
-    def _fermee(self, *_):
+    def _fermee(self, fen):
+        if getattr(fen, "en_cours", None):  # la Boutique finit ce qu'elle installe, fenetre cachee, puis se ferme (voir _termine)
+            fen.set_visible(False)
+            return True
         self.fen = None
         return False
 
