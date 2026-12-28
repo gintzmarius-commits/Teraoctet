@@ -90,7 +90,7 @@ for _ in range(3):
 vm.capture("b9-apres")
 voir("firefox-esr", "c1-navigateur", 14, True); vm.touches("meta_l", "up"); time.sleep(2); vm.capture("c1-navigateur-plein"); fermer()
 voir("gnome-text-editor", "c2-notes"); voir("kgx", "c3-console")
-voir("gnome-calculator", "c4-calculatrice"); voir("gnome-clocks", "c5-horloge"); voir("gnome-calendar", "c6-calendrier", 8)
+voir("gnome-calculator", "c4-calculatrice")
 voir("gnome-control-center", "c7-centre", 6); fermer()
 vm.user("bash -c 'cp /usr/share/backgrounds/teraoctet/{aube,midi,nuit}.jpg ~/Images/; cp /usr/share/teraoctet/images/toile.jpg ~/Images/'"); time.sleep(1)
 voir("teraoctet-photos", "c8-photos", 6, True); vm.clic(611, 362); time.sleep(2); vm.capture("c9-photo"); fermer()

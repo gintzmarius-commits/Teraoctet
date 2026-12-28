@@ -1,3 +1,6 @@
+# build.sh refuse les paquets "recommandes" : tout ce qui sert est ecrit ici.
+# Pour voir ce qui manque ou ce qui est en trop : MESURES.md, "Paquets".
+
 # Bureau GNOME minimal (pas le meta-paquet "gnome" : trop lourd)
 gdm3
 gnome-shell
@@ -6,18 +9,17 @@ gnome-control-center
 gnome-shell-extension-appindicator
 xdg-user-dirs-gtk
 dconf-cli
+libgtk-3-bin
+libgtk-4-bin
+iso-codes
 
 # Applis de base
 nautilus
 gnome-console
 gnome-text-editor
-gnome-system-monitor
 gnome-calculator
-gnome-clocks
-gnome-calendar
 loupe
 papers
-xdg-desktop-portal-gnome
 firefox-esr
 firefox-esr-l10n-fr
 
@@ -30,32 +32,134 @@ gir1.2-adw-1
 gir1.2-flatpak-1.0
 gir1.2-nm-1.0
 
-# Systeme
+# Portails : choisir un fichier, partager l'ecran, imprimer depuis une appli Flathub
+xdg-desktop-portal
+xdg-desktop-portal-gnome
+xdg-desktop-portal-gtk
+
+# Apercu (barre d'espace), miniatures, correcteur d'orthographe
+gnome-sushi
+libgdk-pixbuf2.0-bin
+librsvg2-common
+poppler-data
+hunspell-fr
+hunspell-en-us
+
+# Son et video ; plugins-bad : enregistrer l'ecran avec la carte graphique
+pipewire-audio
+pipewire-pulse
+wireplumber
+rtkit
+alsa-ucm-conf
+libcanberra-pulse
+libavcodec61
+gstreamer1.0-libav
+gstreamer1.0-gl
+gstreamer1.0-plugins-bad
+
+# Pilotes graphiques et video
+mesa-vulkan-drivers
+mesa-va-drivers
+va-driver-all
+intel-media-va-driver
+i965-va-driver
+xserver-xorg
+xserver-xorg-legacy
+xauth
+gnome-session-xsession
+
+# Wi-Fi, partage de connexion, cle 4G
 network-manager
+network-manager-l10n
+wpasupplicant
+dnsmasq-base
+modemmanager
+mobile-broadband-provider-info
+usb-modeswitch
+ppp
+libnss-myhostname
+ca-certificates
+
+# Bluetooth
+bluez
+libspa-0.2-bluetooth
+gnome-bluetooth-sendto
+
+# Impression : ne tourne que pendant qu'on imprime. Imprimantes recentes sans pilote, et pilotes des anciennes.
+cups
+cups-pk-helper
+system-config-printer-common
+avahi-daemon
+libnss-mdns
+ipp-usb
+printer-driver-brlaser
+printer-driver-escpr
+printer-driver-gutenprint
+printer-driver-hpcups
+printer-driver-splix
+
+# Mots de passe et securite
+gnome-keyring
+libpam-gnome-keyring
+cracklib-runtime
+p11-kit
+polkitd
+apparmor
+openssh-client
+
+# Accessibilite, position (theme sombre a la tombee de la nuit)
+at-spi2-core
+geoclue-2.0
+
+# Materiel : energie, orientation de l'ecran, deux cartes graphiques, Thunderbolt, telephones, disques
+power-profiles-daemon
+iio-sensor-proxy
+switcheroo-control
+bolt
+usbmuxd
+libmtp-runtime
+ntfs-3g
+exfatprogs
+dosfstools
+btrfs-progs
+
+# Memoire : une partie de la RAM compressee, et une garde quand elle est pleine
+systemd-zram-generator
+systemd-oomd
+
+# Systeme
 systemd-timesyncd
 unattended-upgrades
-pipewire-audio
-wireplumber
-bluez
 locales
 sudo
+perl
+unzip
+zstd
+uuid-runtime
 plymouth
 plymouth-themes
 plymouth-label
 
-# Manettes de jeu, pour Steam
-steam-devices
-
-# Polices (Figtree est dans le projet)
+# Polices (Figtree est dans le projet) ; Droid : chinois, japonais, coreen
 fonts-cascadia-code
 fonts-noto-color-emoji
+fonts-dejavu
+fonts-droid-fallback
 
-# Installeur graphique, et de quoi afficher ses pages
+# Cle USB, installeur graphique, et de quoi afficher ses pages
+live-tools
+user-setup
+squashfs-tools
 calamares
 calamares-settings-debian
 qml-module-qtquick2
 qml-module-qtquick-window2
 libqt5svg5
+qt6-wayland
+qt6-svg-plugins
+qt6-qpa-plugins
+qt6-translations-l10n
+qttranslations5-l10n
 
 # Outils de construction (retires a la fin du hook)
 git

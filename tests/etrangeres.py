@@ -37,7 +37,7 @@ APPLIS = sys.argv[5].split() if len(sys.argv) > 5 and "." in sys.argv[5] else (
     "com.discordapp.Discord com.spotify.Client").split()
 SANS_QUESTION = {a: " --no-first-run --no-default-browser-check" for a in ("com.google.Chrome", "com.brave.Browser", "com.microsoft.Edge")}
 # Au demarrage, ces droits sont deja poses.
-note("manettes", vm.sh("dpkg -l steam-devices | tail -1; udevadm control --reload; modprobe uinput; udevadm trigger -s misc; sleep 3; getfacl /dev/uinput 2>/dev/null || ls -l /dev/uinput"))
+note("manettes", vm.sh("/usr/libexec/teraoctet-manettes 2>&1 | tail -2; dpkg -l steam-devices | tail -1; udevadm control --reload; modprobe uinput; udevadm trigger -s misc; sleep 3; getfacl /dev/uinput 2>/dev/null || ls -l /dev/uinput"))
 for a in APPLIS:
     r = vm.sh(f"flatpak install --system -y --noninteractive flathub {a} 2>&1 | tail -2; flatpak info --show-permissions {a} | grep sockets", 500)
     note("pose " + a, r)

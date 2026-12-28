@@ -87,7 +87,7 @@ floating-sheet > sheet, dialog.floating sheet { border-radius: 28px; }
 /* Fichiers : le chemin et la recherche. */
 #NautilusPathBar, #NautilusQueryEditor { background-color: var(--creux); border-radius: 99px; }
 
-/* Onglets du haut (Horloges, Agenda) */
+/* Onglets du haut */
 viewswitcher button.toggle { border-radius: 99px; }
 viewswitcher button.toggle:hover { background-color: var(--creux); }
 viewswitcher button.toggle:checked, viewswitcher button.toggle:checked:hover { background-color: var(--choix); color: var(--accent-color); }

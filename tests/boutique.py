@@ -81,6 +81,23 @@ exige("spotify", vm.sh("flatpak info com.spotify.Client | head -12"), "app/com.s
 exige("cadre du bureau", vm.sh("cat /var/lib/flatpak/overrides/com.spotify.Client; ls /var/lib/flatpak/extension/*/*/*"), "sockets=x11;!wayland;")
 vm.clic(752, 443); time.sleep(25); vm.capture("e-spotify-ouvert")
 exige("spotify tourne", vm.user("flatpak ps --columns=application"), "com.spotify.Client\r\n")
+
+# 5. Steam propose le complement des manettes. Puis on ferme tout : au bout de quelques minutes, plus rien ne doit tourner.
+vm.user("flatpak kill com.spotify.Client"); time.sleep(3)
+vm.lancer("teraoctet-boutique appstream://com.valvesoftware.Steam"); time.sleep(5); vm.clic(752, 443); time.sleep(3); vm.capture("f-manettes")
+vm.touches("tab"); time.sleep(.5); vm.touches("ret"); time.sleep(4); vm.capture("f-manettes-suite")
+for c in "live":  # mot de passe de la cle USB, s'il est demande
+    vm.touches(c); time.sleep(.2)
+vm.touches("ret"); time.sleep(45); vm.capture("f-steam")
+exige("manettes", vm.sh("ls /usr/share/doc/steam-devices /usr/lib/udev/rules.d | grep -i steam; ls -l /dev/uinput"), "steam-input")
+vm.user("gapplication action org.teraoctet.Boutique ferme"); fermee = time.time()
+while time.time() - fermee < 900:
+    reste = vm.sh("pgrep -af 'flatpak|bwrap|boutique|revokefs|apt-get' | grep -v pgrep; echo FIN-LISTE")
+    print(round(time.time() - fermee), "s :", reste, flush=True)
+    if len(reste.strip().splitlines()) <= 2:
+        break
+    time.sleep(60)
+exige(f"Boutique fermee, {round(time.time() - fermee)} s apres", vm.sh("pgrep -af 'flatpak|bwrap|boutique|revokefs|apt-get' | grep -v pgrep || echo RIEN''-NE-TOURNE"), "RIEN-NE-TOURNE")
 note("journal", vm.sh("journalctl -b --no-pager -o cat | grep -E '^boutique|Traceback|JS ERROR|Gtk-CRITICAL|Gtk-WARNING' -A6 | tail -60"))
 (SORTIE / "journal.txt").write_text("\n".join(journal).replace("\r", "")); vm.fin()
 print("RATE :", rate or "rien")

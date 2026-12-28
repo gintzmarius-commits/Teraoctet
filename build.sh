@@ -14,6 +14,7 @@ lb config \
   --distribution trixie \
   --archive-areas "main contrib non-free non-free-firmware" \
   --debian-installer none \
+  --apt-recommends false \
   --firmware-chroot true \
   --firmware-binary true \
   --iso-application "Teraoctet" \

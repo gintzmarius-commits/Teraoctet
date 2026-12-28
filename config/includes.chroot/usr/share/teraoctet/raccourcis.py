@@ -3,7 +3,7 @@ import pathlib
 import re
 
 ICI, LA = pathlib.Path("/usr/share/applications"), pathlib.Path("/usr/local/share/applications")
-NOMS = {"firefox-esr": ("Navigateur", "Browser"), "org.gnome.TextEditor": ("Notes", "Notes"), "org.gnome.SystemMonitor": ("Moniteur", "Monitor"), "org.gnome.Papers": ("Documents", "Documents"), "org.gnome.Settings": ("Tous les réglages", "All settings"),
+NOMS = {"firefox-esr": ("Navigateur", "Browser"), "org.gnome.TextEditor": ("Notes", "Notes"), "org.gnome.Papers": ("Documents", "Documents"), "org.gnome.Settings": ("Tous les réglages", "All settings"),
         "calamares-install-debian": ("Installer Teraoctet", "Install Teraoctet")}
 # Remplaces par nos applis, ou outils sans interet dans le panneau.
 CACHES = {"org.gnome.Settings", "org.gnome.Loupe", "org.gnome.Extensions", "nm-connection-editor", "org.gnome.Software", "org.gnome.Tour", "yelp", "im-config", "software-properties-gtk",

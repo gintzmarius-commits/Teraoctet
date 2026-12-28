@@ -106,13 +106,13 @@ film("lente-3-rouge", lambda: vm.clic(486, 235), 12)
 vm.capture("lente-apres-rouge")
 # La taille de chaque appli du systeme a sa premiere ouverture : elle part dans l'ISO (usr/share/teraoctet/fenetres.json).
 note("applis", vm.sh("ls /usr/share/applications"))
-for a in ("org.gnome.Nautilus", "org.teraoctet.Boutique", "org.teraoctet.Photos", "org.gnome.Calculator", "org.gnome.Console", "org.teraoctet.Parametres", "org.gnome.clocks", "org.gnome.Calendar",
-          "org.gnome.Papers", "org.gnome.SystemMonitor", "org.gnome.Settings", "org.gnome.Loupe"):
+for a in ("org.gnome.Nautilus", "org.teraoctet.Boutique", "org.teraoctet.Photos", "org.gnome.Calculator", "org.gnome.Console", "org.teraoctet.Parametres",
+          "org.gnome.Papers", "org.gnome.Settings", "org.gnome.Loupe"):
     vm.lancer(f"sh -c 'gio launch /usr/share/applications/{a}.desktop; sleep 60'"); time.sleep(17)
-    if a == "org.gnome.Calendar":
+    if a == "org.gnome.Papers":
         vm.capture("plusieurs")
 note("tailles", vm.sh("cat /home/user/.cache/teraoctet/fenetres.json"))
-vm.sh("pkill -u user -f 'nautilus|boutique|loupe|calculator|kgx|control-center|clocks|calendar|papers|system-monitor|firefox'"); time.sleep(4)
+vm.sh("pkill -u user -f 'nautilus|boutique|loupe|calculator|kgx|control-center|papers|firefox'"); time.sleep(4)
 vm.user("gsettings reset org.gnome.shell favorite-apps"); time.sleep(12)
 if "--court" not in sys.argv:
     for c in ("calme", "rebond"):

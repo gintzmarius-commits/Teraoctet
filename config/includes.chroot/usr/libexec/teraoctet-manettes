@@ -1,0 +1,9 @@
+#!/bin/sh
+# Pose le complement de Steam pour les manettes, et l'active sans redemarrer. Lance par la Boutique.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get install -y -q steam-devices
+modprobe uinput || true
+udevadm control --reload
+udevadm trigger -s misc -s hidraw -s input

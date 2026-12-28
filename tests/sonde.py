@@ -87,7 +87,7 @@ def reponses(fichier, depuis=0):
 
 def repos(dossier, compte):
     r = {"memoire": memoire(), "processeur_pct": occupation(20)}
-    (dossier / "free.txt").write_text(sh("free -m; swapon --show"))
+    (dossier / "free.txt").write_text(sh("free -m; swapon --show; zramctl; sysctl vm.swappiness vm.page-cluster; oomctl"))
     p = processus()
     r["processus"], r["nombre_processus"], r["somme_processus"] = p[:20], len(p), round(sum(x["mo"] for x in p))
     (dossier / "processus.json").write_text(json.dumps(p, indent=1, ensure_ascii=False))

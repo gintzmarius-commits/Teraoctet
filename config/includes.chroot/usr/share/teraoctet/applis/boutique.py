@@ -164,6 +164,15 @@ def dit(e):
     return T("Ça n'a pas marché. Réessaie dans un moment.", "That did not work. Try again in a moment.")
 
 
+def administrateur(*commande):
+    """Une commande qui demande le mot de passe."""
+    r = subprocess.run(["pkexec", *commande], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if r.returncode == 126 or r.returncode == 127 and "authorized" in r.stderr:
+        raise RuntimeError("cancelled")
+    if r.returncode:
+        raise RuntimeError(r.stderr)
+
+
 class Obtenir(Gtk.Button):
     """Installer, puis l'avancement qui remplit le bouton, puis Ouvrir."""
 
@@ -406,7 +415,21 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
                 lance("flatpak", "run", i)
             return
         ref = self.applis.get(i, {}).get("ref") or f"app/{i}/{Flatpak.get_default_arch()}/stable"
-        self._transaction(i, lambda t: t.add_install("flathub", ref, None), lambda e: e or self._annonce(self.fiche_de(i)[0]), ref)
+        pose = lambda: self._transaction(i, lambda t: t.add_install("flathub", ref, None), lambda e: e or self._annonce(self.fiche_de(i)[0]), ref)
+        if i == "com.valvesoftware.Steam" and not os.path.exists("/usr/share/doc/steam-devices"):
+            self.manettes(pose)
+        else:
+            pose()
+
+    def manettes(self, suite):
+        """Le complement que Steam demande pour les manettes : pose seulement chez ceux qui jouent avec."""
+        d = Adw.AlertDialog(heading=T("Tu joues à la manette ?", "Do you play with a controller?"), body=T("Steam a besoin d'un petit complément pour bien la reconnaître. Ton mot de passe te sera demandé.", "Steam needs a small add-on to recognise it properly. You will be asked for your password."))
+        d.add_response("non", T("Non merci", "No thanks"))
+        d.add_response("oui", T("Ajouter", "Add"))
+        d.set_response_appearance("oui", Adw.ResponseAppearance.SUGGESTED)
+        d.set_close_response("non")
+        d.connect("response", lambda _d, r: (r == "oui" and self._met("manettes", lambda _avance: administrateur("/usr/libexec/teraoctet-manettes")), suite()))
+        d.present(self)
 
     def _annonce(self, nom):
         if not self.is_active():
@@ -681,11 +704,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
                 return
 
             def travail(_avance):
-                r = subprocess.run(["pkexec", "apt-get", "install", "-y", chemin], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-                if r.returncode == 126 or r.returncode == 127 and "authorized" in r.stderr:
-                    raise RuntimeError("cancelled")
-                if r.returncode:
-                    raise RuntimeError(r.stderr)
+                administrateur("apt-get", "install", "-y", chemin)
             b.set_label(T("Installation…", "Installing…"))
             b.set_sensitive(False)
 

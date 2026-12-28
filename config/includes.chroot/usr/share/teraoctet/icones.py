@@ -32,8 +32,6 @@ def st(d, c, w):
 
 
 GRILLE = "".join(f'<circle cx="{x}" cy="{y}" r="6.2" fill="{"#ff9d0a" if x == y == 50 else "#1f6bff"}"/>' for y in (30, 50, 70) for x in (30, 50, 70))
-JOURS = "".join(f'<circle cx="{26 + 12 * c}" cy="{49 + 13 * r}" r="4.1" fill="{"#ff7a3d" if (r, c) == (1, 2) else "#16202f"}" fill-opacity="{1 if (r, c) == (1, 2) else .82}"/>'
-                for r in range(3) for c in range(5) if (r, c) not in ((0, 0), (2, 4)))
 DAMIER = "".join(f'<path d="M{33 + c * 11} {25 + r * 11}h11v11h-11z"/>' for r in range(3) for c in range(4) if not (r + c) % 2)
 PELLICULE = "".join(f'<path d="M{x} {y}h7v6h-7z"/>' for x in (26, 67) for y in (35, 47, 59))
 HELICE = "".join(f'<path transform="rotate({a} 50 50)" d="M50 50a12 12 0 1 1 11-17" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>' for a in (0, 120, 240))
@@ -48,14 +46,11 @@ APPLIS = {
     "org.gnome.Calculator accessories-calculator": ("#3a4150", "#1f242e", '<g fill="#fff" fill-opacity=".14"><rect x="21" y="21" width="27" height="27" rx="10"/><rect x="52" y="21" width="27" height="27" rx="10"/><rect x="21" y="52" width="27" height="27" rx="10"/></g><rect x="52" y="52" width="27" height="27" rx="10" fill="#ff9a1f"/>' + st("M34.500 28.500v12M28.500 34.500h12M59.500 34.500h12M30.300 61.300l8.500 8.500M38.800 61.300l-8.500 8.500M59.500 62h12M59.500 69h12", "#fff", 4.4)),
     "org.teraoctet.Parametres org.gnome.Settings preferences-system": ("#8d99ad", "#5b677b", f'<path d="{roue()}M50 40.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19z" fill="url(#gw)" fill-rule="evenodd"/>'),
     "org.gnome.Console utilities-terminal": ("#2b3344", "#0f131c", st("M28 35l15 15-15 15", "#58e39a", 7.5) + st("M51 66h21", "#fff", 7.5)),
-    "org.gnome.Calendar x-office-calendar": ("#ffffff", "#eef2f8", '<rect width="100" height="33" fill="#12b3a4"/>' + st("M33 13v11M67 13v11", "#fff", 5.5) + JOURS),
-    "org.gnome.clocks": ("#dfe5ee", "#b9c3d3", '<circle cx="50" cy="50" r="33" fill="#fff"/>' + st("M50 52L37 40", "#16202f", 5.5) + st("M50 52L66 31", "#1f6bff", 4) + '<circle cx="50" cy="52" r="4" fill="#16202f"/>'),
     "user-trash user-trash-full": ("#f6f8fb", "#d3dae6", st("M29 35h42M43 35v-5q0-3 3-3h8q3 0 3 3v5", "#5b677b", 5.4) + '<path d="M32.500 41.500h35l-2.600 29q-.5 6-6.400 6h-17q-5.900 0-6.400-6z" fill="#5b677b"/>' + st("M45 50l.8 17M55 50l-.8 17", "#dfe5ee", 4)),
     "teraoctet-applis view-app-grid": ("#ffffff", "#e9eff8", GRILLE),
     "teraoctet calamares install-debian start-here distributor-logo": ("#4cb4ff", "#0b57e6", '<path d="M27 28.500h46M50 28.500V73" stroke="#fff" stroke-width="12.5" stroke-linecap="round" fill="none"/>'),
     "org.gnome.Loupe": ("#34d3b0", "#0f9f8c", '<rect x="21" y="27" width="58" height="46" rx="11" fill="url(#gw)"/><circle cx="62" cy="41" r="5" fill="#ffb11a"/><path d="M27 67l14-17q3-3.400 6 0l8 9.500 4-4.500q3-3.200 6 0l9 12z" fill="#0f9f8c"/>'),
     "org.gnome.Papers org.gnome.Evince": ("#ff6b6b", "#dc2f3c", '<path d="M33 20h24l16 16v36q0 8-8 8H33q-8 0-8-8V28q0-8 8-8z" fill="url(#gw)"/><path d="M57 20l16 16H62q-5 0-5-5z" fill="#f7b5b9"/>' + st("M37 47h26M37 57h26M37 67h14", "#e8505b", 4.6)),
-    "org.gnome.SystemMonitor utilities-system-monitor": ("#2b3344", "#0f131c", st("M19 53h13l8-22 13 42 9-27 5 7h14", "#3fd0ff", 6)),
     # Applis courantes de la Boutique, redessinees dans la meme forme.
     "org.videolan.VLC vlc": ("#ffffff", "#f1f3f7", '<path d="M45.500 20h9L70 66H30z" fill="#ff8a00"/><path d="M41.200 33h17.600l3.300 9.500H37.900zM35 51.500h30l3 9H32z" fill="#fff"/><path d="M26 65h48l5 12q1.300 4-3 4H24q-4.300 0-3-4z" fill="#ff7300"/>'),
     "org.libreoffice.LibreOffice org.libreoffice.LibreOffice.startcenter libreoffice-startcenter": ("#2fc34a", "#0e9130", '<path d="M31 20h25l16 16v38q0 6-6 6H31q-6 0-6-6V26q0-6 6-6z" fill="url(#gw)"/><path d="M56 20l16 16H60q-4 0-4-4z" fill="#0e9130" opacity=".55"/>' + st("M36 48h26M36 58h26M36 68h15", "#2fae47", 4.6)),
