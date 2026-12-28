@@ -395,7 +395,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
                 p.connect("changed", lambda p: avance(min(99, 100 * (sum(poids[:n]) + poids[n] * p.get_progress() / 100) / sum(poids))))
             t.connect("new-operation", nouvelle)
             t.connect("ready", lambda _t: True)
-            t.connect("operation-error", lambda _t, _o, _e, d: bool(d & Flatpak.TransactionErrorDetails.NON_FATAL))
+            t.connect("operation-error", lambda _t, _o, _e, d: bool(int(d) & 1))  # 1 : sans consequence, on continue (Python ne connait pas ce nom)
             t.run(None)
         self._met(ident, travail, suite)
 
@@ -423,12 +423,17 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
 
     def manettes(self, suite):
         """Le complement que Steam demande pour les manettes : pose seulement chez ceux qui jouent avec."""
+        def reponse(_d, r):
+            if r == "oui":
+                self._met("manettes", lambda _avance: administrateur("/usr/libexec/teraoctet-manettes"))
+            if r in ("oui", "non"):
+                suite()
         d = Adw.AlertDialog(heading=T("Tu joues à la manette ?", "Do you play with a controller?"), body=T("Steam a besoin d'un petit complément pour bien la reconnaître. Ton mot de passe te sera demandé.", "Steam needs a small add-on to recognise it properly. You will be asked for your password."))
         d.add_response("non", T("Non merci", "No thanks"))
         d.add_response("oui", T("Ajouter", "Add"))
         d.set_response_appearance("oui", Adw.ResponseAppearance.SUGGESTED)
-        d.set_close_response("non")
-        d.connect("response", lambda _d, r: (r == "oui" and self._met("manettes", lambda _avance: administrateur("/usr/libexec/teraoctet-manettes")), suite()))
+        d.set_default_response("oui")
+        d.connect("response", reponse)  # fermer la question sans choisir n'installe rien
         d.present(self)
 
     def _annonce(self, nom):

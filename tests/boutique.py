@@ -85,19 +85,24 @@ exige("spotify tourne", vm.user("flatpak ps --columns=application"), "com.spotif
 # 5. Steam propose le complement des manettes. Puis on ferme tout : au bout de quelques minutes, plus rien ne doit tourner.
 vm.user("flatpak kill com.spotify.Client"); time.sleep(3)
 vm.lancer("teraoctet-boutique appstream://com.valvesoftware.Steam"); time.sleep(5); vm.clic(752, 443); time.sleep(3); vm.capture("f-manettes")
-vm.touches("tab"); time.sleep(.5); vm.touches("ret"); time.sleep(4); vm.capture("f-manettes-suite")
+vm.touches("esc"); time.sleep(5); vm.capture("f-manettes-echap")  # fermer la question n'installe rien
+exige("question fermee", vm.sh("ls -d /var/lib/flatpak/app/com.valvesoftware.Steam /var/lib/flatpak/repo/refs/remotes/flathub/app/com.valvesoftware.Steam 2>&1 | grep -c 'No such'"), "\n2")
+vm.clic(752, 443); time.sleep(3); vm.touches("ret"); time.sleep(4); vm.capture("f-manettes-suite")
 for c in "live":  # mot de passe de la cle USB, s'il est demande
     vm.touches(c); time.sleep(.2)
 vm.touches("ret"); time.sleep(45); vm.capture("f-steam")
 exige("manettes", vm.sh("ls /usr/share/doc/steam-devices /usr/lib/udev/rules.d | grep -i steam; ls -l /dev/uinput"), "steam-input")
-vm.user("gapplication action org.teraoctet.Boutique ferme"); fermee = time.time()
+vm.user("gapplication action org.teraoctet.Boutique ferme"); fermee = time.time(); time.sleep(5); vm.capture("g-fermee")
+# flatpak-session-helper vient de Spotify, pas de la Boutique : Flatpak le garde jusqu'a la fin de la session. On note son poids.
+note("auxiliaire de Flatpak", vm.sh("for p in $(pgrep -f 'flatpak-session-helper|flatpak-helper/pkcs11'); do grep -h ^Pss: /proc/$p/smaps_rollup; done"))
+RESTE = "pgrep -af 'flatpak|bwrap|boutique|revokefs|apt-get' | grep -v -e pgrep -e session-helper -e flatpak-helper/pkcs11"
 while time.time() - fermee < 900:
-    reste = vm.sh("pgrep -af 'flatpak|bwrap|boutique|revokefs|apt-get' | grep -v pgrep; echo FIN-LISTE")
+    reste = vm.sh(f"{RESTE} || echo RIEN''-NE-TOURNE")
     print(round(time.time() - fermee), "s :", reste, flush=True)
-    if len(reste.strip().splitlines()) <= 2:
+    if "RIEN-NE-TOURNE" in reste:
         break
-    time.sleep(60)
-exige(f"Boutique fermee, {round(time.time() - fermee)} s apres", vm.sh("pgrep -af 'flatpak|bwrap|boutique|revokefs|apt-get' | grep -v pgrep || echo RIEN''-NE-TOURNE"), "RIEN-NE-TOURNE")
+    time.sleep(30)
+exige(f"Boutique fermee, {round(time.time() - fermee)} s apres", reste, "RIEN-NE-TOURNE")
 note("journal", vm.sh("journalctl -b --no-pager -o cat | grep -E '^boutique|Traceback|JS ERROR|Gtk-CRITICAL|Gtk-WARNING' -A6 | tail -60"))
 (SORTIE / "journal.txt").write_text("\n".join(journal).replace("\r", "")); vm.fin()
 print("RATE :", rate or "rien")
