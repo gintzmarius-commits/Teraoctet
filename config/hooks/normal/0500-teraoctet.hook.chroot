@@ -44,7 +44,9 @@ echo Europe/Paris > /etc/timezone
 systemctl enable systemd-timesyncd.service
 
 # --- Rien ne tourne pour rien ---
-# L'impression se reveille quand une appli imprime, puis s'arrete toute seule.
+# L'impression se reveille quand une appli imprime, puis s'arrete toute seule. Sa page web l'en empecherait.
+sed -i 's/^WebInterface .*/WebInterface No/' /etc/cups/cupsd.conf
+grep -q '^WebInterface No' /etc/cups/cupsd.conf
 systemctl disable cups.service
 systemctl enable cups.socket cups.path
 # Ce gardien retarde l'extinction pendant une mise a jour : apt-daily-upgrade le lance, et lui seul.

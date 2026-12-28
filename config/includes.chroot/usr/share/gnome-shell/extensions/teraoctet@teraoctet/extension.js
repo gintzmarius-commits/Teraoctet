@@ -50,6 +50,13 @@ export default class Teraoctet extends Extension {
                 this.child = null;
                 this.style = 'background-image: url("file:///usr/share/teraoctet/profil.png"); background-size: cover;';
             });
+            // Quand GNOME démarre vite, la liste est déjà faite : on la refait à notre forme.
+            const ecran = Main.screenShield?._dialog;
+            if (ecran?._userList) {
+                for (const {user} of Object.values(ecran._userList._items))
+                    ecran._userList.addUser(user);
+                ecran._notListedButton.x_align = Clutter.ActorAlign.CENTER;
+            }
             return;
         }
 
