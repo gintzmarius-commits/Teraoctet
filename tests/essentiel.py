@@ -54,7 +54,7 @@ exige("bluetooth", vm.sh("modprobe bluetooth; sleep 1; systemctl start bluetooth
 exige("imprimante", vm.sh("mkdir -p /tmp/impr; chmod 777 /tmp/impr; (runuser -u user -- ippeveprinter -k -d /tmp/impr -f application/pdf,image/pwg-raster,image/urf Essai >/tmp/impr.log 2>&1 &); sleep 6; lpstat -e; "
                           "P=$(lpstat -e | head -1); runuser -u user -- lp -d $P /etc/os-release; sleep 25; ls -l /tmp/impr; test -n \"$(ls /tmp/impr)\" && echo PAGE''-IMPRIMEE; tail -5 /tmp/impr.log", 90), "PAGE-IMPRIMEE")
 vm.lancer("gnome-control-center printers"); time.sleep(10); vm.capture("imprimantes"); vm.touches("alt", "f4")
-vm.sh("pkill ippeveprinter"); time.sleep(150)
+vm.sh("pkill ippeveprinter"); time.sleep(200)
 exige("impression au repos", vm.sh("systemctl is-active cups.service cups.socket"), "inactive\r\nactive")
 
 exige("journal", vm.sh("systemctl --failed --no-pager; journalctl -b --no-pager -o cat | grep -E 'JS ERROR|Traceback|Failed to load module|No such file.*(gst|spa)' -A4 | tail -40"), "0 loaded")

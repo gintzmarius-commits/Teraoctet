@@ -107,7 +107,6 @@ cracklib-runtime
 p11-kit
 polkitd
 apparmor
-openssh-client
 
 # Accessibilite, position (theme sombre a la tombee de la nuit)
 at-spi2-core
