@@ -47,7 +47,7 @@ Les deux stockages sont imités en ralentissant le disque de la machine virtuell
 | 6 | unattended-upgr | 19,5 Mo | attend l'extinction du PC pour protéger une mise à jour |
 | 7 | evolution-sourc | 18 Mo | comptes de l'agenda et des contacts |
 | 8 | xdg-desktop-por | 14,9 Mo | fenêtres « ouvrir un fichier » des applis |
-| 9 | ibus-extension- | 14,5 Mo | clavier pour le chinois, le japonais, etc, |
+| 9 | ibus-extension- | 14,5 Mo | clavier pour le chinois, le japonais… |
 | 10 | systemd-journal | 12,7 Mo | journal du système |
 | 11 | localsearch-3 | 12,2 Mo | recherche de fichiers |
 | 12 | evolution-addre | 10,1 Mo | contacts |
@@ -62,7 +62,7 @@ Les deux stockages sont imités en ralentissant le disque de la machine virtuell
 
 ## Services actifs (4.2)
 
-**Système (22) :** accounts-daemon, avahi-daemon, colord, cron, dbus, gdm, ModemManager, NetworkManager, polkit, power-profiles-daemon, rtkit-daemon, switcheroo-control, systemd-journald, systemd-logind, systemd-timesyncd, systemd-udevd, udisks2, unattended-upgrades, upower, user@1000, wpa_supplicant
+**Système (21, plus notre console de mesure) :** accounts-daemon, avahi-daemon, colord, cron, dbus, gdm, ModemManager, NetworkManager, polkit, power-profiles-daemon, rtkit-daemon, switcheroo-control, systemd-journald, systemd-logind, systemd-timesyncd, systemd-udevd, udisks2, unattended-upgrades, upower, user@1000, wpa_supplicant
 
 **Session (44) :** dbus, evolution-addressbook-factory, evolution-calendar-factory, evolution-source-registry, filter-chain, gcr-ssh-agent, gnome-keyring-daemon, gnome-session-manager@gnome, gnome-session-monitor, gvfs-afc-volume-monitor, gvfs-daemon, gvfs-goa-volume-monitor, gvfs-gphoto2-volume-monitor, gvfs-metadata, gvfs-mtp-volume-monitor, gvfs-udisks2-volume-monitor, localsearch-3, mpris-proxy, org.freedesktop.IBus.session.GNOME, org.gnome.SettingsDaemon.A11ySettings, org.gnome.SettingsDaemon.Color, org.gnome.SettingsDaemon.Datetime, org.gnome.SettingsDaemon.Housekeeping, org.gnome.SettingsDaemon.Keyboard, org.gnome.SettingsDaemon.MediaKeys, org.gnome.SettingsDaemon.Power, org.gnome.SettingsDaemon.PrintNotifications, org.gnome.SettingsDaemon.Rfkill, org.gnome.SettingsDaemon.ScreensaverProxy, org.gnome.SettingsDaemon.Sharing, org.gnome.SettingsDaemon.Smartcard, org.gnome.SettingsDaemon.Sound, org.gnome.SettingsDaemon.UsbProtection, org.gnome.SettingsDaemon.Wacom, org.gnome.SettingsDaemon.XSettings, org.gnome.Shell@wayland, pipewire, pipewire-pulse, wireplumber, xdg-desktop-portal, xdg-desktop-portal-gnome, xdg-desktop-portal-gtk, xdg-document-portal, xdg-permission-store
 
