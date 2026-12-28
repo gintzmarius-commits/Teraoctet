@@ -52,6 +52,10 @@ systemctl disable cups.service
 systemctl enable cups.socket cups.path
 # Ce gardien retarde l'extinction pendant une mise a jour : apt-daily-upgrade le lance, et lui seul.
 systemctl disable unattended-upgrades.service
+# Ce module video, que rien n'utilise ici, interroge la carte graphique a chaque ouverture et reveille la compatibilite avec les vieilles applis (Xwayland) : 77 Mo mesures.
+V=/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstvulkan.so
+test -f $V
+dpkg-divert --local --rename --divert $V.ecarte --add $V
 
 # --- Nom du systeme ---
 # Detournement : les mises a jour de base-files ecrivent a cote et laissent notre fichier.
