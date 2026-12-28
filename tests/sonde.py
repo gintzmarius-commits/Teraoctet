@@ -3,11 +3,12 @@
 
 sonde.py repos NOM COMPTE      au repos : RAM, processus, services, demarrage, paquets
 sonde.py charge NOM COMPTE     la meme chose, avec beaucoup d'applis ouvertes
-sonde.py pression NOM COMPTE   ajoute des applis fictives de 300 Mo jusqu'a remplir la RAM
+sonde.py pression NOM COMPTE   ajoute des applis fictives de 300 Mo jusqu'a remplir la RAM, en revenant chaque fois sur une ancienne
 """
-import json, os, pathlib, pwd, random, re, resource, statistics, subprocess, sys, time
+import json, os, pathlib, pwd, random, re, resource, signal, statistics, subprocess, sys, time
 
 BLOC = 300  # Mo
+RETOURS = pathlib.Path("/dev/shm/blocs")
 APPLIS = ["org.gnome.Nautilus", "org.teraoctet.Boutique", "org.teraoctet.Photos", "org.teraoctet.Parametres", "org.gnome.TextEditor",
           "org.gnome.Calculator", "org.gnome.Console", "org.gnome.Papers", "org.gnome.Settings"]
 # Une page web gourmande : 30 Mo de donnees et 3000 lignes. Chaque adresse 127.0.0.x compte comme un site different.
@@ -87,7 +88,7 @@ def reponses(fichier, depuis=0):
 
 def repos(dossier, compte):
     r = {"memoire": memoire(), "processeur_pct": occupation(20)}
-    (dossier / "free.txt").write_text(sh("free -m; swapon --show; zramctl; sysctl vm.swappiness vm.page-cluster; oomctl"))
+    (dossier / "free.txt").write_text(sh("free -m; swapon --show; zramctl; sysctl vm.swappiness vm.page-cluster; grep . /sys/kernel/mm/lru_gen/*; oomctl"))
     p = processus()
     r["processus"], r["nombre_processus"], r["somme_processus"] = p[:20], len(p), round(sum(x["mo"] for x in p))
     (dossier / "processus.json").write_text(json.dumps(p, indent=1, ensure_ascii=False))
@@ -143,16 +144,42 @@ def charge(dossier, compte):
     return r
 
 
-def bloc():
-    """Une appli fictive : 300 Mo, un tiers de donnees au hasard, un centieme relu chaque seconde."""
+def bloc(numero):
+    """Une appli fictive de 300 Mo, un tiers de donnees au hasard. En arriere-plan elle ne touche presque que 30 Mo, comme une vraie.
+    Au signal, l'utilisateur revient dessus : elle relit 120 Mo et note en combien de temps."""
     n = BLOC * 256
     b = bytearray((b"\0" * 1365 + b"teraoctet " * 273 + b"\0") * n)
     for i in range(n):
         b[i * 4096:i * 4096 + 1365] = os.urandom(1365)
+
+    def retour(*_):
+        t = time.monotonic()
+        sum(b[0:n * 4096 * 2 // 5:4096])
+        (RETOURS / f"{numero}.ms").write_text(str(round((time.monotonic() - t) * 1000)))
+    signal.signal(signal.SIGUSR1, retour)
+    (RETOURS / f"{numero}.pid").write_text(str(os.getpid()))
     while True:
         for _ in range(n // 100):
+            b[random.randrange(n // 10) * 4096] = 1
+        for _ in range(15):
             b[random.randrange(n) * 4096] = 1
         time.sleep(1)
+
+
+def revenir(numero):
+    """Millisecondes pour revenir sur une appli ; 15000 si elle n'a pas repondu en 15 s, None si elle n'est plus la."""
+    f = RETOURS / f"{numero}.ms"
+    f.unlink(missing_ok=True)
+    try:
+        os.kill(int((RETOURS / f"{numero}.pid").read_text()), signal.SIGUSR1)
+    except (OSError, ValueError):
+        return None
+    t = time.monotonic()
+    while time.monotonic() - t < 15:
+        if f.exists() and (v := f.read_text()):
+            return int(v)
+        time.sleep(0.05)
+    return 15000
 
 
 def pression(dossier, compte):
@@ -163,25 +190,38 @@ def pression(dossier, compte):
     r = {"bloc_mo": BLOC, "pas": [], "fini": False}
     etat = pathlib.Path("/dev/shm/pression.json")
 
-    def note(n, t):
+    RETOURS.mkdir(exist_ok=True); RETOURS.chmod(0o777)
+    file = []
+
+    def note(n, t, retour=None):
         vivants = int(sh("pgrep -c -f '^/?[a-z/]*python3 /run/sonde.py bloc'") or 0)
         m = memoire()
         r["pas"].append({"blocs": n, "vivants": vivants, "disponible": m["disponible"], "swap_utilise": m["swap_utilise"], **reponses("/dev/shm/pression.txt", t),
-                         "duree_s": round(time.monotonic() - t, 1)})
+                         "retour_ms": retour, "duree_s": round(time.monotonic() - t, 1)})
         etat.with_suffix(".tmp").write_text(json.dumps(r)); etat.with_suffix(".tmp").rename(etat)
         return n - vivants
 
     debut = time.monotonic()
     for n in range(1, 57):
         t = time.monotonic()
-        subprocess.Popen(utilisateur(compte) + "systemd-run --user -q python3 /run/sonde.py bloc", shell=True)
+        subprocess.Popen(utilisateur(compte) + f"systemd-run --user -q python3 /run/sonde.py bloc {n}", shell=True)
         time.sleep(3)
-        if note(n, t) >= 4 or t - debut > 420:  # le systeme sait se defendre : inutile d'insister
+        retour = None
+        while file and retour is None:  # la plus anciennement ouverte, si elle est encore la
+            retour = revenir(file[0])
+            file.append(file.pop(0)) if retour is not None else file.pop(0)
+        file.append(n)
+        perdus = note(n, t, retour)
+        while reponses("/dev/shm/pression.txt", time.monotonic() - 1)["pire_ms"] > 1000 and time.monotonic() - t < 90:
+            time.sleep(1)  # bureau bloque : personne n'ouvre une appli de plus avant qu'il reponde
+        r["pas"][-1]["attente_s"] = round(time.monotonic() - t, 1)
+        if perdus >= 4 or time.monotonic() - debut > 420:  # le systeme sait se defendre : inutile d'insister
             break
-    for _ in range(4):
-        t = time.monotonic(); time.sleep(5); note(n, t)
+    v = [[float(y) for y in x.split()] for x in open("/dev/shm/pression.txt") if x.count(" ") == 2]
+    v = [x[1] / 1000 for x in v] + [time.monotonic() - v[-1][0] - v[-1][1] / 1000]  # la derniere question, peut-etre encore sans reponse
+    r["bloque_s"], r["pire_s"] = round(sum(x for x in v if x > 1)), round(max(v))
     r["applis_vivantes"] = {a: bool(sh(f"pgrep -u {compte} -f '{a}'")) for a in ("gnome-shell", "firefox-esr", "nautilus", "boutique.py", "photos.py", "parametres.py", "gnome-text-editor", "gnome-control-center")}
-    r["arretes"] = sh("journalctl -b --no-pager -o cat | grep -E 'Killed process|oomd.*Killed|sending SIG(TERM|KILL) to' | cut -c1-200").splitlines()
+    r["arretes"] = sh("journalctl -b --no-pager -o cat | grep -E 'Killed process|^Killed /|sending SIG(TERM|KILL) to|oomd killed' | cut -c1-200").splitlines()
     sh("pkill -f 'sonde.py bloc'"); os.kill(pid, 9)
     r["fini"] = True
     etat.write_text(json.dumps(r))
@@ -193,7 +233,7 @@ def pression(dossier, compte):
 
 if __name__ == "__main__":
     if sys.argv[1] == "bloc":
-        bloc()
+        bloc(sys.argv[2])
     d = pathlib.Path("/run/m") / sys.argv[2]
     d.mkdir(parents=True, exist_ok=True)
     print("RESULTAT", json.dumps(globals()[sys.argv[1]](d, sys.argv[3]), ensure_ascii=True), flush=True)
