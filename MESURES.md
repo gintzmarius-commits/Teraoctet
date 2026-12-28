@@ -3,39 +3,119 @@
 Machine virtuelle : 8 Go de RAM, 4 cœurs, sans carte graphique. Relevé 2 minutes après l'ouverture du bureau.
 Chaque chiffre est le milieu de 3 démarrages du système **installé**. Pour refaire les mesures : `tests/mesures.py`.
 
-« Essai allégé » n'est pas une version : c'est la 4.2 installée, dont on a retiré les paquets inutiles, pour savoir ce que ça rapporte.
-
 ## Avant / après
 
-| Au repos | 4.2 | Essai allégé |
+| Au repos | 4.2 | 4.3 |
 |---|---|---|
-| RAM utilisée | 973 Mo | 804 Mo |
-| Programmes en route | 91 | 70 |
-| Services en route (système + session) | 66 | 56 |
-| Paquets installés | 1409 | 1137 |
-| Place sur le disque | 4637 Mo | 3885 Mo |
-| Démarrage jusqu'à l'écran de connexion * | 5,9 s | 6,6 s |
-| Du mot de passe au bureau * | 2,3 s | 2,9 s |
-| Taille de l'ISO | 1810 Mo | pas construite |
-| RAM utilisée depuis la clé USB | 998 Mo | non mesurée |
+| RAM utilisée | 973 Mo | **846 Mo** |
+| Programmes en route | 91 | 71 |
+| Services en route (système + session) | 66 | 57 |
+| Paquets installés | 1409 | 1249 |
+| Place sur le disque | 4612 Mo | 4067 Mo |
+| Démarrage jusqu'à l'écran de connexion * | 7,9 s | 7,8 s |
+| Du mot de passe au bureau * | 3,5 s | 2,9 s |
+| Taille de l'ISO | 1810 Mo | 1669 Mo |
+| RAM utilisée depuis la clé USB | 998 Mo | 843 Mo |
 
-\* Le serveur de test change d'une fois à l'autre : la même 4.2 a donné 5,9 s un jour et 7,9 s un autre. Un écart de moins de 2 secondes ne prouve rien.
-`systemd-analyze` annonce 24,5 s, parce qu'il compte notre vérification de l'heure, qui continue en arrière-plan sans rien ralentir.
+\* Le processeur du serveur de test change d'une fois à l'autre : la même 4.2 a donné de 5,9 à 7,9 s. Ces deux lignes comparent donc le même processeur (AMD EPYC 7763). Le démarrage n'est ni plus rapide ni plus lent.
 
-| Beaucoup d'applis (4.2) | |
-|---|---|
-| RAM utilisée avec 9 applis et 8 onglets | 2965 Mo |
-| Réponse du bureau pendant les ouvertures | 1 ms en général, 128 ms au pire |
-
-| RAM pleine (4.2) : on ajoute des applis fictives de 300 Mo | Stockage soudé (eMMC) | Vieux disque dur |
+| Beaucoup d'applis : 9 applis et 8 onglets | 4.2 | 4.3 |
 |---|---|---|
-| Applis fictives avant le premier blocage de plus de 5 s | 41 | 16 |
-| Plus long blocage du bureau | 20 s | plus de 3 min 30, jusqu'à la fin de l'essai |
-| Applis perdues | Firefox | aucune, mais le PC est inutilisable |
+| RAM utilisée | 2965 Mo | 2840 Mo |
+| Réponse du bureau, en général / au pire | 1 ms / 128 ms | 1 ms / 219 ms |
 
-Les deux stockages sont imités en ralentissant le disque de la machine virtuelle (4000 et 120 accès par seconde).
+| RAM pleine | 4.2 (2 essais) | 4.3 |
+|---|---|---|
+| Stockage soudé (eMMC) : bureau bloqué au total | 10 à 26 s | **0 s** |
+| Stockage soudé : revenir sur une appli, au pire | 9 à 11,5 s | 2,2 s |
+| Vieux disque dur : bureau bloqué au total | 292 à 320 s | **4 s** |
+| Vieux disque dur : revenir sur une appli, au pire | plus de 15 s | 0,2 s |
+| Firefox après l'essai | fermé de force (soudé) | toujours ouvert |
 
-## Les 20 programmes les plus gourmands (4.2)
+**Le prix à payer :** quand la RAM est pleine, la 4.3 ferme une appli gourmande plus tôt que la 4.2, au lieu de laisser tout le PC se figer. Aucun message ne prévient encore quand ça arrive.
+
+## RAM pleine : les réglages essayés
+
+Même test pour tous : 9 applis et 8 onglets ouverts, puis des applis fictives de 300 Mo, une toutes les 3 secondes, en revenant à chaque fois sur une ancienne.
+Les deux stockages sont imités en ralentissant le disque de la machine virtuelle (4000 et 120 accès par seconde). Un « blocage » dure plus d'une seconde.
+
+| | Soudé (eMMC) : bloqué au total | Soudé : revenir sur une appli, au pire | Disque dur : bloqué au total | Disque dur : revenir, au pire | Première appli fermée (soudé / disque dur) |
+|---|---|---|---|---|---|
+| 4.2 | 30 s | 10,4 s | 274 s | plus de 15 s | 45e / 28e |
+| RAM compressée (zram) seule | 12 s | 12,9 s | 363 s | plus de 15 s | aucune / 34e |
+| zram + systemd-oomd | 7 s | 10,9 s | 58 s | plus de 15 s | 33e / 26e |
+| zram + systemd-oomd + mémoire récente gardée | 6 s | 13,3 s | 39 s | plus de 15 s | aucune / 26e |
+| zram + earlyoom, seuil tardif | 0 s | 11,4 s | 140 s | plus de 15 s | 26e / 28e |
+| zram + earlyoom, seuil tardif + mémoire récente gardée | 0 s | 4,4 s | 36 s | plus de 15 s | 26e / 27e |
+| **zram + earlyoom, avant que le disque serve** | **0 s** | **0,16 s** | **6 s** | **0,14 s** | **27e / 24e** |
+
+## Paquets
+
+`build.sh` refuse désormais les paquets « recommandés » par Debian : tout ce qui sert est écrit dans `config/package-lists/teraoctet.list.chroot`.
+Par rapport à la 4.2, 190 paquets partent (532 Mo) et 30 arrivent (32 Mo : l'impression, la RAM compressée, la protection contre la RAM pleine).
+
+**Remis exprès après comparaison des deux listes :** Wi-Fi et pilotes, son, Bluetooth, portails (ouvrir un fichier, partager l'écran), mots de passe enregistrés, miniatures, accessibilité, installeur, aperçu avec la barre d'espace, correcteurs d'orthographe, accès aux téléphones, page « Sécurité de l'appareil » des Paramètres.
+
+**Partis :** Horloges, Agenda, Moniteur système, aide de GNOME, saisie du chinois et du japonais, serveur web Apache et partage de fichiers, partage de médias, bureau à distance, contrôle parental, réglages de KDE, reconnaissance vocale. Les règles des manettes Steam (`steam-devices`) sont proposées par la Boutique quand on installe Steam.
+
+## Services : ce qui part, ce qui reste
+
+| Service | RAM mesurée | Décision |
+|---|---|---|
+| Compatibilité avec les vieilles applis (Xwayland et ses aides) | 77 Mo | ne démarre plus tout seul, seulement quand une vieille appli en a besoin. C'est un module vidéo inutilisé qui le réveillait |
+| Agenda et contacts (evolution-data-server) | 70 Mo | retiré avec l'Agenda |
+| Saisie du chinois et du japonais (ibus) | 24 Mo | retirée ; les accents (é, ê, ë) marchent toujours, c'est testé |
+| Gardien des mises à jour (unattended-upgrades) | 19,5 Mo | ne tourne que pendant une mise à jour |
+| Impression (CUPS) | 2,3 Mo | démarre quand on imprime, s'arrête environ 2 minutes après |
+| Comptes en ligne (goa-daemon) | 9 Mo | gardé : la page « Comptes en ligne » des Paramètres en dépend |
+| Recherche de fichiers (localsearch) | 12 à 17 Mo | gardé : la recherche dans Fichiers en dépend |
+| Clé 4G et modem (ModemManager) | 6 Mo | gardé : sans lui, pas de clé 4G |
+| Couleurs de l'écran (colord), tablette graphique (gsd-wacom) | 11 et 5 Mo | gardés : l'éclairage nocturne et le stylet en dépendent |
+| Découverte des imprimantes (avahi), carte graphique double (switcheroo) | moins de 1 Mo chacun | gardés |
+
+Boutique fermée, plus rien ne tourne : le dernier service de Flatpak s'arrête tout seul au bout de 10 minutes.
+Une appli Flathub ouverte pendant la session laisse une aide de Flatpak de 1 Mo jusqu'à la déconnexion.
+
+## Idées essayées puis abandonnées
+
+- **systemd-oomd** : le bureau se bloque moins que sur la 4.2, mais revenir sur une appli prend encore plus de 10 secondes. earlyoom fait mieux.
+- **Garder en mémoire ce qui vient de servir (MGLRU)** : utile avec un seuil tardif, aucune différence mesurable avec le réglage choisi.
+- **Garder de la RAM libre d'avance (watermark)** : aucune différence quand la RAM est pleine, et 293 Mo de RAM immobilisés au repos.
+- **Retirer tout le paquet vidéo `gstreamer1.0-plugins-bad`** : même gain que d'écarter son seul module fautif, mais des vidéos ne se liraient plus.
+- **Retirer la partition d'échange du disque (8,8 Go)** : aucune différence de fluidité. Elle reste, car elle sert à sauver le travail en cours quand la batterie est presque vide.
+
+## Les 20 programmes les plus gourmands de la 4.3
+
+| | Programme | RAM | Rôle |
+|---|---|---|---|
+| 1 | gnome-shell | 351,0 Mo | le bureau (dock, barre, fenêtres, animations) |
+| 2 | localsearch-3 | 16,6 Mo | recherche de fichiers |
+| 3 | systemd-journal | 11,6 Mo | journal du système |
+| 4 | python3 | 11,2 Mo | notre outil de mesure |
+| 5 | gjs | 9,9 Mo | économiseur d'écran et notifications |
+| 6 | gjs | 9,9 Mo | économiseur d'écran et notifications |
+| 7 | NetworkManager | 8,4 Mo | réseau |
+| 8 | goa-daemon | 8,2 Mo | comptes en ligne |
+| 9 | wireplumber | 6,8 Mo | son |
+| 10 | gsd-media-keys | 6,3 Mo | touches du son et de la lumière |
+| 11 | colord | 6,2 Mo | couleurs de l'écran |
+| 12 | systemd | 6,1 Mo | démarre et surveille les services |
+| 13 | udisksd | 5,9 Mo | clés USB et disques |
+| 14 | ModemManager | 5,9 Mo | clé 4G |
+| 15 | gsd-wacom | 5,7 Mo | stylet et tablette graphique |
+| 16 | pipewire | 5,4 Mo | son |
+| 17 | gsd-power | 5,3 Mo | batterie et veille |
+| 18 | gsd-color | 5,0 Mo | éclairage nocturne |
+| 19 | systemd | 4,9 Mo | démarre et surveille les services |
+| 20 | systemd-udevd | 4,5 Mo | détecte le matériel |
+
+## Services actifs de la 4.3
+
+**Système (21, plus notre console de mesure) :** accounts-daemon, avahi-daemon, colord, cron, dbus, earlyoom, gdm, ModemManager, NetworkManager, polkit, power-profiles-daemon, rtkit-daemon, switcheroo-control, systemd-journald, systemd-logind, systemd-timesyncd, systemd-udevd, udisks2, upower, user@1000, wpa_supplicant
+
+**Session (35) :** dbus, filter-chain, gcr-ssh-agent, gnome-keyring-daemon, gnome-session-manager@gnome, gnome-session-monitor, gvfs-afc-volume-monitor, gvfs-daemon, gvfs-goa-volume-monitor, gvfs-gphoto2-volume-monitor, gvfs-metadata, gvfs-mtp-volume-monitor, gvfs-udisks2-volume-monitor, localsearch-3, mpris-proxy, org.gnome.SettingsDaemon.A11ySettings, org.gnome.SettingsDaemon.Color, org.gnome.SettingsDaemon.Datetime, org.gnome.SettingsDaemon.Housekeeping, org.gnome.SettingsDaemon.Keyboard, org.gnome.SettingsDaemon.MediaKeys, org.gnome.SettingsDaemon.Power, org.gnome.SettingsDaemon.PrintNotifications, org.gnome.SettingsDaemon.Rfkill, org.gnome.SettingsDaemon.ScreensaverProxy, org.gnome.SettingsDaemon.Sharing, org.gnome.SettingsDaemon.Smartcard, org.gnome.SettingsDaemon.Sound, org.gnome.SettingsDaemon.UsbProtection, org.gnome.SettingsDaemon.Wacom, org.gnome.Shell@wayland, pipewire-pulse, pipewire, wireplumber, xdg-permission-store
+
+## Les 20 programmes les plus gourmands de la 4.2
 
 | | Programme | RAM | Rôle |
 |---|---|---|---|
@@ -60,9 +140,8 @@ Les deux stockages sont imités en ralentissant le disque de la machine virtuell
 | 19 | wireplumber | 6,7 Mo | son |
 | 20 | xdg-desktop-por | 6,6 Mo | fenêtres « ouvrir un fichier » des applis |
 
-## Services actifs (4.2)
+## Services actifs de la 4.2
 
 **Système (21, plus notre console de mesure) :** accounts-daemon, avahi-daemon, colord, cron, dbus, gdm, ModemManager, NetworkManager, polkit, power-profiles-daemon, rtkit-daemon, switcheroo-control, systemd-journald, systemd-logind, systemd-timesyncd, systemd-udevd, udisks2, unattended-upgrades, upower, user@1000, wpa_supplicant
 
 **Session (44) :** dbus, evolution-addressbook-factory, evolution-calendar-factory, evolution-source-registry, filter-chain, gcr-ssh-agent, gnome-keyring-daemon, gnome-session-manager@gnome, gnome-session-monitor, gvfs-afc-volume-monitor, gvfs-daemon, gvfs-goa-volume-monitor, gvfs-gphoto2-volume-monitor, gvfs-metadata, gvfs-mtp-volume-monitor, gvfs-udisks2-volume-monitor, localsearch-3, mpris-proxy, org.freedesktop.IBus.session.GNOME, org.gnome.SettingsDaemon.A11ySettings, org.gnome.SettingsDaemon.Color, org.gnome.SettingsDaemon.Datetime, org.gnome.SettingsDaemon.Housekeeping, org.gnome.SettingsDaemon.Keyboard, org.gnome.SettingsDaemon.MediaKeys, org.gnome.SettingsDaemon.Power, org.gnome.SettingsDaemon.PrintNotifications, org.gnome.SettingsDaemon.Rfkill, org.gnome.SettingsDaemon.ScreensaverProxy, org.gnome.SettingsDaemon.Sharing, org.gnome.SettingsDaemon.Smartcard, org.gnome.SettingsDaemon.Sound, org.gnome.SettingsDaemon.UsbProtection, org.gnome.SettingsDaemon.Wacom, org.gnome.SettingsDaemon.XSettings, org.gnome.Shell@wayland, pipewire, pipewire-pulse, wireplumber, xdg-desktop-portal, xdg-desktop-portal-gnome, xdg-desktop-portal-gtk, xdg-document-portal, xdg-permission-store
-
