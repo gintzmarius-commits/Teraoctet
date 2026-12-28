@@ -127,7 +127,7 @@ btrfs-progs
 
 # Memoire : une partie de la RAM compressee, et une garde quand elle est pleine
 systemd-zram-generator
-systemd-oomd
+earlyoom
 
 # Systeme
 systemd-timesyncd

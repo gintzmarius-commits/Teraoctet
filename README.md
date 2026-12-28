@@ -40,6 +40,7 @@ Tout ce qui finit dans le système est sous `config/includes.chroot/`.
 | `usr/share/glib-2.0/schemas/org.teraoctet.gschema.xml` | Réglages propres à Teraoctet |
 | `etc/dconf/db/local.d/00-teraoctet` | Réglages par défaut du bureau |
 | `etc/calamares/branding/teraoctet/` | Pages de l'installeur |
-| `etc/systemd/zram-generator.conf.d/`, `etc/sysctl.d/90-teraoctet.conf` | RAM compressée et réglages de la mémoire |
+| `etc/systemd/zram-generator.conf.d/`, `etc/sysctl.d/90-teraoctet.conf`, `etc/tmpfiles.d/` | RAM compressée et réglages de la mémoire |
+| `usr/libexec/teraoctet-memoire` | Quand la RAM est pleine, ferme l'appli la plus lourde avant que le PC se bloque (earlyoom) |
 
 La police Figtree est sous licence SIL OFL 1.1 (`usr/share/fonts/truetype/figtree/OFL.txt`).
