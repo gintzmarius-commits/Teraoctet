@@ -88,7 +88,7 @@ exige("spotify tourne", vm.user("flatpak ps --columns=application"), "com.spotif
 vm.user("flatpak kill com.spotify.Client"); time.sleep(3)
 vm.lancer("teraoctet-boutique appstream://com.valvesoftware.Steam"); time.sleep(5); vm.clic(752, 443); time.sleep(3); vm.capture("f-manettes")
 vm.touches("esc"); time.sleep(5); vm.capture("f-manettes-echap")  # fermer la question n'installe rien
-exige("question fermee", vm.sh("ls -d /var/lib/flatpak/app/com.valvesoftware.Steam /var/lib/flatpak/repo/refs/remotes/flathub/app/com.valvesoftware.Steam 2>&1 | grep -c 'No such'"), "\n2")
+exige("question fermee", vm.sh("ls -d /var/lib/flatpak/app/com.valvesoftware.Steam /var/lib/flatpak/repo/refs/remotes/flathub/app/com.valvesoftware.Steam 2>&1 | grep -c 'No such' | sed 's/^/ABSENTES /'"), "ABSENTES 2")
 vm.clic(752, 443); time.sleep(3); vm.touches("ret"); time.sleep(4); vm.capture("f-manettes-suite")
 for c in "live":  # mot de passe de la cle USB, s'il est demande
     vm.touches(c); time.sleep(.2)
