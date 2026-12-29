@@ -106,7 +106,8 @@ void main() {
     c = mix(c, vec4(1.0), lisere * clamp(1.5 - abs(d + 1.0), 0.0, 1.0));
     float o = 0.0;
     if (ombre > 0.0) {
-        float e = clamp(bord(p - vec2(0.0, marge * 0.28), b, rayon) / marge, 0.0, 1.0);
+        // Elle descend de 0.2 marge, et s'eteint avant le bord du dessin : sinon, on la verrait coupee net.
+        float e = clamp(bord(p - vec2(0.0, marge * 0.2), b, rayon) / (marge * 0.8), 0.0, 1.0);
         o = ombre * (1.0 - e) * (1.0 - e) * (1.0 - dedans);
     }
     float a = c.a * dedans;

@@ -56,7 +56,8 @@ FAUX = ("modprobe mac80211_hwsim radios=2; sleep 5; nmcli -t dev wifi hotspot if
 VOLUME = "wpctl get-volume @DEFAULT_AUDIO_SINK@"
 exige("faux materiel", vm.sh(FAUX, 120), "successfully activated")
 time.sleep(2); vm.capture("d0-capsule")
-vm.clic(1870, 16); vm.film("d1-ouvre", 20, 4); vm.souris(1200, 700); time.sleep(1); vm.capture("d1-panneau")
+bouton = lambda bas: vm.qmp("input-send-event", events=[{"type": "btn", "data": {"down": bas, "button": "left"}}])
+vm.souris(1870, 16); time.sleep(.5); bouton(True); vm.film("d1-ouvre", 24, 4); bouton(False); vm.souris(1200, 700); time.sleep(1); vm.capture("d1-panneau")
 vm.clic(1740, 214); time.sleep(1)
 exige("volume a la souris", vm.user(VOLUME), "Volume: 0.5")
 vm.clic(1566, 214); time.sleep(1); vm.capture("d2-muet")

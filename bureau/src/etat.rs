@@ -536,7 +536,7 @@ impl Bureau {
                     m.push(p.image(i, (c.loc.x + d, c.loc.y + d).into(), (cote, cote).into(), a.presente.v.clamp(0.0, 1.0)));
                 }
             }
-            m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, 0.2], bas: [1.0, 1.0, 1.0, 0.11], rayon: 30.0 * u as f32, marge: 30.0, ombre: 0.22, lisere: 0.45 }, 1.0));
+            m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, 0.2], bas: [1.0, 1.0, 1.0, 0.11], rayon: 30.0 * u as f32, marge: 38.0, ombre: 0.22, lisere: 0.45 }, 1.0));
         }
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
             match &f.vol {
@@ -602,7 +602,7 @@ impl Bureau {
         let (haut, bas) = appli.map_or(([1.0; 4], [1.0; 4]), |a| a.couleurs);
         let depart = Dock::ic(self.ecran) * 0.3;
         let rayon = (depart + (RAYON - depart) * t) as f32;
-        m.push(p.tuile(cadre, &Tuile { haut, bas, rayon, marge: 30.0, ombre: 0.24, lisere: 0.0 }, 1.0 - lisse(t, 0.55, 1.0)));
+        m.push(p.tuile(cadre, &Tuile { haut, bas, rayon, marge: 38.0, ombre: 0.24, lisere: 0.0 }, 1.0 - lisse(t, 0.55, 1.0)));
     }
 }
 

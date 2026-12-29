@@ -485,10 +485,11 @@ impl Rapides {
         }
         if let Some((plein, branche)) = v.batterie {
             let couleur = if branche { "#8dffb0" } else if plein <= 15 { "#ff8a80" } else { "#fff" };
+            let contour = if branche || plein > 15 { "#fff" } else { couleur };
             let mots = format!("{plein} %");
             let _ = write!(
                 s,
-                r##"<g transform="translate({x} 5.500)"><rect x=".9" y="1.400" width="19" height="10.200" rx="3.400" fill="none" stroke="#fff" stroke-width="1.500"/><path d="M22.400 5v3" stroke="#fff" stroke-width="1.700" stroke-linecap="round"/><rect x="3" y="3.500" width="{:.1}" height="6" rx="1.600" fill="{couleur}"/></g><text x="{}" y="16.700" font-size="13" font-weight="600" fill="#fff">{mots}</text>"##,
+                r##"<g transform="translate({x} 5.500)"><rect x=".9" y="1.400" width="19" height="10.200" rx="3.400" fill="none" stroke="{contour}" stroke-width="1.500"/><path d="M22.400 5v3" stroke="{contour}" stroke-width="1.700" stroke-linecap="round"/><rect x="3" y="3.500" width="{:.1}" height="6" rx="1.600" fill="{couleur}"/></g><text x="{}" y="16.700" font-size="13" font-weight="600" fill="#fff">{mots}</text>"##,
                 14.8 * (plein.min(100) as f64 / 100.0).max(0.12),
                 x + 28.0,
             );
@@ -580,7 +581,7 @@ impl Rapides {
 
     fn fond(&self, p: &Pinceau, z: Cadre, rayon: f64, alpha: f64, m: &mut Vec<Morceau>) {
         let blanc = c(self.couleurs().blanc);
-        m.push(p.tuile(z, &Tuile { haut: blanc, bas: blanc, rayon: rayon as f32, marge: 40.0, ombre: 0.26, lisere: 0.0 }, alpha));
+        m.push(p.tuile(z, &Tuile { haut: blanc, bas: blanc, rayon: rayon as f32, marge: 50.0, ombre: 0.26, lisere: 0.0 }, alpha));
     }
 }
 
