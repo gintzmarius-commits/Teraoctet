@@ -1,37 +1,75 @@
 //! La souris et le clavier. Repris de smallvil, l'exemple de Smithay (licence MIT, LICENCE-SMITHAY.txt).
 use smithay::{
-    backend::input::{AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent},
+    backend::{
+        input::{AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent},
+        session::Session,
+    },
     input::{
-        keyboard::FilterResult,
+        keyboard::{keysyms, FilterResult},
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
-    utils::SERIAL_COUNTER,
+    utils::{Logical, Point, SERIAL_COUNTER},
 };
 
 use crate::etat::Bureau;
 
+/// Les raccourcis qui ne vont jamais à l'appli, quand le bureau est seul à l'écran.
+enum Raccourci {
+    /// Ctrl+Alt+F1 à F12 : une autre session.
+    Session(i32),
+    /// Ctrl+Alt+Suppr : retour à l'écran de connexion.
+    Quitte,
+}
+
 impl Bureau {
+    fn souris_va(&mut self, pos: Point<f64, Logical>, time: u32) {
+        let dock = self.dock.sous(pos, self.ecran).is_some();
+        // Le bas de l'écran rappelle le dock ; il repart quand la souris le quitte.
+        let rappele = pos.y >= self.ecran.h as f64 - 2.0 || self.dock.rappele && dock;
+        if rappele != self.dock.rappele {
+            self.dock.rappele = rappele;
+            self.sale = true;
+        }
+        self.sale |= self.fleche.is_some();
+        let sous = if dock { None } else { self.sous(pos) };
+        let souris = self.seat.get_pointer().unwrap();
+        if sous.is_none() && !souris.is_grabbed() {
+            self.curseur = smithay::input::pointer::CursorImageStatus::default_named();
+        }
+        souris.motion(self, sous, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
+        souris.frame(self);
+    }
+
     pub fn evenement<I: InputBackend>(&mut self, evenement: InputEvent<I>) {
         let serial = SERIAL_COUNTER.next_serial();
         match evenement {
             InputEvent::Keyboard { event } => {
                 let clavier = self.seat.get_keyboard().unwrap();
-                clavier.input::<(), _>(self, event.key_code(), event.state(), serial, event.time_msec(), |_, _, _| FilterResult::Forward);
-            }
-            InputEvent::PointerMotionAbsolute { event } => {
-                let pos = event.position_transformed(self.ecran);
-                let dock = self.dock.sous(pos, self.ecran).is_some();
-                // Le bas de l'écran rappelle le dock ; il repart quand la souris le quitte.
-                let rappele = pos.y >= self.ecran.h as f64 - 2.0 || self.dock.rappele && dock;
-                if rappele != self.dock.rappele {
-                    self.dock.rappele = rappele;
-                    self.sale = true;
+                let (seul, appui) = (self.session.is_some(), event.state() == KeyState::Pressed);
+                let raccourci = clavier.input(self, event.key_code(), event.state(), serial, event.time_msec(), |_, touches, touche| {
+                    let sym = touche.modified_sym().raw();
+                    match sym {
+                        keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 if seul && appui => FilterResult::Intercept(Raccourci::Session((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)),
+                        keysyms::KEY_Delete if seul && appui && touches.ctrl && touches.alt => FilterResult::Intercept(Raccourci::Quitte),
+                        _ => FilterResult::Forward,
+                    }
+                });
+                match raccourci {
+                    Some(Raccourci::Session(n)) => {
+                        if let Err(e) = self.session.as_mut().unwrap().change_vt(n) {
+                            eprintln!("session {n} : {e}");
+                        }
+                    }
+                    Some(Raccourci::Quitte) => self.loop_signal.stop(),
+                    None => {}
                 }
-                let sous = if dock { None } else { self.sous(pos) };
-                let souris = self.seat.get_pointer().unwrap();
-                souris.motion(self, sous, &MotionEvent { location: pos, serial, time: event.time_msec() });
-                souris.frame(self);
             }
+            InputEvent::PointerMotion { event } => {
+                let p = self.seat.get_pointer().unwrap().current_location() + event.delta();
+                let pos = (p.x.clamp(0.0, self.ecran.w as f64 - 1.0), p.y.clamp(0.0, self.ecran.h as f64 - 1.0));
+                self.souris_va(pos.into(), event.time_msec());
+            }
+            InputEvent::PointerMotionAbsolute { event } => self.souris_va(event.position_transformed(self.ecran), event.time_msec()),
             InputEvent::PointerButton { event } => {
                 let souris = self.seat.get_pointer().unwrap();
                 let pos = souris.current_location();

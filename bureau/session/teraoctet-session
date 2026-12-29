@@ -1,0 +1,4 @@
+#!/bin/sh
+# Ouvre le nouveau bureau, choisi a l'ecran de connexion. GNOME reste le bureau normal.
+export XDG_CURRENT_DESKTOP=GNOME
+exec systemd-cat -t teraoctet-bureau /usr/bin/teraoctet-bureau --seul

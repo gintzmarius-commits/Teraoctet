@@ -1,10 +1,10 @@
 name: Bureau 5.0
 
-# Fabrique notre bureau, puis l'essaie dans une fenetre de GNOME sur la derniere ISO.
+# Fabrique notre bureau, puis l'essaie sur la derniere ISO : seul a l'ecran, et dans une fenetre de GNOME.
 on:
   push:
     branches: ["5.0"]
-    paths: ["bureau/**", "tests/bureau.py", ".github/workflows/bureau.yml"]
+    paths: ["bureau/**", "tests/bureau.py", "tests/seul.py", ".github/workflows/bureau.yml"]
 
 concurrency:
   group: bureau
@@ -32,7 +32,7 @@ jobs:
       - name: Fabriquer
         run: |
           docker run --rm -v "$PWD:/b" -w /b/bureau -e CARGO_HOME=/b/cargo rust:1-trixie sh -c "
-            apt-get update -qq && apt-get install -y -qq --no-install-recommends libxkbcommon-dev libwayland-dev > /dev/null
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends libxkbcommon-dev libwayland-dev libudev-dev libinput-dev libgbm-dev libdrm-dev libseat-dev > /dev/null
             cargo test --release && cargo build --release"
           sudo chown -R "$USER" bureau cargo
           ls -l bureau/target/release/teraoctet-bureau
@@ -52,7 +52,8 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
-          sudo python3 tests/bureau.py teraoctet-amd64.hybrid.iso /tmp/iso captures
+          sudo python3 tests/seul.py teraoctet-amd64.hybrid.iso /tmp/iso captures/seul
+          sudo python3 tests/bureau.py teraoctet-amd64.hybrid.iso /tmp/iso captures/fenetre
       - uses: actions/upload-artifact@v4
         if: always()
         with:

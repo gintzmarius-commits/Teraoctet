@@ -2,13 +2,17 @@
 use std::{ffi::OsString, sync::Arc, time::Instant};
 
 use smithay::{
-    backend::renderer::{
-        element::{utils::{Relocate, RelocateRenderElement, RescaleRenderElement}, AsRenderElements},
-        gles::GlesRenderer,
-        utils::with_renderer_surface_state,
+    backend::{
+        allocator::dmabuf::Dmabuf,
+        renderer::{
+            element::{surface::render_elements_from_surface_tree, utils::{Relocate, RelocateRenderElement, RescaleRenderElement}, AsRenderElements, Kind},
+            gles::GlesRenderer,
+            utils::with_renderer_surface_state,
+        },
+        session::libseat::LibSeatSession,
     },
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
-    input::{Seat, SeatState},
+    input::{pointer::{CursorImageStatus, CursorImageSurfaceData}, Seat, SeatState},
     reexports::{
         calloop::{generic::Generic, EventLoop, Interest, LoopSignal, Mode, PostAction},
         wayland_protocols::xdg::shell::server::xdg_toplevel::State,
@@ -18,9 +22,10 @@ use smithay::{
             Display, DisplayHandle,
         },
     },
-    utils::{Logical, Point, Rectangle, Scale, Size, SERIAL_COUNTER},
+    utils::{IsAlive, Logical, Point, Rectangle, Scale, Size, SERIAL_COUNTER},
     wayland::{
         compositor::{with_states, CompositorClientState, CompositorState},
+        dmabuf::DmabufState,
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
         shell::xdg::{ToplevelSurface, XdgShellState, XdgToplevelSurfaceData},
@@ -124,6 +129,14 @@ pub struct Bureau {
     pub heure: Option<Dessin>,
     /// Quelque chose a changé à l'écran. Sinon, on ne redessine rien.
     pub sale: bool,
+
+    // Seul à l'écran (seul.rs). Dans une fenêtre, le bureau d'en dessous s'en charge.
+    pub session: Option<LibSeatSession>,
+    /// Notre flèche. Sans elle, c'est l'autre bureau qui dessine la souris.
+    pub fleche: Option<Dessin>,
+    pub curseur: CursorImageStatus,
+    pub dmabuf_state: DmabufState,
+    pub importe: Option<Box<dyn FnMut(&Dmabuf) -> bool>>,
 }
 
 impl Bureau {
@@ -153,6 +166,11 @@ impl Bureau {
             fond: None,
             heure: None,
             sale: true,
+            session: None,
+            fleche: None,
+            curseur: CursorImageStatus::default_named(),
+            dmabuf_state: DmabufState::new(),
+            importe: None,
         }
     }
 
@@ -433,6 +451,7 @@ impl Bureau {
     pub fn morceaux(&self, r: &mut GlesRenderer, p: &Pinceau) -> Vec<Morceau> {
         let mut m = Vec::new();
         let un = Scale::from(1.0);
+        self.souris(r, &mut m);
         let plein = self.dessus().is_some_and(|i| self.fens[i].plein && self.fens[i].vol.is_none());
         // Les fenêtres en vol passent devant le dock : elles entrent dans leur icône.
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
@@ -482,6 +501,20 @@ impl Bureau {
             m.push(image(f, (0.0, 0.0).into(), self.ecran.to_f64(), 1.0));
         }
         m
+    }
+
+    /// La souris : le dessin que l'appli demande, ou notre flèche.
+    fn souris(&self, r: &mut GlesRenderer, m: &mut Vec<Morceau>) {
+        let Some(fleche) = &self.fleche else { return };
+        let p = self.seat.get_pointer().expect("souris").current_location();
+        match &self.curseur {
+            CursorImageStatus::Hidden => {}
+            CursorImageStatus::Surface(s) if s.alive() => {
+                let pointe = with_states(s, |e| e.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot)).unwrap_or_default();
+                m.extend(render_elements_from_surface_tree::<_, Morceau>(r, s, (p - pointe.to_f64()).to_physical(1.0).to_i32_round(), 1.0, 1.0, Kind::Cursor));
+            }
+            _ => m.push(image(fleche, (p.x.round() - 2.0, p.y.round() - 2.0).into(), fleche.taille, 1.0)),
+        }
     }
 
     /// Le contenu d'une fenêtre, étiré dans un cadre.

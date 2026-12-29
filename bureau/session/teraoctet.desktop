@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Teraoctet 5.0 (essai)
+Name[en]=Teraoctet 5.0 (preview)
+Comment=Le nouveau bureau, sans GNOME
+Exec=/usr/bin/teraoctet-session
+TryExec=/usr/bin/teraoctet-bureau
+Type=Application
+DesktopNames=GNOME

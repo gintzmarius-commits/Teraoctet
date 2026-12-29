@@ -12,7 +12,7 @@ resvg = { version = "0.45.1", default-features = false, features = ["text", "ras
 [dependencies.smithay]
 version = "0.7.1"
 default-features = false
-features = ["backend_winit", "wayland_frontend", "desktop"]
+features = ["backend_winit", "backend_drm", "backend_gbm", "backend_egl", "backend_libinput", "backend_udev", "backend_session_libseat", "renderer_gl", "wayland_frontend", "desktop"]
 
 [profile.release]
 lto = true

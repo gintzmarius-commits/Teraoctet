@@ -1,0 +1,216 @@
+//! Étape B : le bureau démarre seul, sans GNOME dessous. Il parle lui-même à l'écran (DRM), à la souris et au clavier (libinput),
+//! avec les droits que lui prête la session (libseat). D'après anvil, l'exemple complet de Smithay (licence MIT, LICENCE-SMITHAY.txt).
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+use smithay::{
+    backend::{
+        allocator::{
+            gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
+            Fourcc,
+        },
+        drm::{
+            compositor::{DrmCompositor, FrameFlags},
+            exporter::gbm::GbmFramebufferExporter,
+            DrmDevice, DrmDeviceFd, DrmEvent, DrmNode,
+        },
+        egl::{EGLContext, EGLDevice, EGLDisplay},
+        input::InputEvent,
+        libinput::{LibinputInputBackend, LibinputSessionInterface},
+        renderer::{gles::GlesRenderer, ImportDma},
+        session::{libseat::LibSeatSession, Event as Session_, Session},
+        udev,
+    },
+    output::{Mode, Output, PhysicalProperties, Subpixel},
+    reexports::{
+        calloop::{
+            timer::{TimeoutAction, Timer},
+            EventLoop, LoopHandle,
+        },
+        drm::control::{connector, crtc, Device, ModeTypeFlags},
+        input::Libinput,
+        rustix::fs::OFlags,
+        wayland_server::Display,
+    },
+    utils::{DeviceFd, Transform},
+    wayland::dmabuf::DmabufFeedbackBuilder,
+};
+
+use crate::{etat::Bureau, Peintre};
+
+type Erreur = Box<dyn std::error::Error>;
+type Compo = DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
+
+/// Une flèche noire bordée de blanc, pointe en (2, 2).
+const FLECHE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="28"><path d="M2 2v19l4.6-4.2 3 7 3.5-1.5-3-6.8h6.3z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>"##;
+
+struct Ecran {
+    drm: DrmDevice,
+    compo: Compo,
+    carte: Rc<RefCell<GlesRenderer>>,
+    peintre: Peintre,
+    sortie: Output,
+    /// Une image vient de partir : la suivante attend que l'écran l'ait montrée.
+    attend: bool,
+    actif: bool,
+}
+
+impl Ecran {
+    /// Dit si une image est vraiment partie vers l'écran.
+    fn dessine(&mut self, bureau: &mut Bureau) -> bool {
+        let taille = self.sortie.current_mode().expect("mode").size;
+        let mut carte = self.carte.borrow_mut();
+        let (morceaux, bouge) = self.peintre.image(bureau, &mut carte, taille);
+        let change = self.compo.render_frame(&mut *carte, &morceaux, [0.05, 0.1, 0.25, 1.0], FrameFlags::DEFAULT).map(|r| !r.is_empty).map_err(|e| e.to_string());
+        let partie = change.and_then(|c| if c { self.compo.queue_frame(()).map(|()| true).map_err(|e| e.to_string()) } else { Ok(false) });
+        Peintre::prochaine(bureau, &self.sortie, bouge);
+        partie.unwrap_or_else(|e| {
+            eprintln!("image perdue : {e}");
+            false
+        })
+    }
+}
+
+/// Le premier écran branché, son mode préféré, et de quoi l'alimenter.
+fn trouve(drm: &DrmDevice) -> Option<(connector::Info, crtc::Handle)> {
+    let tout = drm.resource_handles().ok()?;
+    tout.connectors().iter().filter_map(|c| drm.get_connector(*c, true).ok()).filter(|c| c.state() == connector::State::Connected && !c.modes().is_empty()).find_map(|c| {
+        let crtc = c.encoders().iter().filter_map(|e| drm.get_encoder(*e).ok()).flat_map(|e| tout.filter_crtcs(e.possible_crtcs())).next()?;
+        Some((c, crtc))
+    })
+}
+
+pub fn lance() -> Result<(), Erreur> {
+    let mut boucle: EventLoop<Bureau> = EventLoop::try_new()?;
+    let mut bureau = Bureau::new(&mut boucle, Display::new()?);
+    let (mut session, signaux) = LibSeatSession::new()?;
+    let siege = session.seat();
+
+    let chemin = udev::primary_gpu(&siege)?.or(udev::all_gpus(&siege)?.into_iter().next()).ok_or("aucune carte graphique")?;
+    println!("carte : {}", chemin.display());
+    let fd = DrmDeviceFd::new(DeviceFd::from(session.open(&chemin, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK)?));
+    let (mut drm, images) = DrmDevice::new(fd.clone(), true)?;
+    let gbm = GbmDevice::new(fd)?;
+    // SAFETY : un seul contexte, utilisé par ce seul fil.
+    let mut carte = unsafe { GlesRenderer::new(EGLContext::new(&EGLDisplay::new(gbm.clone())?)?)? };
+
+    let (branche, crtc) = trouve(&drm).ok_or("aucun écran branché")?;
+    let mode = *branche.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)).unwrap_or(&branche.modes()[0]);
+    let nom = format!("{}-{}", branche.interface().as_str(), branche.interface_id());
+    println!("écran : {nom} {mode:?}");
+    let surface = drm.create_surface(crtc, mode, &[branche.handle()])?;
+
+    let (l, h) = branche.size().unwrap_or((0, 0));
+    let sortie = Output::new(nom, PhysicalProperties { size: (l as i32, h as i32).into(), subpixel: Subpixel::Unknown, make: "Teraoctet".into(), model: "Ecran".into() });
+    sortie.create_global::<Bureau>(&bureau.display_handle);
+    sortie.change_current_state(Some(Mode::from(mode)), Some(Transform::Normal), None, Some((0, 0).into()));
+    sortie.set_preferred(Mode::from(mode));
+    bureau.space.map_output(&sortie, (0, 0));
+
+    // Les applis dessinent directement dans la mémoire de la carte graphique, si elle en est capable.
+    let materiel = EGLDevice::device_for_display(carte.egl_context().display()).ok().filter(|d| !d.is_software());
+    let noeud = materiel.and_then(|d| d.try_get_render_node().ok().flatten());
+    println!("dessin par {}", if noeud.is_some() { "la carte graphique" } else { "le processeur" });
+    if let Some(n) = noeud {
+        let retour = DmabufFeedbackBuilder::new(n.dev_id(), carte.dmabuf_formats()).build()?;
+        bureau.dmabuf_state.create_global_with_default_feedback::<Bureau>(&bureau.display_handle, &retour);
+    }
+    let formats = carte.egl_context().dmabuf_render_formats().clone();
+    let compo = DrmCompositor::new(
+        &sortie,
+        surface,
+        None,
+        GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT),
+        GbmFramebufferExporter::new(gbm.clone(), noeud.or(DrmNode::from_dev_id(drm.device_id()).ok())),
+        [Fourcc::Xrgb8888, Fourcc::Argb8888, Fourcc::Xbgr8888, Fourcc::Abgr8888],
+        formats,
+        drm.cursor_size(),
+        Some(gbm),
+    )
+    .map_err(|e| e.to_string())?;
+
+    let peintre = Peintre::new(&mut bureau, &mut carte)?;
+    bureau.fleche = peintre.pinceau.svg(&mut carte, FLECHE, (24, 28));
+    let carte = Rc::new(RefCell::new(carte));
+    bureau.importe = Some(Box::new({
+        let carte = carte.clone();
+        move |tampon| carte.borrow_mut().import_dmabuf(tampon, None).is_ok()
+    }));
+    bureau.session = Some(session.clone());
+    let ecran = Rc::new(RefCell::new(Ecran { drm, compo, carte, peintre, sortie, attend: false, actif: true }));
+
+    let poignee: LoopHandle<Bureau> = boucle.handle();
+    poignee.insert_source(images, {
+        let ecran = ecran.clone();
+        move |evenement, _, _| match evenement {
+            DrmEvent::VBlank(_) => {
+                let mut ecran = ecran.borrow_mut();
+                if let Err(e) = ecran.compo.frame_submitted() {
+                    eprintln!("image non montrée : {e}");
+                }
+                ecran.attend = false;
+            }
+            DrmEvent::Error(e) => eprintln!("écran : {e}"),
+        }
+    })?;
+
+    let mut entrees = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.into());
+    entrees.udev_assign_seat(&siege).map_err(|()| "souris et clavier introuvables")?;
+    poignee.insert_source(LibinputInputBackend::new(entrees.clone()), |mut evenement, _, bureau| {
+        if let InputEvent::DeviceAdded { device } = &mut evenement {
+            // Pavé tactile : toucher pour cliquer, et la page suit les doigts.
+            if device.config_tap_finger_count() > 0 {
+                let _ = device.config_tap_set_enabled(true);
+                let _ = device.config_scroll_set_natural_scroll_enabled(true);
+            }
+        }
+        bureau.evenement(evenement);
+    })?;
+
+    poignee.insert_source(signaux, {
+        let ecran = ecran.clone();
+        move |signal, _, bureau| {
+            let mut ecran = ecran.borrow_mut();
+            match signal {
+                // On est parti sur une autre session, ou le PC s'endort.
+                Session_::PauseSession => {
+                    entrees.suspend();
+                    ecran.drm.pause();
+                    ecran.actif = false;
+                }
+                Session_::ActivateSession => {
+                    let _ = entrees.resume();
+                    if let Err(e) = ecran.drm.activate(true).and_then(|()| ecran.compo.reset_state()) {
+                        eprintln!("l'écran ne revient pas : {e}");
+                    }
+                    ecran.compo.reset_buffers();
+                    ecran.actif = true;
+                    ecran.attend = false;
+                    bureau.sale = true;
+                }
+            }
+        }
+    })?;
+
+    // Le reste de la session (portails, mots de passe) doit savoir où afficher ses fenêtres.
+    std::env::set_var("WAYLAND_DISPLAY", &bureau.prise);
+    let _ = std::process::Command::new("dbus-update-activation-environment").args(["--systemd", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"]).status();
+
+    crate::demarre(&poignee, &bureau)?;
+    boucle.run(None, &mut bureau, move |bureau| {
+        let pret = { let e = ecran.borrow(); e.actif && !e.attend };
+        if bureau.sale && pret {
+            let partie = ecran.borrow_mut().dessine(bureau);
+            ecran.borrow_mut().attend = true;
+            if !partie {
+                // Rien n'a changé à l'écran : personne ne nous préviendra pour la suivante.
+                let ecran = ecran.clone();
+                let _ = poignee.insert_source(Timer::from_duration(Duration::from_millis(16)), move |_, _, _| {
+                    ecran.borrow_mut().attend = false;
+                    TimeoutAction::Drop
+                });
+            }
+        }
+        let _ = bureau.display_handle.flush_clients();
+    })?;
+    Ok(())
+}

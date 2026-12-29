@@ -1,7 +1,7 @@
 //! Ce que les applis demandent au bureau. Repris de smallvil, l'exemple de Smithay (licence MIT, LICENCE-SMITHAY.txt).
 use smithay::{
-    backend::renderer::utils::on_commit_buffer_handler,
-    delegate_compositor, delegate_data_device, delegate_output, delegate_seat, delegate_shm, delegate_xdg_shell,
+    backend::{allocator::dmabuf::Dmabuf, renderer::utils::on_commit_buffer_handler},
+    delegate_compositor, delegate_data_device, delegate_dmabuf, delegate_output, delegate_seat, delegate_shm, delegate_xdg_shell,
     desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKind, Window},
     input::{
         pointer::{CursorImageStatus, Focus, GrabStartData},
@@ -18,6 +18,7 @@ use smithay::{
     wayland::{
         buffer::BufferHandler,
         compositor::{get_parent, is_sync_subsurface, CompositorClientState, CompositorHandler, CompositorState},
+        dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
         output::OutputHandler,
         selection::{
             data_device::{set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler},
@@ -82,6 +83,20 @@ impl ShmHandler for Bureau {
     }
 }
 
+impl DmabufHandler for Bureau {
+    fn dmabuf_state(&mut self) -> &mut DmabufState {
+        &mut self.dmabuf_state
+    }
+
+    fn dmabuf_imported(&mut self, _: &DmabufGlobal, tampon: Dmabuf, reponse: ImportNotifier) {
+        if self.importe.as_mut().is_some_and(|f| f(&tampon)) {
+            let _ = reponse.successful::<Self>();
+        } else {
+            reponse.failed();
+        }
+    }
+}
+
 impl SeatHandler for Bureau {
     type KeyboardFocus = WlSurface;
     type PointerFocus = WlSurface;
@@ -91,7 +106,10 @@ impl SeatHandler for Bureau {
         &mut self.seat_state
     }
 
-    fn cursor_image(&mut self, _: &Seat<Self>, _: CursorImageStatus) {}
+    fn cursor_image(&mut self, _: &Seat<Self>, curseur: CursorImageStatus) {
+        self.curseur = curseur;
+        self.sale = true;
+    }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, surface: Option<&WlSurface>) {
         let client = surface.and_then(|s| self.display_handle.get_client(s.id()).ok());
@@ -213,6 +231,7 @@ impl Bureau {
 
 delegate_compositor!(Bureau);
 delegate_shm!(Bureau);
+delegate_dmabuf!(Bureau);
 delegate_seat!(Bureau);
 delegate_data_device!(Bureau);
 delegate_output!(Bureau);
