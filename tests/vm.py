@@ -102,22 +102,28 @@ class VM:
         self.lancer("-p KillMode=process " + cmd)
 
     def ecrit(self, mots):
+        """Les touches portent leur nom anglais : sur le clavier francais, la touche « a » ecrit un q."""
         for c in mots:
-            self.touches(c); time.sleep(.2)
+            self.touches({"a": "q", "q": "a", "z": "w", "w": "z", "m": "semicolon"}.get(c, c)); time.sleep(.2)
 
-    def clique(self, couleur, sinon=("tab", "ret")):
-        """Clique le bouton de cette couleur, ou passe par le clavier s'il n'y est pas."""
+    def clique(self, couleur, sinon=("tab", "ret"), attente=0, bouton="left"):
+        """Clique le bouton de cette couleur, des qu'il apparait, ou passe par le clavier s'il n'y est pas."""
         from PIL import Image, ImageChops, ImageFilter
-        self.souris(5, 500); time.sleep(.5)
-        self.qmp("screendump", filename="/tmp/clique.ppm")
-        i = Image.open("/tmp/clique.ppm").convert("RGB")
-        ecart = ImageChops.difference(i, Image.new("RGB", i.size, couleur)).convert("L").point(lambda v: 255 if v < 3 else 0)
-        # Ni la barre du haut ni le dock. MinFilter : un vrai bouton est plein, l'ombre d'une icone n'a que quelques points de cette couleur.
-        b = ecart.crop((0, 60, i.width, i.height - 110)).filter(ImageFilter.MinFilter(9)).getbbox()
-        print("bouton", couleur, b, flush=True)
-        if b and 30 < b[2] - b[0] < 400 and 10 < b[3] - b[1] < 90:
-            self.clic((b[0] + b[2]) // 2, (b[1] + b[3]) // 2 + 60)
-            return True
+        self.souris(5, 500); fin = time.time() + attente
+        while True:
+            time.sleep(.5)
+            self.qmp("screendump", filename="/tmp/clique.ppm")
+            i = Image.open("/tmp/clique.ppm").convert("RGB")
+            ecart = ImageChops.difference(i, Image.new("RGB", i.size, couleur)).convert("L").point(lambda v: 255 if v < 3 else 0)
+            # Ni la barre du haut ni le dock. MinFilter : un vrai bouton est plein, l'ombre d'une icone n'a que quelques points de cette couleur.
+            b = ecart.crop((0, 60, i.width, i.height - 110)).filter(ImageFilter.MinFilter(9)).getbbox()
+            if b and 30 < b[2] - b[0] < 400 and 10 < b[3] - b[1] < 90:
+                print("bouton", couleur, b, flush=True)
+                self.clic((b[0] + b[2]) // 2, (b[1] + b[3]) // 2 + 60, bouton)
+                return True
+            if time.time() > fin:
+                break
+        print("bouton", couleur, "introuvable", b, flush=True)
         for t in sinon:
             self.touches(t); time.sleep(.3)
         return False

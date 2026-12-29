@@ -7,7 +7,7 @@ import json, os, pathlib, re, shutil, struct, subprocess, sys, time, urllib.requ
 
 from vm import SORTIE, VM, charger, greffe
 
-CHOIX, BLEU, ROUGE = (230, 238, 254), (27, 102, 245), (224, 27, 36)
+CHOIX, BLEU, ROUGE = (230, 238, 254), (27, 102, 245), (246, 217, 217)
 T, NOTES, DISQUES = "/home/user/Téléchargements", "/home/user/.local/share/teraoctet/externe/applis", "/home/user/.var/app/org.winehq.Wine/data/applis"
 # Les fichiers : de vraies applis, et de faux cas faits a partir d'elles.
 P = pathlib.Path("/tmp/fichiers"); P.mkdir(exist_ok=True); ici = os.getcwd(); os.chdir(P)
@@ -32,7 +32,7 @@ os.chdir(ici)
 subprocess.run(["tar", "cf", "/tmp/fichiers.tar", "--owner=0", "--group=0", "-C", str(P), "."], check=True)
 
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/a.qcow2", "40G"], check=True)
-vm = VM("autres", disque="/tmp/a.qcow2", ram="8G", options=[*greffe(), "-drive", "file=/tmp/fichiers.tar,format=raw,if=virtio,readonly=on"])
+vm = VM("autres", disque="/tmp/a.qcow2", ram="8G", options=[*greffe(), "-drive", "file=/tmp/fichiers.tar,format=raw,if=virtio,readonly=on", "-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"])
 vm.pret(); time.sleep(15)
 journal, rate = [], []
 
@@ -76,7 +76,7 @@ for f in ("pilote.exe", "jeu.exe", "telephone.apk", "vieux.exe"):
 def confie(fichier, nom):
     """Double-clic, « Installer », puis la question de confiance."""
     vm.ouvre_avec(f"gio open {T}/{fichier}"); time.sleep(8); vm.capture(f"{nom}-1-fenetre")
-    vm.clique(CHOIX, ()); time.sleep(2); vm.capture(f"{nom}-2-confiance"); vm.clique(BLEU)
+    vm.clique(CHOIX, (), 90); time.sleep(2); vm.capture(f"{nom}-2-confiance"); vm.clique(BLEU)
     return time.time()
 
 

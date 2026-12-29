@@ -692,11 +692,11 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             self.montre(getattr(self, "p_" + self.page)(), 0, self.page)
 
     # --- Pages ---
-    def attente(self):
-        if self.souci:
+    def attente(self, titre="", mots=""):
+        if self.souci and not titre:
             return vide(self.souci, T("Les applis de Flathub s'affichent dès que la connexion revient.", "Flathub's apps show up as soon as the connection is back."), "wifi", bouton(T("Réessayer", "Try again"), "obtenir", self.charge))
         r = Adw.Spinner(width_request=36, height_request=36, halign=Gtk.Align.CENTER, margin_bottom=8)
-        b = vide(T("Je prépare les applis de Flathub", "Getting Flathub's apps ready"), T("La première fois, ça prend un petit moment.", "The first time takes a little while."))
+        b = vide(titre or T("Je prépare les applis de Flathub", "Getting Flathub's apps ready"), mots or T("La première fois, ça prend un petit moment.", "The first time takes a little while."))
         b.prepend(r)
         return b
 
@@ -854,9 +854,10 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         elif arg in self.onglets:
             self.va_onglet(arg)
         elif arg.startswith("enleve:"):  # le menu d'une icone
-            en_fond(self._lit_installees, lambda r, e: [self._recoit_installees(r, e), i := arg[7:], self.montre(self.p_fiche(i), 0), i in self.installees and self.enleve(i)])
+            en_fond(self._lit_installees, lambda r, e: [self._recoit_installees(r, e), i := arg[7:], (self.montre(self.p_fiche(i), 0), self.enleve(i)) if i in self.installees else self.va_onglet("installees")])
         elif arg.lower().endswith((".deb", ".appimage", ".exe", ".msi", ".apk", ".flatpakref")):
             chemin = cl.create_file_for_arg(arg).get_path()
+            self.montre((self.attente(T("Lecture du fichier", "Reading the file"), os.path.basename(chemin)), "lecture"), 0)
             en_fond(lambda: self._lit_fichier(chemin), lambda r, e: self.montre(self.p_illisible(chemin, e) if e else self.p_externe(r) if isinstance(r, dict) else self.p_fichier(chemin, *r), 0))
 
     @staticmethod

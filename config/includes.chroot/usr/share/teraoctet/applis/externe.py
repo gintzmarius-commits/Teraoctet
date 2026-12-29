@@ -21,6 +21,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.parse
@@ -63,18 +64,34 @@ def fiche_bureau(texte):
 
 
 # --- Lire un fichier sans rien executer de ce qu'il contient ---
+def contenu(chemin):
+    """Les noms des fichiers d'un .deb, et le contenu de ses .desktop et de ses icones. Une seule lecture : un gros paquet prend plusieurs secondes."""
+    noms, garde = [], {}
+    p = subprocess.Popen(["dpkg-deb", "--fsys-tarfile", chemin], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    with p, tarfile.open(fileobj=p.stdout, mode="r|") as t:
+        for m in t:
+            noms.append("/" + m.name.removeprefix(".").strip("/"))
+            if m.isfile() and m.size < 2 << 20 and re.search(r"\.desktop$|/(icons|pixmaps)/.*\.(png|svg)$|^/opt/([^/]+/){1,2}[^/]+\.(png|svg)$", noms[-1]):
+                garde[noms[-1]] = t.extractfile(m).read()
+        while p.stdout.read(1 << 16):  # la fin du fichier, sinon dpkg-deb croit qu'on l'a coupe
+            pass
+    if p.returncode:
+        raise subprocess.CalledProcessError(p.returncode, "dpkg-deb")
+    return noms, garde
+
+
 def _deb(chemin):
     try:
         t = sortie("dpkg-deb", "-f", chemin, text=True, errors="replace")
-        liste = sortie("dpkg-deb", "-c", chemin, text=True, errors="replace")
-    except subprocess.CalledProcessError as e:
+        fichiers, garde = contenu(chemin)
+    except (subprocess.CalledProcessError, tarfile.TarError) as e:
         raise Souci("format") from e
     c = dict(l.split(": ", 1) for l in t.split("\n") if ": " in l and l[0] != " ")
     if not NOM.fullmatch(c.get("Package", "")):
         raise Souci("format")
     if c.get("Architecture") not in ("amd64", "all"):
         raise Souci("processeur")
-    fichiers = [l.split(None, 5)[-1].split(" -> ")[0].removeprefix(".") for l in liste.splitlines()]
+
     a = lambda motif: any(re.match(motif, x) for x in fichiers)
     demande = " ".join(c.get(k, "") for k in ("Depends", "Pre-Depends", "Recommends"))
     bureaux = [x for x in fichiers if x.endswith(".desktop") and "/autostart/" not in x]
@@ -84,11 +101,11 @@ def _deb(chemin):
         f["refus"] = "pilote"
     elif not bureaux:
         f["refus"] = "sans-appli"
-    lit = lambda x: subprocess.run(["sh", "-c", 'dpkg-deb --fsys-tarfile "$0" | tar -xO -- "./${1#/}" "${1#/}" 2>/dev/null', chemin, x], capture_output=True).stdout
-    d = fiche_bureau(lit(sorted(bureaux, key=lambda x: ("/usr/share/applications/" not in x, len(x)))[0]).decode(errors="replace")) if bureaux else {}
+    d = fiche_bureau(garde.get(sorted(bureaux, key=lambda x: ("/usr/share/applications/" not in x, len(x)))[0], b"").decode(errors="replace")) if bureaux else {}
     i = re.sub(r"\.(png|svg|xpm)$", "", os.path.basename(d.get("Icon", "")))
-    images = [x for x in fichiers if i and re.fullmatch(re.escape(i) + r"\.(png|svg)", os.path.basename(x)) and "symbolic" not in x]
-    return f, d, lit(meilleure(images)) if images else b""
+    # Chrome, Edge et leurs cousins ne posent leur icone qu'a l'installation : avant, elle s'appelle product_logo.
+    images = [x for x in garde if i and re.fullmatch(re.escape(i) + r"\.(png|svg)", os.path.basename(x)) and "symbolic" not in x] or [x for x in garde if re.search(r"/product_logo_\d+\.png$", x)]
+    return f, d, garde[meilleure(images)] if images else b""
 
 
 def _appimage(chemin):
@@ -126,8 +143,8 @@ def dedans(racine, chemin):
 def meilleure(images):
     """La plus grande image : les dossiers s'appellent 256x256, 48x48..."""
     def note(x):
-        m = re.search(r"/(\d+)x\d+", x)
-        return int(m[1]) if m else 1000 if x.endswith(".svg") else 128
+        m = re.search(r"/(\d+)x\d+|_(\d+)\.png$", x)
+        return int(m[1] or m[2]) if m else 1000 if x.endswith(".svg") else 128
     return max(images, key=note)
 
 
@@ -439,8 +456,10 @@ def range_apres(cle, etat, debut):
 def interieur(*commande, avec=(), lance=subprocess.run, **k):
     """Une commande dans le Debian a part. Les scripts d'un .deb y sont « root », mais sans pouvoir sur le vrai PC : ni disques, ni reglages, ni services."""
     droits = [x for d in ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETGID", "SETUID", "KILL") for x in ("--cap-add", "CAP_" + d)]
+    # Ces scripts ont le numero du vrai root : sans ca, ils changeraient les reglages du noyau, et sortiraient par la. bwrap ne protege pas /proc/sys tout seul.
+    fige = [x for n in os.listdir("/proc") if not n.isdigit() and not os.path.islink("/proc/" + n) for x in ("--ro-bind-try", "/proc/" + n, "/proc/" + n)]
     # 1777 : apt telecharge avec un compte a lui, qui doit pouvoir ecrire dans /tmp.
-    return lance(["bwrap", "--bind", RACINE, "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/run", "--perms", "1777", "--tmpfs", "/tmp", "--ro-bind-try", "/run/NetworkManager", "/run/NetworkManager", *avec,
+    return lance(["bwrap", "--bind", RACINE, "/", "--proc", "/proc", *fige, "--dev", "/dev", "--tmpfs", "/run", "--perms", "1777", "--tmpfs", "/tmp", "--ro-bind-try", "/run/NetworkManager", "/run/NetworkManager", *avec,
                   "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try", "--die-with-parent", "--cap-drop", "ALL", *droits, "--clearenv",
                   "--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "--setenv", "HOME", "/root", "--setenv", "LANG", "C.UTF-8", "--setenv", "DEBIAN_FRONTEND", "noninteractive", "--chdir", "/", "--", *commande], **k)
 
