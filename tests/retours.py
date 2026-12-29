@@ -30,12 +30,16 @@ def dock():
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/d.qcow2", "10G"], check=True)
     vm = demarre("dock", disque="/tmp/d.qcow2")
     X = {"notes": 887, "calculatrice": 952, "console": 1017}
-    for appli, plein in (("notes", ("meta_l", "up")), ("console", ("f11",))):
-        vm.clic(X[appli], 1024); vm.souris(300, 500); time.sleep(6)
-        vm.touches(*plein); time.sleep(3); vm.capture(f"dock-{appli}-1-plein")
-        vm.touches("meta_l", "h"); vm.film(f"dock-{appli}-2-reduit", 20, 5); time.sleep(2); vm.capture(f"dock-{appli}-3-apres")
-        if appli == "notes":  # la suivante s'ouvre par-dessus Notes agrandie
-            vm.clic(X[appli], 1024); vm.souris(300, 500); time.sleep(3)
+    for n in ("notes", "console"):
+        vm.clic(X[n], 1024); vm.souris(300, 500); time.sleep(7)
+    # La console agrandie par-dessus Notes agrandie : le dock ressort, la recoit, puis repart sous Notes.
+    vm.touches("f11"); time.sleep(3); vm.capture("dock-console-1-plein")
+    vm.touches("f11"); time.sleep(2); vm.touches("meta_l", "h"); time.sleep(3)
+    vm.touches("meta_l", "up"); time.sleep(2)
+    vm.souris(960, 1079); time.sleep(2); vm.clic(X["console"], 1024); vm.souris(300, 500); time.sleep(3)
+    vm.touches("f11"); time.sleep(3)
+    vm.touches("meta_l", "h"); vm.film("dock-console-2-reduit", 28, 5); time.sleep(2); vm.capture("dock-console-3-notes-dessous")
+    vm.touches("meta_l", "h"); vm.film("dock-notes-2-reduit", 20, 5); time.sleep(2)
     vm.capture("dock-reste")
     note("erreurs du bureau", vm.sh("journalctl -b --no-pager -o cat _COMM=gnome-shell | grep -E 'JS ERROR|Error:' -A6 | tail -40"))
     vm.fin()
@@ -50,6 +54,8 @@ def disques():
     vm.lancer("calamares-install-debian"); time.sleep(25); vm.capture("disques-0-bienvenue")
     for nom in ("1-ville", "2-clavier", "3-page"):
         vm.touches("alt", "s"); time.sleep(6); vm.capture(f"disques-{nom}")
+    vm.souris(496, 239); time.sleep(1); vm.capture("disques-3-survol")  # les signes des trois boutons, dans une fenetre X11
+    vm.clic(521, 561); time.sleep(3); vm.capture("disques-4-manuel"); vm.touches("alt", "s"); time.sleep(5); vm.capture("disques-5-tableau")
     note("journal de l'installeur", vm.sh("grep -iE 'warn|error|teraoctet' /root/.cache/calamares/session.log | tail -40"))
     vm.fin()
 
