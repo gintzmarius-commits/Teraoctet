@@ -15,7 +15,7 @@ import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.j
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {Anim, borne, fige, reglages, vie} from './ressorts.js';
-import {LEGER, T, connue, gicon, image, menuAppli} from './outils.js';
+import {LEGER, T, android, cadre, connue, gicon, image, menuAppli} from './outils.js';
 
 const IC = 54, ECART = 11, HAUT = 11, COTE = 13, BAS = 17, MARGE = 12, SEP = 5.5, FUITE = 116;
 const FORMES = {'Teraoctet-ronde': 2.6, 'Teraoctet-carree': 5};
@@ -688,11 +688,18 @@ export class Dock {
             return;
         this.bloque = Main.sessionMode.isLocked || Main.sessionMode.currentMode !== 'user';
         const fs = this._fenetres(), dessus = fs.at(-1);
-        const plein = !!dessus && (dessus.maximized_vertically && dessus.maximized_horizontally || dessus.is_fullscreen());
+        const e = this.ecran, robot = !!dessus && android(dessus), trop = !!dessus && cadre(dessus).height > this.haut - e.y - Main.panel.height;
+        const plein = robot ? trop : !!dessus && (dessus.maximized_vertically && dessus.maximized_horizontally || dessus.is_fullscreen());
+        // Android bouge ses fenêtres sans prévenir le bureau : tant que l'une d'elles est devant, on regarde nous-mêmes.
+        if (robot)
+            this._guet ||= GLib.timeout_add(GLib.PRIORITY_LOW, 700, () => {
+                this._guet = 0;
+                this.maj();
+                return GLib.SOURCE_REMOVE;
+            });
         // Petit écran : une fenêtre trop haute pour tenir au-dessus du dock compte comme un plein écran,
         // sinon il couvre ses boutons.
-        const e = this.ecran;
-        this.plein = plein || !!dessus && e.height < 1000 * this.S && dessus.get_frame_rect().height > this.haut - e.y - Main.panel.height;
+        this.plein = plein || e.height < 1000 * this.S && trop;
         const cache = this.plein && !this.montre && !this.panneau;
         this.anY.va({y: cache ? FUITE * this.S : 0}, vie().ui);
         this.anY.dessin(this.anY.s);
@@ -700,7 +707,7 @@ export class Dock {
         this._surveille(this.plein && this.montre);
         const x2 = this.x + this.l, bas = this.haut + 24 * this.S;
         const sur = !this.panneau && fs.some(f => {
-            const r = f.get_frame_rect();
+            const r = cadre(f);
             return r.y + r.height > bas && r.x < x2 && r.x + r.width > this.x;
         });
         if (sur !== this.sur) {
@@ -786,6 +793,8 @@ export class Dock {
         this._garde = null;
         if (this._sortie)
             GLib.source_remove(this._sortie);
+        if (this._guet)
+            GLib.source_remove(this._guet);
         for (const i of this._tous())
             i.detruit();
         for (const a of [this.anL, this.anY, this.anP])

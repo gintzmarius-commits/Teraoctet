@@ -28,6 +28,22 @@ function table() {
     }
     return couleurs;
 }
+// Le point compte : « Waydroid » tout court est la fenêtre d'essai qu'Android ouvre et referme en démarrant.
+export const android = f => /^waydroid\./i.test(f.get_wm_class() ?? '');
+
+// Android donne à chaque appli une fenêtre grande comme l'écran, transparente autour. Son vrai cadre est celui des morceaux
+// posés dessus ; le premier est le fond transparent.
+export function cadre(f) {
+    const bouts = [], cherche = a => a.get_n_children() ? a.get_children().forEach(cherche) : a.mapped && a.width > 1 && bouts.push(a);
+    if (android(f) && f.get_compositor_private())
+        cherche(f.get_compositor_private());
+    if (bouts.length < 2)
+        return f.get_frame_rect();
+    const r = bouts.slice(1).map(a => [...a.get_transformed_position(), ...a.get_transformed_size()]);
+    const x = Math.min(...r.map(b => b[0])), y = Math.min(...r.map(b => b[1]));
+    return {x, y, width: Math.max(...r.map(b => b[0] + b[2])) - x, height: Math.max(...r.map(b => b[1] + b[3])) - y};
+}
+
 const rvb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
 
 // Ce que Teraoctet sait d'une icône : null si l'appli apporte la sienne.

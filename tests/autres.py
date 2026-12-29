@@ -106,7 +106,7 @@ def windows(fichier, ident, nom, touches, minutes=6):
         return False
     t = round(time.time() - t0); time.sleep(25); vm.capture(f"{nom}-3-installeur")
     for k, x in enumerate(touches):
-        vm.touches(*x.split("+")); time.sleep(6)
+        time.sleep(25) if x == "attends" else vm.touches(*x.split("+")); time.sleep(6)
         if k in (0, 2, 5):
             vm.capture(f"{nom}-3-installeur-{k}")
     la = attend(f"{nom} installee", f"test -s {NOTES}/{ident}.json", 4); time.sleep(4); vm.capture(f"{nom}-4-installee")
@@ -126,7 +126,7 @@ if sept:
     if windows("npp-installer.exe", "notepad", "c-npp", ["ret"] * 7):  # la derniere page ouvre Notepad++ : l'installation se termine quand meme
         ouvre("c-npp", "org.winehq.Wine.notepad", 20, "notepad"); vm.touches("alt", "f4"); time.sleep(10)
         exige("Notepad++ ferme : rien ne tourne", vm.sh("pgrep -af 'wineserver|bwrap|notepad' || echo RI''EN"), "RIEN")
-    if windows("putty.msi", "putty", "d-msi", ["ret"] * 5):  # son installeur ne fait accepter aucune licence
+    if windows("putty.msi", "putty", "d-msi", ["ret", "ret", "alt+i", "attends", "ret"]):  # son installeur ne fait accepter aucune licence
         ouvre("d-msi", "org.winehq.Wine.putty-putty", 20, "putty.exe"); vm.touches("alt", "f4"); time.sleep(8); retire("exe:putty", "d-msi")
     confie("putty.exe", "d-putty"); time.sleep(35); vm.capture("d-putty-3-ouvert-directement"); vm.touches("alt", "f4"); time.sleep(12); vm.capture("d-putty-4-rien-ajoute")
     vm.clique(BLEU); attend("d-putty gardee", f"test -s {NOTES}/putty*.json", 2); time.sleep(3); vm.capture("d-putty-5-gardee")
@@ -143,13 +143,18 @@ ETEINT = "! systemctl is-active waydroid-container; ! pgrep -f 'waydroid (sessio
 if la:
     vm.capture("e-calc-5-installee"); time.sleep(10)
     exige("Android dort apres l'installation", vm.sh("systemctl is-active waydroid-container; pgrep surfaceflinger || echo ETE''INT"), "ETEINT"); eteint = libre()
-    t0 = time.time(); vm.ouvre_avec("gtk-launch waydroid.org.fossify.math")
+    exige("nom francais", vm.sh(f"grep nom {NOTES}/org.fossify.math.json"), "Calculatrice")
+    t0 = time.time(); vm.ouvre_avec("gtk-launch waydroid.org.fossify.math"); vm.film("e-calc-ouverture", 24, 30)
     attend("Android demarre", "test \"$(runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus waydroid prop get sys.boot_completed)\" = 1", 5)
     t = round(time.time() - t0); time.sleep(20); vm.capture("e-calc-6-ouverte"); note("chiffres d'Android", f"pret en {t} s, RAM prise {eteint - libre()} Mo")
     vm.touches("7"); vm.touches("ret"); time.sleep(2); vm.capture("e-calc-7-touches"); note("son", vm.user("wpctl status | head -40"))
     vm.touches("alt", "f4"); time.sleep(40); vm.capture("e-calc-8-fermee")
     exige("Android s'eteint avec sa derniere fenetre", vm.sh("systemctl is-active waydroid-container; pgrep -a surfaceflinger || echo ETE''INT"), "ETEINT"); note("RAM rendue", f"avant {eteint} Mo libres, apres {libre()} Mo")
-    confie("F-Droid.apk", "f-fdroid"); attend("f-fdroid installee", f"test -s {NOTES}/org.fdroid.fdroid.json", 6); time.sleep(4); vm.capture("f-fdroid-4-installee")
+    confie("F-Droid.apk", "f-fdroid"); attend("f-fdroid installee", f"test -s {NOTES}/org.fdroid.fdroid.json", 6); time.sleep(4); vm.capture("f-fdroid-4-installee"); time.sleep(8)
+    # Le clavier : Android le croit americain si on ne lui dit rien.
+    vm.ouvre_avec("waydroid app intent android.intent.action.INSERT content://com.android.contacts/contacts"); time.sleep(60); vm.capture("h-contact"); vm.ecrit("azerty"); time.sleep(3); vm.capture("h-contact-azerty")
+    exige("clavier francais", vm.sh("waydroid shell grep 'map key 16' /system/usr/keychars/Generic.kcm; waydroid shell getprop persist.sys.locale; waydroid shell -- logcat -d 2>/dev/null | grep -i KeyCharacterMap | head -5; waydroid shell uiautomator dump /data/local/tmp/x.xml; waydroid shell cat /data/local/tmp/x.xml | grep -o ' text=\"[^\"]*\"' | head -20", 90), "map key 16 A", "fr-FR", sans=("Expected", "Duplicate"))
+    vm.touches("alt", "f4"); time.sleep(40)
 
 # 4. Le panneau des applis, la liste, puis desinstaller.
 vm.touches("meta_l"); time.sleep(4); vm.capture("g-tiroir"); vm.touches("esc"); time.sleep(2)

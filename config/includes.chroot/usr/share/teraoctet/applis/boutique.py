@@ -204,7 +204,7 @@ def dit_externe(e):
     return {
         "ancien": T("Ce programme date de MS-DOS ou des tout premiers Windows. Essaie DOSBox, dans la Boutique.", "This program dates from MS-DOS or the very first Windows. Try DOSBox, in the Store."),
         "pilote-windows": T("C'est un pilote pour Windows : il ne peut pas marcher ici. Linux a presque toujours le sien, déjà installé.", "This is a Windows driver: it cannot work here. Linux almost always has its own, already installed."),
-        "sans-raccourci": T("L'installeur s'est fermé sans rien ajouter.", "The installer closed without adding anything."),
+        "rien-ajoute": T("L'installeur s'est fermé sans rien ajouter.", "The installer closed without adding anything."),
         "morceau": T("Ce fichier n'est qu'un morceau d'appli. Cherche l'APK complet, souvent appelé « universal ».", "This file is only one piece of an app. Look for the full APK, often called “universal”."),
         "puce-telephone": T("Cette appli est faite pour les processeurs de téléphone (ARM) seulement. Cherche une version « x86_64 » ou « universal ».", "This app is made for phone processors (ARM) only. Look for an “x86_64” or “universal” version."),
         "android-recent": T("Cette appli demande une version d'Android plus récente que celle de Teraoctet.", "This app needs a newer version of Android than the one in Teraoctet."),
@@ -591,9 +591,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         d.set_response_appearance("oui", Adw.ResponseAppearance.DESTRUCTIVE)
         def travail(avance):
             genre, n = i.split(":")
-            {"deb": lambda: zone_externe(avance, "retire", n), "appimage": lambda: externe.retire_appimage(n), "exe": lambda: windows.retire(n), "apk": lambda: android.retire(n)}[genre]()
-            if genre == "apk" and not any(k.startswith("apk:") for k in externe.installees()):  # la place est rendue avec la derniere
-                zone_externe(avance, "android-retire", os.path.expanduser("~/.local/share/waydroid"))
+            {"deb": lambda: zone_externe(avance, "retire", n), "appimage": lambda: externe.retire_appimage(n), "exe": lambda: windows.retire(n), "apk": lambda: android.retire(n, lambda *a: zone_externe(avance, *a))}[genre]()
             if os.path.exists(externe.maison(i)):
                 Gio.File.new_for_path(externe.maison(i)).trash(None)
 

@@ -11,7 +11,7 @@ import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extension
 
 import {Barre} from './barre.js';
 import {Dock} from './dock.js';
-import {LEGER, T} from './outils.js';
+import {LEGER, T, android} from './outils.js';
 import {Recents} from './recents.js';
 import {reglages, toutArreter} from './ressorts.js';
 import {Tiroir} from './tiroir.js';
@@ -27,8 +27,7 @@ function memoirePleine(programme) {
 }
 
 // Android ne reste pas allumé pour rien : il prend beaucoup de mémoire. Le délai laisse passer d'une fenêtre à l'autre.
-// Le point compte : « Waydroid » tout court est la fenêtre d'essai qu'Android ouvre et referme en démarrant.
-const android = f => /^waydroid\./i.test(f.get_wm_class() ?? '');
+
 let extinction = 0;
 function eteinsAndroid(f) {
     if (!android(f) || extinction)

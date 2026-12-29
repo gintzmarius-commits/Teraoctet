@@ -132,7 +132,7 @@ def _lnk(t):
         n = struct.unpack_from("<H", t, p)[0] * (2 if a & 128 else 1) if a & bit else 0
         mots.append(t[p + 2:p + 2 + n].decode("utf-16-le" if a & 128 else "cp1252", "replace"))
         p += 2 + n if a & bit else 0
-    return cible, mots[3], mots[2], mots[4]
+    return cible, *(mots[i].split("\0")[0] for i in (3, 2, 4))
 
 
 def antitriche(t, noms=""):
@@ -278,6 +278,9 @@ def pose(f, avance, etape):
         avant = la
         time.sleep(5)
     noms = trouve(i)
+    if not noms and len(args) > 1:  # un .msi n'est jamais l'appli elle-meme : il n'y a rien a garder
+        oublie(i)
+        raise Souci("rien-ajoute")
     if not noms:
         raise Souci("sans-raccourci")
     _finit(f, noms)

@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 
@@ -132,18 +133,21 @@ def pose(f, avance, etape):
     rendors(dormait)
 
 
-def retire(ident):
-    if prete():
+def retire(ident, admin):
+    """« waydroid app remove » ne marche pas avec cet Android : il faut le demander a Android en administrateur."""
+    fiches = {os.path.basename(f)[9:-8]: open(f, encoding="utf8").read() for f in glob.glob(externe.LANCEURS["apk"] + "/waydroid.*.desktop")}
+    if not any("NoDisplay=true" not in t for i, t in fiches.items() if i != ident):  # la derniere : tout Android part avec, inutile de l'allumer
+        admin("android-retire", os.path.expanduser("~/.local/share/waydroid"))
+        for i in fiches:
+            os.unlink(f"{externe.LANCEURS['apk']}/waydroid.{i}.desktop")
+    elif prete():
         dormait = allume()
-        waydroid("app", "remove", ident)
-        for _ in range(30):
-            if ident not in presentes():
-                break
-            time.sleep(1)
-        else:
+        try:
+            admin("android-enleve", ident)
+            if ident in presentes():
+                raise Souci("echec")
+        finally:
             rendors(dormait)
-            raise Souci("echec")
-        rendors(dormait)
     os.unlink(f"{CHEZ}/applis/{ident}.json")
 
 
@@ -180,6 +184,10 @@ def prepare():
     if p.wait() or not prete():
         raise Souci("reseau")
     regle()
+    try:
+        clavier()
+    except (OSError, subprocess.SubprocessError, StopIteration, KeyError, zipfile.BadZipFile) as e:  # un clavier americain vaut mieux que pas d'Android
+        print("android : clavier", repr(e), file=sys.stderr)
     externe.avance(88)
 
 
@@ -189,6 +197,9 @@ def regle():
     f, c = "/var/lib/waydroid/waydroid.cfg", configparser.ConfigParser()
     c.read(f)
     c.read_dict({"properties": {"persist.waydroid.multi_windows": "true"}})
+    langue = re.match(r"[a-z]{2,3}_[A-Z]{2}", os.environ.get("LANG", ""))
+    if langue:
+        c.read_dict({"properties": {"persist.sys.locale": langue[0].replace("_", "-")}})
     pilotes = {os.path.basename(os.path.realpath(x)) for x in glob.glob("/sys/class/drm/renderD*/device/driver")}
     if not pilotes & {"i915", "xe", "amdgpu", "radeon", "nouveau"}:
         c.read_dict({"properties": {"ro.hardware.gralloc": "default", "ro.hardware.egl": "swiftshader"}})
@@ -197,9 +208,44 @@ def regle():
     subprocess.run(["waydroid", "upgrade", "-o"], stdout=sys.stderr)
 
 
+CLAVIERS = {"fr": "french", "be": "belgian", "ca": "french_ca", "ch": "swiss_german", "de": "german", "at": "german", "gb": "english_uk", "es": "spanish", "latam": "spanish_latin", "it": "italian", "pt": "portuguese",
+            "br": "brazilian", "pl": "polish", "dk": "danish", "no": "norwegian", "se": "swedish", "fi": "finnish", "cz": "czech", "tr": "turkish"}
+
+
+def fusionne(base, dessus):
+    """La disposition d'un clavier par-dessus le clavier americain d'Android, en un seul fichier."""
+    touche = re.compile(r"^key (\w+) \{.*?^\}\n", re.M | re.S)
+    siennes = set(touche.findall(dessus))
+    return touche.sub(lambda m: "" if m[1] in siennes else m[0], base) + re.sub(r"^type OVERLAY\n", "", dessus, flags=re.M)
+
+
+def clavier():
+    """Android croit que tous les claviers sont americains : on lui donne la disposition du PC, prise dans ses propres fichiers."""
+    lit = lambda mot: next(iter(re.findall(rf'^{mot}="?(\w+)', open("/etc/default/keyboard").read(), re.M)), "")
+    nom = "swiss_french" if (lit("XKBLAYOUT"), lit("XKBVARIANT")) == ("ch", "fr") else CLAVIERS.get(lit("XKBLAYOUT"))
+    if not nom:
+        return
+    with tempfile.TemporaryDirectory() as t:
+        subprocess.run(["mount", "-o", "loop,ro", IMAGES + "/system.img", t], check=True)
+        try:
+            apk = next(iter(glob.glob(t + "/**/InputDevices.apk", recursive=True)))
+            dessus = zipfile.ZipFile(apk).read(f"res/raw/keyboard_layout_{nom}.kcm").decode()
+            ou = "/system/usr/keychars"
+            base = open(t + ou + "/Generic.kcm", encoding="utf8").read()
+        finally:
+            subprocess.run(["umount", t])
+    os.makedirs("/var/lib/waydroid/overlay" + ou, exist_ok=True)
+    with open(f"/var/lib/waydroid/overlay{ou}/Generic.kcm", "w", encoding="utf8") as o:
+        o.write(fusionne(base, dessus))
+
+
 def admin(action, *args):
     if action == "android-prepare" and not prete():
         prepare()
+    elif action == "android-enleve":
+        if not re.fullmatch(r"\w+(\.\w+)+", args[0], re.A):
+            raise Souci("echec")
+        subprocess.run(["waydroid", "shell", "pm", "uninstall", args[0]], stdin=subprocess.DEVNULL, stdout=sys.stderr, timeout=90)
     elif action == "android-retire":  # avec la derniere appli, tout Android s'en va
         maison = os.path.realpath(args[0])
         subprocess.run(["systemctl", "stop", "waydroid-container.service"], stdout=sys.stderr)
