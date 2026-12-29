@@ -101,7 +101,7 @@ exige("GNOME revenu", vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo REV
 vm.fin()
 
 # Un 12 pouces tactile, comme le Lenovo : l'interface prend la bonne taille, et tout se fait au doigt.
-vm = VM("douze", ram="8G", taille=(1920, 1200), options=DISQUE + TACTILE)
+vm = VM("douze", ram="8G", taille=(1920, 1200), options=DISQUE + TACTILE + SON)
 vm.pret(); time.sleep(20)
 if GREFFE:
     vm.sh(POSER, 240)
