@@ -67,13 +67,13 @@ def propos():
 BOX = """
 import select, socket, time
 # Une box qui perd la deuxieme question quand deux arrivent ensemble du meme programme (A et AAAA) : un defaut courant.
-s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("127.0.0.2", 53)); vus = {}
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("127.0.0.1", 53)); vus = {}
 while True:
     q, d = s.recvfrom(4096); t = time.time()
     if t - vus.get(d, 0) < .05:
         continue
     vus[d] = t
-    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.settimeout(3); u.sendto(q, ("10.0.2.3", 53))
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.settimeout(3); u.sendto(q, ("127.0.0.53", 53))
     try:
         s.sendto(u.recv(4096), d)
     except OSError:
@@ -95,8 +95,8 @@ for tour in ("premiere fois", "deuxieme fois"):
 def noms():
     """Trouver l'adresse des sites : box normale puis box defaillante, sans et avec la memoire des adresses (dnsmasq)."""
     vm = demarre("noms")
-    pose = lambda nom, code: vm.sh("echo " + base64.b64encode(code.encode()).decode() + f" | base64 -d > /tmp/{nom}.py")
-    pose("box", BOX); pose("noms", NOMS)
+    vm.sh("echo " + base64.b64encode(NOMS.encode()).decode() + " | base64 -d > /tmp/noms.py")
+    box = subprocess.Popen([sys.executable, "-c", BOX])  # hors de la machine virtuelle, qui la voit a l'adresse 10.0.2.2
     C = "$(nmcli -g NAME,TYPE con show --active | grep ethernet | cut -d: -f1 | head -1)"
     for memoire in ("sans", "avec"):
         if memoire == "sans":
@@ -104,8 +104,8 @@ def noms():
         else:
             vm.sh("mv /tmp/teraoctet-noms.conf /etc/NetworkManager/conf.d/; systemctl restart NetworkManager; sleep 6", 60)
         note(f"{memoire} memoire, box normale", vm.sh(f'nmcli con mod "{C}" ipv4.ignore-auto-dns no ipv4.dns "" ipv6.method disabled; nmcli con up "{C}" >/dev/null; sleep 4; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py; pgrep -a dnsmasq | cut -c1-90; for p in $(pgrep dnsmasq); do grep ^Pss: /proc/$p/smaps_rollup; done', 120))
-        note(f"{memoire} memoire, box defaillante", vm.sh(f'(setsid python3 /tmp/box.py >/dev/null 2>&1 &); nmcli con mod "{C}" ipv4.ignore-auto-dns yes ipv4.dns 127.0.0.2; nmcli con up "{C}" >/dev/null; sleep 4; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py; pkill -f box.py', 240))
-    vm.fin()
+        note(f"{memoire} memoire, box defaillante", vm.sh(f'nmcli con mod "{C}" ipv4.ignore-auto-dns yes ipv4.dns 10.0.2.2; nmcli con up "{C}" >/dev/null; sleep 4; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py', 240))
+    box.kill(); vm.fin()
 
 
 CIBLE = ["-device", "qemu-xhci,id=x", "-drive", "if=none,id=cible,file=/tmp/cible.img,format=raw", "-device", "usb-storage,bus=x.0,drive=cible,removable=on"]
