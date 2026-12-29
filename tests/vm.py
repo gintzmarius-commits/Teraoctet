@@ -77,11 +77,11 @@ class VM:
             self.qmp("input-send-event", events=[{"type": "btn", "data": {"down": bas, "button": bouton}}])
             time.sleep(0.06 if bas else 0.3)  # Partir trop vite relache le bouton a cote.
 
-    def doigt(self, x, y, vers=None):
-        """Un doigt touche l'ecran, ou glisse jusqu'a « vers ». Demande un ecran tactile : options=TACTILE."""
+    def doigt(self, x, y, vers=None, tenu=.1):
+        """Un doigt touche l'ecran, ou glisse jusqu'a « vers », apres « tenu » secondes. Demande un ecran tactile : options=TACTILE."""
         mt = lambda genre, axe, v, n=1: {"type": "mtt", "data": {"type": genre, "slot": 0, "tracking-id": n, "axis": axe, "value": int(v)}}
         ou = lambda x, y: [mt("data", "x", x * 32767 / self.taille[0]), mt("data", "y", y * 32767 / self.taille[1])]
-        self.qmp("input-send-event", events=[mt("begin", "x", 0), *ou(x, y)]); time.sleep(.1)
+        self.qmp("input-send-event", events=[mt("begin", "x", 0), *ou(x, y)]); time.sleep(tenu)
         for i in range(1, 25 if vers else 0):
             self.qmp("input-send-event", events=ou(x + (vers[0] - x) * i / 24, y + (vers[1] - y) * i / 24)); time.sleep(.016)
         self.qmp("input-send-event", events=[mt("end", "x", 0, -1)]); time.sleep(.3)

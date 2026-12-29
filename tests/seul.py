@@ -118,7 +118,7 @@ dit("Urgent", "Batterie presque vide", plus=", 'urgency': <byte 2>"); time.sleep
 vm.clic(1870, 16); time.sleep(1); vm.clic(1750, 90); time.sleep(1); vm.capture("n9-liste-pleine")
 vm.clic(1860, 338); time.sleep(1); vm.capture("n9-effacee"); vm.touches("esc"); time.sleep(1)
 dit("Photos est là", "Clique pour ouvrir"); time.sleep(1); vm.clic(1700, 60); time.sleep(8); vm.capture("n10-ouvre-photos")
-exige("cliquer ouvre l'appli", vm.sh("pgrep -af photos.py"), "photos"); vm.clic(47, 61); time.sleep(1); vm.capture("n10-fin")
+exige("cliquer ouvre l'appli", vm.sh("pgrep -af photos.py"), "photos"); vm.sh("pkill -f photos.py"); time.sleep(1); vm.capture("n10-fin")
 note("ce que les applis ont entendu", vm.sh("cat /tmp/ecoute; pkill gdbus"))
 exige("repos, apres les reglages rapides", vm.sh(REPOS, 60), "CPU-REPOS")
 vm.sh("umount /sys/class/power_supply /sys/class/backlight; modprobe -r mac80211_hwsim");
@@ -174,6 +174,31 @@ vm.sh(f"rm {FICHE} /tmp/zebre"); time.sleep(5); vm.touches("meta_l"); time.sleep
 exige("enlevee, elle n'y est plus", vm.sh("test -e /tmp/zebre || echo PAR''TIE"), "PARTIE")
 vm.touches("meta_l"); time.sleep(1); exige("Super le referme", panneau("h6-ferme"), "panneau False")
 vm.touches("meta_l", "a"); time.sleep(1); exige("Super avec une autre touche n'ouvre rien", panneau("h7-super-a"), "panneau False")
+# Les menus, la barre, et toutes les fenetres.
+menu_blanc = lambda nom, x, y: f"menu {min(point(nom, x, y)) > 235}"
+FAVORIS = "gsettings get org.gnome.shell favorite-apps"
+touche_ = lambda k, bas: vm.qmp("input-send-event", events=[{"type": "key", "data": {"down": bas, "key": {"type": "qcode", "data": k}}}])
+sombre = lambda nom: f"voile {sum(point(nom, 60, 500)) < 330}"
+vm.sh("pkill -f parametres.py; pkill xcalc"); time.sleep(2); vm.capture("j0-vide")
+vm.souris(26, 17); time.sleep(.3); bouton(True); time.sleep(.05); bouton(False); vm.film("j1-ouvre", 16, 3); exige("le T ouvre son menu", menu_blanc("j1-menu", 226, 100), "menu True")
+vm.touches("esc"); time.sleep(1); exige("Echap le ferme aussi", menu_blanc("j1-ferme", 226, 100), "menu False")
+vm.clic(26, 17); time.sleep(1); vm.clic(100, 103); time.sleep(8); vm.capture("j1-parametres"); exige("il ouvre Parametres", vm.sh("pgrep -af parametres.p[y]") + menu_blanc("j1-parti", 226, 100), "parametres.py"); vm.sh("pkill -f parametres.py"); time.sleep(1.5)
+gardees = vm.user(FAVORIS); gardees = re.findall(r"\['.*?'\]", gardees)[-1]
+vm.clic(X["notes"], 1024, "right"); time.sleep(1); exige("le bouton droit ouvre le menu d'une icone", menu_blanc("j2-icone", X["notes"] + 105, 940), "menu True")
+vm.touches("up"); time.sleep(.3); vm.capture("j2-choix"); vm.touches("ret"); time.sleep(2); vm.capture("j2-retiree"); exige("retirer du dock", "avant " + gardees + " apres " + ("ENCORE" if "TextEditor" in re.findall(r"\['.*?'\]", vm.user(FAVORIS))[-1] else "RETIREE"), "RETIREE")
+vm.user(f'gsettings set org.gnome.shell favorite-apps "{gardees}"'); time.sleep(3); vm.capture("j2-remise")
+vm.clic(300, 600, "right"); time.sleep(1); exige("le menu du fond d'ecran", menu_blanc("j3-fond", 300 + 222, 660), "menu True")
+vm.clic(1500, 500); time.sleep(1); exige("un clic a cote le ferme", menu_blanc("j3-ferme", 300 + 222, 660), "menu False")
+clic("notes"); time.sleep(8); clic("console"); time.sleep(8); vm.capture("j4-deux"); exige("deux fenetres", sombre("j4-deux"), "voile False")
+vm.souris(300, 600); touche_("alt", True); time.sleep(.1); vm.touches("tab"); vm.film("j5-alt-tab", 16, 3); vm.capture("j5-tenu"); exige("Alt+Tab montre toutes les fenetres", sombre("j5-tenu"), "voile True")
+touche_("alt", False); time.sleep(1.5); vm.capture("j5-lache"); exige("lacher Alt choisit", sombre("j5-lache"), "voile False")
+touche_("alt", True); time.sleep(.1); vm.touches("tab"); time.sleep(.1); touche_("alt", False); time.sleep(1.5); vm.ecrit("top"); vm.touches("ret"); time.sleep(2); vm.capture("j6-console")
+exige("Alt+Tab revient a la fenetre d'avant, et le clavier avec", vm.sh("pgrep -x top && echo TA''PE"), "TAPE"); vm.touches("a")
+vm.clic(300, 600, "right"); time.sleep(1); vm.clic(400, 703); time.sleep(1.5); vm.capture("j7-toutes"); exige("Toutes les fenetres, par le menu du fond", sombre("j7-toutes"), "voile True")
+exige("repos, toutes les fenetres", vm.sh(REPOS, 60), "CPU-REPOS"); vm.touches("esc"); time.sleep(1.5); exige("Echap les remet a leur place", sombre("j7-fini") + f", pareil {max(v for c in ImageChops.difference(*(Image.open(SORTIE / f'{n}.png').convert('RGB').crop((500, 150, 1400, 940)).resize((90, 79)) for n in ('j6-console', 'j7-fini'))).getextrema() for v in c)}", "voile False")
+i = Image.open(SORTIE / "j7-fini.png").convert("RGB"); vert = next(((x, y) for y in range(40, 980, 2) for x in range(100, 1800, 2) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), (40, 201, 64))) < 6), (0, 0)); note("le bouton vert", str(vert))
+vm.clic(vert[0] + 3, vert[1] + 3); time.sleep(2.5); vm.souris(300, 600); time.sleep(.5); vm.capture("j8-agrandie"); exige("agrandie, la barre devient blanche", f"barre {min(point('j8-agrandie', 600, 5)) > 235}", "barre True")
+vm.sh("pkill -f gnome-text-edito[r]; pkill -x kgx"); time.sleep(3); vm.capture("j9-vide"); exige("plus rien d'agrandi, elle redevient transparente", f"barre {min(point('j9-vide', 600, 5)) > 235}", "barre False")
 clic("applis"); time.sleep(1.5); vm.clic(766, 618); vm.souris(300, 600); time.sleep(15); vm.capture("b1-calculatrice")
 exige("un clic dans le panneau ouvre l'appli", vm.sh("pgrep -af calculator"), "gnome-calculator")
 clic("notes"); vm.film("b2-ouvre", 24, 12); time.sleep(2)
@@ -270,14 +295,18 @@ if "OUI" not in vm.sh("pgrep -u user -x teraoctet-burea >/dev/null && echo O''UI
 E = 1.25
 vm.capture("c0-douze")
 exige("agrandi a 125 %", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep affichage; libinput list-devices 2>/dev/null | grep -i -A3 touch"), f"× {E}")
-doigt = lambda x, y, vers=None: vm.doigt(x * E, y * E, vers and (vers[0] * E, vers[1] * E))
-icone = lambda i: doigt(768 + (13 + 27 + 65 * i - 746.5 / 2) * 5 / 6, 911)  # le dock est aux cinq sixiemes de sa taille
+doigt = lambda x, y, vers=None, tenu=.1: vm.doigt(x * E, y * E, vers and (vers[0] * E, vers[1] * E), tenu)
+icone = lambda i, tenu=.1: doigt(768 + (13 + 27 + 65 * i - 746.5 / 2) * 5 / 6, 911, tenu=tenu)  # le dock est aux cinq sixiemes de sa taille
 
 
 def blanc(nom, x, y):
     return min(Image.open(SORTIE / f"{nom}.png").convert("RGB").getpixel((int(x * E), int(y * E)))) > 235
 
 
+icone(4, .9); time.sleep(1); vm.capture("c1-menu-icone"); doigt(100, 500); time.sleep(1); vm.capture("c1-menu-ferme")
+X4 = 768 + (13 + 27 + 65 * 4 - 746.5 / 2) * 5 / 6
+exige("un doigt qui reste sur une icone ouvre son menu, sans la lancer", f"menu {blanc('c1-menu-icone', X4 + 100, 850)}, puis {blanc('c1-menu-ferme', X4 + 100, 850)}" + vm.sh("pgrep -x gnome-text-edit || echo PAS''-LANCEE"), "menu True, puis False"); exige("rien n'est lance", vm.sh("pgrep -f gnome-text-edito[r] || echo PAS''-LANCEE"), "PAS-LANCEE")
+doigt(100, 400, tenu=.9); time.sleep(1); vm.capture("c1-menu-fond"); exige("et sur le fond aussi", str(blanc("c1-menu-fond", 100 + 222, 400 + 60)), "True"); doigt(1000, 500); time.sleep(1)
 icone(4); time.sleep(12); vm.capture("c1-notes")
 exige("une appli s'ouvre au doigt", str(blanc("c1-notes", 768, 600)), "True")
 doigt(768, 216, (600, 420)); time.sleep(1); vm.capture("c2-deplacee")
@@ -377,7 +406,7 @@ exige("un clic sur le dock ferme le menu, sans rien ouvrir", f"change {change_('
 stylet = lambda ordre: (vm.sh(f"echo {ordre} > /tmp/stylet"), time.sleep(1.5))
 pose("/tmp/stylet.py", open("tests/stylet.py").read()); pose("/tmp/dessin.py", DESSIN)
 note("le stylet", vm.sh("systemd-run -q -u stylet python3 /tmp/stylet.py; sleep 5; journalctl -u stylet --no-pager -o cat | tail -5; rm -f /tmp/trait"))
-stylet(f"bouton 960 {champ * E:.0f}"); vm.capture("s0-menu"); exige("son bouton ouvre le menu", f"ouvert {change_('k0-avant', 's0-menu')}", "ouvert True")
+stylet(f"menu 960 {champ * E:.0f}"); vm.capture("s0-menu"); exige("son bouton ouvre le menu", f"ouvert {change_('k0-avant', 's0-menu')}", "ouvert True")
 stylet("trait 120 400 121 400 .5 .5"); vm.capture("s0-ferme"); exige("a cote, il le ferme", f"ouvert {change_('k0-avant', 's0-ferme')}", "ouvert False")
 vm.lancer("python3 /tmp/dessin.py"); time.sleep(8); stylet("trait 700 700 1200 500 .1 .9"); vm.capture("s1-dessin")
 traits = [l.split() for l in vm.sh("cat /tmp/trait").splitlines() if l.startswith(("down ", "motion ", "up "))]; forces = [float(l[3]) for l in traits if l[0] == "motion"] or [0]
@@ -409,7 +438,7 @@ def bouge(x, y):
         vm.qmp("input-send-event", events=[{"type": "rel", "data": {"axis": a, "value": int(v / 20)}} for a, v in (("x", x), ("y", y))]); time.sleep(.02)
 
 
-cable("on"); vm.capture("m1-premier"); vm.capture("m1-second", 1); exige("le deuxieme ecran s'allume", dit("cran :", 2), "Virtual-2")
+vm.touches("esc"); time.sleep(1); cable("on"); vm.capture("m1-premier"); vm.capture("m1-second", 1); exige("le deuxieme ecran s'allume", dit("cran :", 2), "Virtual-2")
 i = Image.open(SORTIE / "m1-second.png"); note("sa taille", str(i.size))
 exige("il a le fond d'ecran", f"clair {i.convert('L').resize((1, 1)).getpixel((0, 0)) > 60}", "clair True")
 vm.lancer("python3 /tmp/champ.py"); time.sleep(8)

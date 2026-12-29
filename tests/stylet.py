@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Dans la machine virtuelle, en root : un faux stylet. On lui parle par /tmp/stylet, en points d'une image de 1920x1200 :
-« trait x y x2 y2 force force2 » ou « bouton x y »."""
+« trait x y x2 y2 force force2 », « bouton x y », ou « menu x y » : le bouton, puis il reste au-dessus."""
 import fcntl, os, struct, time
 
 L, H = 26000, 16250  # une dalle de 12 pouces, au centieme de millimetre
@@ -38,7 +38,7 @@ while True:
     for ligne in open("/tmp/stylet"):
         quoi, *n = ligne.split(); x, y, *n = map(float, n)
         dit(*ou(x, y), (CLE, STYLET, 1)); dit(*ou(x + 1, y))
-        if quoi == "bouton":
+        if quoi in ("bouton", "menu"):
             dit((CLE, BOUTON, 1)); time.sleep(.05); dit((CLE, BOUTON, 0))
         else:
             x2, y2, a, b = n
@@ -46,4 +46,6 @@ while True:
             for i in range(1, 41):
                 k = i / 40; dit(*ou(x + (x2 - x) * k, y + (y2 - y) * k, a + (b - a) * k))
             time.sleep(.1); dit(*ou(x2, y2), (CLE, TOUCHE, 0))
-        time.sleep(.05); dit((CLE, STYLET, 0)); print("FAIT", quoi, flush=True)
+        if quoi != "menu":
+            time.sleep(.05); dit((CLE, STYLET, 0))
+        print("FAIT", quoi, flush=True)

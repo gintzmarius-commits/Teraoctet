@@ -28,7 +28,7 @@ pub struct Stylet {
     /// L'appli qui le reçoit tel quel, et où elle commence. Sans elle, il joue la souris.
     appli: Option<(WlSurface, Point<f64, Logical>)>,
     /// Il appuie.
-    pose: Option<Serial>,
+    pose: Option<(Serial, Point<f64, Logical>)>,
     curseur: CursorImageStatus,
 }
 
@@ -58,8 +58,9 @@ impl Bureau {
                 let (serial, time) = (SERIAL_COUNTER.next_serial(), event.time_msec());
                 let pose = event.tip_state() == TabletToolTipState::Down;
                 let a_nous = self.clic(GAUCHE, if pose { ButtonState::Pressed } else { ButtonState::Released }, serial, time);
+                let ici = self.seat.get_pointer().unwrap().current_location();
                 let Some(s) = &mut self.stylet else { return };
-                s.pose = pose.then_some(serial);
+                s.pose = pose.then_some((serial, ici));
                 if !pose {
                     s.outil.tip_up(time);
                 } else if a_nous {
@@ -140,8 +141,8 @@ impl Bureau {
 
     /// L'appli l'a sur sa barre de titre, sur un bord, ou elle fait glisser quelque chose : elle le lâche, et il joue la souris jusqu'à ce qu'il se lève.
     pub fn prise_au_stylet(&mut self, surface: &WlSurface, serial: Serial) -> Option<(Seat<Bureau>, GrabStartData<Bureau>)> {
-        let location = self.seat.get_pointer()?.current_location();
-        let s = self.stylet.as_mut().filter(|s| s.pose == Some(serial))?;
+        let s = self.stylet.as_mut()?;
+        let (_, location) = s.pose.filter(|(posee, _)| *posee == serial)?;
         s.appli.take_if(|(dessous, _)| dessous.id().same_client_as(&surface.id()))?;
         s.outil.proximity_out(0);
         Some((self.seat.clone(), GrabStartData { focus: None, button: GAUCHE, location }))
