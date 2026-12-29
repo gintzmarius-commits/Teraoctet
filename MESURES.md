@@ -5,39 +5,69 @@ Chaque chiffre est le milieu de 3 démarrages du système **installé**. Pour re
 
 ## Avant / après
 
-| Au repos | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 |
-|---|---|---|---|---|---|
-| RAM utilisée | 973 Mo | **846 Mo** | 846 Mo | 835 Mo | 840 Mo |
-| Programmes en route | 91 | 71 | 71 | 71 | 71 |
-| Services en route (système + session) | 66 | 57 | 57 | 57 | 57 |
-| Paquets installés | 1409 | 1249 | 1251 | 1261 | 1261 |
-| Place sur le disque | 4612 Mo | 4067 Mo | 4067 Mo | 4080 Mo | 4081 Mo |
-| Démarrage jusqu'à l'écran de connexion * | 7,9 s | 7,8 s | voir * | 7,8 s | voir * |
-| Du mot de passe au bureau * | 3,5 s | 2,9 s | voir * | 2,9 s | voir * |
-| Taille de l'ISO | 1810 Mo | 1669 Mo | 1669 Mo | 1674 Mo | 1674 Mo |
-| RAM utilisée depuis la clé USB (1 mesure) | 998 Mo | 843 Mo | 874 Mo | 856 Mo | 842 Mo |
+| Au repos | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 | 4.7 |
+|---|---|---|---|---|---|---|
+| RAM utilisée | 973 Mo | **846 Mo** | 846 Mo | 835 Mo | 840 Mo | 834 Mo |
+| Programmes en route | 91 | 71 | 71 | 71 | 71 | 72 |
+| Services en route (système + session) | 66 | 57 | 57 | 57 | 57 | 57 |
+| Paquets installés | 1409 | 1249 | 1251 | 1261 | 1261 | 1261 |
+| Place sur le disque | 4612 Mo | 4067 Mo | 4067 Mo | 4080 Mo | 4081 Mo | 4073 Mo |
+| Démarrage jusqu'à l'écran de connexion * | 7,9 s | 7,8 s | voir * | 7,8 s | voir * | voir * |
+| Du mot de passe au bureau * | 3,5 s | 2,9 s | voir * | 2,9 s | voir * | voir * |
+| Taille de l'ISO | 1810 Mo | 1669 Mo | 1669 Mo | 1674 Mo | 1674 Mo | 1758 Mo |
+| RAM utilisée depuis la clé USB (1 mesure) | 998 Mo | 843 Mo | 874 Mo | 856 Mo | 842 Mo | 861 Mo |
 
 \* Le processeur du serveur de test change d'une fois à l'autre : la même 4.2 a donné de 5,9 à 7,9 s. On ne compare donc que des mesures prises sur le même processeur. Sur un AMD EPYC 7763, 4.2, 4.3 et 4.5 : les chiffres du tableau.
 Sur un Intel Xeon 6975P-C, 4.2 et 4.4 : 5,9 s et 5,9 s jusqu'à l'écran de connexion, puis 2,3 s et 2,1 s jusqu'au bureau. Le démarrage n'est ni plus rapide ni plus lent.
 La 4.6 est tombée sur un AMD EPYC 9V45, plus rapide, jamais vu avant : 6,4 s puis 2,1 s. Ça ne se compare à rien.
+La 4.7 aussi, sur un AMD EPYC 9V74 : 6,8 s puis 2,5 s.
 
-| Beaucoup d'applis : 9 applis et 8 onglets | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 |
-|---|---|---|---|---|---|
-| RAM utilisée | 2965 Mo | 2840 Mo | 2866 Mo | 2825 Mo | 2858 Mo |
-| Réponse du bureau, en général / au pire | 1 ms / 128 ms | 1 ms / 219 ms | 1 ms / 164 ms | 1 ms / 237 ms | 1 ms / 118 ms |
+| Beaucoup d'applis : 9 applis et 8 onglets | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 | 4.7 |
+|---|---|---|---|---|---|---|
+| RAM utilisée | 2965 Mo | 2840 Mo | 2866 Mo | 2825 Mo | 2858 Mo | 2853 Mo |
+| Réponse du bureau, en général / au pire | 1 ms / 128 ms | 1 ms / 219 ms | 1 ms / 164 ms | 1 ms / 237 ms | 1 ms / 118 ms | 1 ms / 178 ms |
 
-| RAM pleine | 4.2 (2 essais) | 4.3 | 4.4 | 4.5 | 4.6 |
-|---|---|---|---|---|---|
-| Stockage soudé (eMMC) : bureau bloqué au total | 10 à 26 s | **0 s** | **0 s** | **0 s** | **0 s** |
-| Stockage soudé : revenir sur une appli, au pire | 9 à 11,5 s | 2,2 s | 0,1 s | 0,5 s | 1 s |
-| Vieux disque dur : bureau bloqué au total | 292 à 320 s | **4 s** | 8 s | 7 s | 8 s |
-| Vieux disque dur : revenir sur une appli, au pire | plus de 15 s | 0,2 s | 0,1 s | 3,7 s (une fois ; sinon 0,2 s) | 4 s |
-| Firefox après l'essai | fermé de force (soudé) | toujours ouvert | toujours ouvert | toujours ouvert | toujours ouvert |
+| RAM pleine | 4.2 (2 essais) | 4.3 | 4.4 | 4.5 | 4.6 | 4.7 |
+|---|---|---|---|---|---|---|
+| Stockage soudé (eMMC) : bureau bloqué au total | 10 à 26 s | **0 s** | **0 s** | **0 s** | **0 s** | **0 s** |
+| Stockage soudé : revenir sur une appli, au pire | 9 à 11,5 s | 2,2 s | 0,1 s | 0,5 s | 1 s | 0,2 s |
+| Vieux disque dur : bureau bloqué au total | 292 à 320 s | **4 s** | 8 s | 7 s | 8 s | 10 s |
+| Vieux disque dur : revenir sur une appli, au pire | plus de 15 s | 0,2 s | 0,1 s | 3,7 s (une fois ; sinon 0,2 s) | 4 s | 1,3 s |
+| Firefox après l'essai | fermé de force (soudé) | toujours ouvert | toujours ouvert | toujours ouvert | toujours ouvert | toujours ouvert |
 
 La 4.4 et la 4.5 n'ont rien changé aux réglages de la mémoire : leurs écarts avec la 4.3 viennent de l'essai, fait une seule fois par version.
-La 4.5 n'est donc pas plus légère que la 4.4, ni plus lourde. Pareil pour la 4.6.
+La 4.5 n'est donc pas plus légère que la 4.4, ni plus lourde. Pareil pour la 4.6 et la 4.7.
+L'ISO de la 4.7 est plus grosse de 84 Mo : elle est compressée autrement, pour se relire un peu plus vite. Le programme en plus au repos garde les adresses des sites (1,6 Mo).
 
 **Le prix à payer :** quand la RAM est pleine, Teraoctet ferme une appli gourmande plus tôt que la 4.2, au lieu de laisser tout le PC se figer. Depuis la 4.4, un message dit laquelle.
+
+## Vitesse d'ouverture (4.7)
+
+Temps en secondes, première ouverture puis suivantes. Clé très lente imitée : 6 Mo/s et 300 accès par seconde.
+
+| | Installé (eMMC) | Depuis une clé très lente |
+|---|---|---|
+| Du début du chargement au bureau | | 28 |
+| Fichiers | 1,6 puis 0,4 | 2,0 |
+| Boutique | 0,5 puis 0,5 | moins de 1 |
+| Firefox | 4,6 puis 0,8 | 11,9 puis 1,0 |
+| Autres applis de Teraoctet | 0,3 à 0,5 | moins de 1 |
+
+La 4.6 donne les mêmes temps, installée. RAM remplie d'applis sur un PC de 4 ou 8 Go : Firefox 11,4 s, les autres 3,3 s au plus.
+**La lenteur d'une minute vue sur un vrai PC n'a donc pas été reproduite.** Le bouton « Mesurer » (Paramètres > À propos) sert à trouver sa cause.
+
+**Une cause possible, corrigée :** certaines box perdent une question sur deux quand le PC demande l'adresse d'un site.
+
+| Trouver l'adresse de 5 sites | Avant | 4.7 |
+|---|---|---|
+| Box normale | 0,7 s | moins de 0,1 s |
+| Box qui a ce défaut | 10 s | moins de 0,1 s |
+
+Chaque appli attendait à son tour. Rien ne dit que la box du PC d'essai a ce défaut.
+
+**Wi-Fi toujours réveillé :** réglage ajouté sans mesure, une machine virtuelle n'a pas de Wi-Fi.
+
+**Applis Flathub :** VLC en 25 s (570 Mo reçus), Discord en 26 s (699 Mo), sur un serveur très bien relié à Internet. À la maison, compte surtout la connexion. La première appli est la plus longue : elle apporte des morceaux que les suivantes partagent.
 
 ## Zone externe (4.4)
 
@@ -133,6 +163,8 @@ Une appli Flathub ouverte pendant la session laisse une aide de Flatpak de 1 Mo 
 
 ## Idées essayées puis abandonnées
 
+- **Copier la clé en RAM pendant l'essai (4.7)** : les premières ouvertures devenaient plus lentes (Fichiers en 8 s au lieu de 2,1).
+- **Compresser l'ISO par blocs de 1 Mo (4.7)** : le bureau arrivait en 42 s au lieu de 28 depuis une clé très lente.
 - **systemd-oomd** : le bureau se bloque moins que sur la 4.2, mais revenir sur une appli prend encore plus de 10 secondes. earlyoom fait mieux.
 - **Garder en mémoire ce qui vient de servir (MGLRU)** : utile avec un seuil tardif, aucune différence mesurable avec le réglage choisi.
 - **Garder de la RAM libre d'avance (watermark)** : aucune différence quand la RAM est pleine, et 293 Mo de RAM immobilisés au repos.
