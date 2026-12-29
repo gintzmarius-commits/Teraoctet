@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Banc : combien de temps met chaque appli a s'ouvrir. cle : depuis l'ISO sur une cle USB lente. installe : une fois installe. flathub : les telechargements."""
+"""Banc : combien de temps met chaque appli a s'ouvrir. cle : depuis l'ISO sur une cle USB tres lente ; « cle xz-1m » la compare a une autre compression. installe : une fois installe. flathub : les telechargements."""
 import json, pathlib, re, subprocess, sys, time
 
 from vm import ISO, MONTE, SORTIE, VM
 
-CLE = (20_000_000, 800)  # une cle USB ordinaire : octets et acces par seconde
+LENTE = (6_000_000, 300)  # une tres mauvaise cle USB : octets et acces par seconde
 EMMC = (150_000_000, 4000)
 journal = []
 
@@ -52,22 +52,34 @@ def chronometre(vm, nom, disque="vda"):
         vm.capture(f"{nom}-{fois}")
         vm.sh(f"pkill -u {vm.compte} -f 'nautilus|boutique|firefox|photos.py|text-editor|calculator|kgx|gnome-console|parametres|papers'; sleep 4")
     note(f"{nom} : secondes pour ouvrir", json.dumps(r, indent=1))
-    note(f"{nom} : memoire", vm.sh("free -m; systemctl status teraoctet-cle.service --no-pager | head -12"))
+    note(f"{nom} : memoire", vm.sh("free -m"))
 
 
 quoi = sys.argv[4:] or ["cle", "installe", "flathub"]
 
+def cle(nom, iso=ISO, extra=""):
+    vm = VM(nom, extra, ram="8G", iso=iso, cle=LENTE, options=SONDE)
+    t = time.time(); vm.pret(); note(f"{nom} : bureau affiche apres", f"{time.time() - t:.0f} s")
+    note(f"{nom} : chronometre pose", vm.sh("tar xf /dev/vda -C /run; python3 /run/chrono.py pose ''; systemctl restart gdm", 90)); time.sleep(20); vm.pret(); time.sleep(20)
+    chronometre(vm, nom); note(f"{nom} : lu sur la cle", vm.sh("awk '{print $3 / 2048, \"Mo en\", $1, \"fois\"}' /sys/block/sda/stat")); vm.fin()
+
+
 if "cle" in quoi:
-    vm = VM("cle", ram="8G", cle=CLE, options=SONDE)
-    t = time.time(); vm.pret(); note("bureau affiche apres", f"{time.time() - t:.0f} s")
-    note("chronometre pose", vm.sh("tar xf /dev/vda -C /run; python3 /run/chrono.py pose ''; systemctl restart gdm", 60)); time.sleep(15); vm.pret(); time.sleep(10)
-    chronometre(vm, "cle"); vm.fin()
+    source = MONTE / "live/filesystem.squashfs"
+    note("compression actuelle", subprocess.run(f"apt-get install -y -qq squashfs-tools xorriso >/dev/null; unsquashfs -s {source}; cd /tmp; rm -rf plat; unsquashfs -q -n -d plat {source}", shell=True, capture_output=True, text=True).stdout)
+    cle("telle-quelle", extra="systemd.mask=teraoctet-cle.service")
+    for n, o in {"xz-1m": "-comp xz -b 1M", "zstd-128k": "-comp zstd -Xcompression-level 19 -b 128K", "xz-128k": "-comp xz -b 128K"}.items():
+        if n not in quoi:
+            continue
+        subprocess.run(f"cd /tmp; rm -f n.squashfs n.iso; mksquashfs plat n.squashfs {o} -quiet -no-progress; xorriso -indev {pathlib.Path(ISO).resolve()} -outdev n.iso -map n.squashfs /live/filesystem.squashfs -boot_image any keep 2>&1 | tail -2", shell=True, check=True)
+        note(n, f"{pathlib.Path('/tmp/n.squashfs').stat().st_size / 1e6:.0f} Mo au lieu de {source.stat().st_size / 1e6:.0f}")
+        cle(n, "/tmp/n.iso", "systemd.mask=teraoctet-cle.service")
 
 if "installe" in quoi:
     subprocess.run([sys.executable, "tests/installation.py", ISO, str(MONTE), str(SORTIE / "installation")], check=True)
     vm = VM("prepare", disque="/tmp/disque.qcow2", options=SONDE); vm.pret()
     note("chronometre pose", vm.sh("mkdir -p /m; mount /dev/vda1 /m && sed -i '/^\\s*linux/s/ quiet/ systemd.debug_shell=ttyS0 quiet/' /m/boot/grub/grub.cfg; tar xf /dev/vdb -C /run; python3 /run/chrono.py pose /m; umount /m; sync"))
-    vm.s.sendall(b"systemctl poweroff\n"); vm.p.wait(90)
+    vm.fin()
     vm = VM("installe", disque="/tmp/disque.qcow2", installe=True, compte="teo", ram="8G", options=SONDE)
     vm.qmp("block_set_io_throttle", device="virtio0", bps=EMMC[0], bps_rd=0, bps_wr=0, iops=EMMC[1], iops_rd=0, iops_wr=0)
     vm.pret(); time.sleep(15); vm.touches("ret"); time.sleep(3)
@@ -86,9 +98,8 @@ if "flathub" in quoi:
     vide = "flatpak uninstall --system --all -y >/dev/null 2>&1; rm -rf /var/tmp/flatpak-cache*; sync; echo 3 > /proc/sys/vm/drop_caches"
     note("catalogue", vm.sh("time flatpak update --system --appstream 2>&1 | tail -1", 300))
     for app in ("org.videolan.VLC", "com.discordapp.Discord"):
-        for qui, cmd in (("administrateur", ""), ("utilisateur", "runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus ")):
-            vm.sh(vide, 120)
-            note(f"{app} {qui}", vm.sh(f"a={RX}; time {cmd}flatpak install --system -y --noninteractive flathub {app} 2>&1 | tail -8; echo RECU-MO $((({RX} - a) / 1000000)); flatpak list --system --columns=ref,size", 900))
+        vm.sh(vide, 120)
+        note(app, vm.sh(f"a={RX}; time flatpak install --system -y --noninteractive flathub {app} 2>&1 | tail -8; echo RECU-MO $((({RX} - a) / 1000000)); flatpak list --system --columns=ref,size", 900))
     vm.sh("systemctl restart teraoctet-fenetres.service; flatpak install --system -y --noninteractive flathub org.videolan.VLC", 900)
     vm.ouvre_avec("gtk-launch org.videolan.VLC"); time.sleep(14); vm.capture("vlc-1"); vm.touches("ret"); time.sleep(4); vm.capture("vlc-2")
     vm.touches("meta_l", "up"); time.sleep(3); vm.souris(48, 52); time.sleep(2); vm.capture("vlc-3-survol")
