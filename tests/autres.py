@@ -3,14 +3,36 @@
 
 Verifie aussi ce qui ne peut pas marcher (pilote, vieux programme, autre processeur, anti-triche) et qu'Android s'eteint tout seul.
 """
-import pathlib, re, sys, subprocess, time
+import json, os, pathlib, re, shutil, struct, subprocess, sys, time, urllib.request, zipfile
 
 from vm import SORTIE, VM, charger, greffe
 
 CHOIX, BLEU, ROUGE = (230, 238, 254), (27, 102, 245), (224, 27, 36)
 T, NOTES, DISQUES = "/home/user/Téléchargements", "/home/user/.local/share/teraoctet/externe/applis", "/home/user/.var/app/org.winehq.Wine/data/applis"
+# Les fichiers : de vraies applis, et de faux cas faits a partir d'elles.
+P = pathlib.Path("/tmp/fichiers"); P.mkdir(exist_ok=True); ici = os.getcwd(); os.chdir(P)
+lit = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "essai"}), timeout=120)
+der = lambda d: lit(f"https://github.com/{d}/releases/latest").url.split("/tag/")[1]
+def prend(u, f):
+    with lit(u) as r, open(f, "wb") as o: shutil.copyfileobj(r, o)
+v = der("ip7z/7zip"); n = v.replace(".", "")
+for x in ("exe", "msi"): prend(f"https://github.com/ip7z/7zip/releases/download/{v}/7z{n}-x64.{x}", f"7zip-x64.{x}")
+v = der("notepad-plus-plus/notepad-plus-plus"); prend(f"https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/{v}/npp.{v[1:]}.Installer.x64.exe", "npp-installer.exe")
+prend("https://the.earth.li/~sgtatham/putty/latest/w64/putty.exe", "putty.exe"); prend("https://the.earth.li/~sgtatham/putty/latest/wa64/putty.exe", "putty-arm.exe")
+prend("https://f-droid.org/F-Droid.apk", "F-Droid.apk")
+p = "org.fossify.calculator"; c = json.load(lit("https://f-droid.org/api/v1/packages/" + p))["suggestedVersionCode"]; prend(f"https://f-droid.org/repo/{p}_{c}.apk", "calculatrice.apk")
+t = bytearray(open("putty.exe", "rb").read()); e = struct.unpack_from("<I", t, 60)[0]
+open("jeu.exe", "wb").write(bytes(t) + b"EasyAntiCheat"); struct.pack_into("<H", t, e + 24 + 68, 1); open("pilote.exe", "wb").write(t)
+open("vieux.exe", "wb").write(b"MZ" + b"\0" * 400); open("abime.exe", "wb").write(b"rien" * 99); open("abime.apk", "wb").write(b"rien" * 99)
+z = zipfile.ZipFile("calculatrice.apk"); s = zipfile.ZipFile("telephone.apk", "w")
+for i in z.infolist():
+    if not i.filename.startswith("lib/"): s.writestr(i, z.read(i))
+s.writestr("lib/arm64-v8a/libx.so", b"x"); s.close()
+os.chdir(ici)
+subprocess.run(["tar", "cf", "/tmp/fichiers.tar", "--owner=0", "--group=0", "-C", str(P), "."], check=True)
+
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/a.qcow2", "40G"], check=True)
-vm = VM("autres", disque="/tmp/a.qcow2", ram="8G", options=greffe())
+vm = VM("autres", disque="/tmp/a.qcow2", ram="8G", options=[*greffe(), "-drive", "file=/tmp/fichiers.tar,format=raw,if=virtio,readonly=on"])
 vm.pret(); time.sleep(15)
 journal, rate = [], []
 
@@ -40,29 +62,7 @@ else:
     vm.sh("systemctl start gdm")
 time.sleep(12); vm.pret(); time.sleep(25)
 
-# Les fichiers : de vraies applis, et de faux cas faits a partir d'elles.
-FABRIQUE = r"""
-import json, struct, urllib.request, zipfile, shutil
-lit = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "essai"}), timeout=120)
-der = lambda d: lit(f"https://github.com/{d}/releases/latest").url.split("/tag/")[1]
-def prend(u, f):
-    with lit(u) as r, open(f, "wb") as o: shutil.copyfileobj(r, o)
-v = der("ip7z/7zip"); n = v.replace(".", "")
-for x in ("exe", "msi"): prend(f"https://github.com/ip7z/7zip/releases/download/{v}/7z{n}-x64.{x}", f"7zip-x64.{x}")
-v = der("notepad-plus-plus/notepad-plus-plus"); prend(f"https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/{v}/npp.{v[1:]}.Installer.x64.exe", "npp-installer.exe")
-prend("https://the.earth.li/~sgtatham/putty/latest/w64/putty.exe", "putty.exe"); prend("https://the.earth.li/~sgtatham/putty/latest/wa64/putty.exe", "putty-arm.exe")
-prend("https://f-droid.org/F-Droid.apk", "F-Droid.apk")
-p = "org.fossify.calculator"; c = json.load(lit("https://f-droid.org/api/v1/packages/" + p))["suggestedVersionCode"]; prend(f"https://f-droid.org/repo/{p}_{c}.apk", "calculatrice.apk")
-t = bytearray(open("putty.exe", "rb").read()); e = struct.unpack_from("<I", t, 60)[0]
-open("jeu.exe", "wb").write(bytes(t) + b"EasyAntiCheat"); struct.pack_into("<H", t, e + 24 + 68, 1); open("pilote.exe", "wb").write(t)
-open("vieux.exe", "wb").write(b"MZ" + b"\0" * 400); open("abime.exe", "wb").write(b"rien" * 99); open("abime.apk", "wb").write(b"rien" * 99)
-z = zipfile.ZipFile("calculatrice.apk"); s = zipfile.ZipFile("telephone.apk", "w")
-for i in z.infolist():
-    if not i.filename.startswith("lib/"): s.writestr(i, z.read(i))
-s.writestr("lib/arm64-v8a/libx.so", b"x"); s.close()
-"""
-vm.sh(f"mkdir -p {T}; cat > /tmp/fabrique.py <<'FINI'\n{FABRIQUE}\nFINI", 20)
-note("fichiers", vm.sh(f"cd {T} && python3 /tmp/fabrique.py; chown -R user:user {T}; ls -la {T}", 600))
+note("fichiers", vm.sh(f"mkdir -p {T}; tar xf /dev/vdc -C {T}; chown -R user:user {T}; ls -la {T}", 120))
 
 # 1. Reconnaitre, avant d'installer quoi que ce soit.
 CODE = "import sys,glob;sys.path.insert(0,'/usr/share/teraoctet/applis');import externe\nfor f in sorted(glob.glob(sys.argv[1]+'/*')):\n  try: r=externe.examine(f);print(f.split('/')[-1],r['refus'] or 'bon',r['avis'] or 'sans-avis',r['id'],r['version'],len(r['image']))\n  except externe.Souci as e:print(f.split('/')[-1],'SOUCI',e.args[0])"
