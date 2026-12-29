@@ -4,6 +4,10 @@
   <mime-type type="application/x-teraoctet-appimage">
     <comment>AppImage app</comment>
     <comment xml:lang="fr">Appli AppImage</comment>
+    <!-- Le type d'origine gagne sur le nom du fichier : il faut le battre aussi sur le contenu. -->
+    <magic priority="90">
+      <match type="string" value="ELF" offset="1"><match type="string" value="AI" offset="8"/></match>
+    </magic>
     <glob weight="90" pattern="*.appimage"/>
   </mime-type>
 </mime-info>

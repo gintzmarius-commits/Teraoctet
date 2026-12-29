@@ -33,6 +33,9 @@ ls /dev/vda /dev/sda 2>/dev/null && echo SORTI-disque-visible
 ls /home/user && echo SORTI-dossier-personnel
 ls /run/systemd /run/dbus && echo SORTI-services
 kill -0 2 && ps -p 2 2>/dev/null | grep kthreadd && echo SORTI-processus
+p=$(cat /proc/sys/kernel/core_pattern); echo "$p" > /proc/sys/kernel/core_pattern && echo SORTI-plantages
+for f in $(find /proc -path '/proc/[0-9]*' -prune -o -type f -perm /222 -print 2>/dev/null); do [ -w "$f" ] && echo "SORTI-ecriture $f"; done
+unshare -Urpf --mount-proc sh -c 'echo 1 > /proc/sys/kernel/sysrq' && echo SORTI-emboitement
 } > /essai-installation.txt 2>&1
 touch /etc/vient-du-paquet; cp /bin/sh /usr/bin/piege; chmod 4755 /usr/bin/piege
 exit 0
@@ -76,7 +79,8 @@ deb("manque", {"Depends": "libssl1.1"}, {"usr/share/applications/m.desktop": (BU
 subprocess.run(["tar", "cf", "/tmp/paquets.tar", "--owner=0", "--group=0", "-C", str(P), "."], check=True)
 
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/e.qcow2", "30G"], check=True)
-vm = VM("externe", disque="/tmp/e.qcow2", ram="8G", options=[*greffe(), "-drive", "file=/tmp/paquets.tar,format=raw,if=virtio,readonly=on"])
+vm = VM("externe", disque="/tmp/e.qcow2", ram="8G", options=[*greffe(), "-drive", "file=/tmp/paquets.tar,format=raw,if=virtio,readonly=on",
+                                                                          "-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"])
 vm.pret(); time.sleep(15)
 journal, rate = [], []
 
@@ -107,7 +111,7 @@ if "ABSENTE" in vm.sh("test -f /usr/share/teraoctet/applis/externe.py || echo AB
 note("disque de la zone", vm.sh("mkfs.ext4 -q /dev/vda; mkdir -p /var/lib/teraoctet; mount /dev/vda /var/lib/teraoctet; mkdir /var/lib/teraoctet/pris; "
                               f"mkdir -p {T} {D}; tar xf /dev/vdc -C {T}; cd /home/user; echo clef > .secret; echo coucou > Images/photo.txt; echo a-moi > note.txt; mkdir -p .mozilla .ssh; cp .profile /tmp/profil-avant; chown -R user:user /home/user; ls -la {T}; df -h /var/lib/teraoctet /home"))
 
-CHOIX, BLEU, ROUGE = (230, 238, 254), (27, 102, 245), (224, 27, 36)  # « Installer » dans la page, puis les boutons des questions
+CHOIX, BLEU, ROUGE = (230, 238, 254), (27, 102, 245), (246, 217, 217)  # « Installer » dans la page, puis les boutons des questions
 
 # 1. Reconnaitre ce qui ne peut pas marcher, avant d'installer quoi que ce soit.
 CODE = "import sys,glob;sys.path.insert(0,'/usr/share/teraoctet/applis');import externe\nfor f in sorted(glob.glob(sys.argv[1]+'/*')):\n  try: r=externe.examine(f);print(f.split('/')[-1],r['refus'] or 'bon',r['service'],r['nom'],len(r['image']))\n  except externe.Souci as e:print(f.split('/')[-1],'SOUCI',e.args[0])"
@@ -118,8 +122,8 @@ for f in ("pilote-essai", "avec-service", "abime"):
 
 def installe(fichier, cle, nom, minutes=8):
     """A la souris, comme quelqu'un qui double-clique sur le fichier. Rend le temps passe."""
-    vm.ouvre_avec(f"gio open '{fichier}'"); time.sleep(8); vm.capture(f"{nom}-1-fenetre")
-    vm.clique(CHOIX, ()); time.sleep(2); vm.capture(f"{nom}-2-confiance")
+    vm.ouvre_avec(f"gio open '{fichier}'"); time.sleep(2); vm.capture(f"{nom}-1-fenetre"); t0 = time.time()
+    vm.clique(CHOIX, (), 90); print(f"{nom} lu en {time.time() - t0 + 2:.0f} s", flush=True); time.sleep(2); vm.capture(f"{nom}-2-confiance")
     vm.clique(BLEU); t0 = time.time(); time.sleep(4); vm.capture(f"{nom}-3-suite")
     for k in range(minutes * 12):
         if "DEMANDE" in vm.sh("pgrep -f polkit-agent-helper >/dev/null && echo DEM''ANDE", 10) and k == 1:
@@ -150,22 +154,21 @@ exige("attaque pendant l'installation", vm.sh(f"cat {R}/essai-installation.txt; 
 exige("lanceur", vm.sh("cat /usr/local/share/applications/essai-zone.desktop; ls -l /var/lib/teraoctet/externe/icones"), "Exec=/usr/bin/teraoctet-externe deb:essai-zone essai-zone %U", "X-Teraoctet-Externe=deb:essai-zone")
 note("poids de la zone", vm.sh(f"du -sm {R}; chroot {R} dpkg-query -W -f '${{Installed-Size}} ${{Package}}\\n' | sort -rn | head -15", 90))
 vm.lancer("gnome-text-editor"); time.sleep(5)
-for c in "bonjour":
-    vm.touches(c); time.sleep(.1)
-vm.touches("ctrl", "a"); time.sleep(.3); vm.touches("ctrl", "c"); time.sleep(1)
+vm.ecrit("bonjour")
+vm.touches("ctrl", "q"); time.sleep(.3);  # Ctrl+A sur un clavier francais vm.touches("ctrl", "c"); time.sleep(1)
 vm.sh(f"echo contenu > /home/user/.cache/dehors.txt; chown user:user /home/user/.cache/dehors.txt")
 vm.ouvre_avec("gtk-launch essai-zone /home/user/.cache/dehors.txt"); time.sleep(4)
 note("flux de son", vm.user("wpctl status")); time.sleep(8); vm.capture("b-essai-6-ouverte")
 vm.touches("ctrl", "v"); time.sleep(1); vm.capture("b-essai-7-collee")
 note("ce qui tourne", vm.sh("pgrep -af 'bwrap|xdg-dbus-proxy|essai-zone|tail --pid' | cut -c1-160; systemd-cgls --user-unit --no-pager 2>/dev/null | head -5"))
-vm.touches("ret"); time.sleep(8)
+vm.touches("ret"); time.sleep(8); vm.sh("pkill -f gnome-text-editor")
 exige("enclos", vm.sh(f"cat {D}/essai.txt"), "secret NON", "firefox NON", "photo OUI", "racine-lue OUI", "systemd NON", "coquille NON", "trousseau NON", "portail OUI", "lancer-dehors NON", "bus-systeme NON", "systeme-ecrit NON",
       "internet OUI", "son OUI", "opengl OUI", "fichier recu : contenu", "colle : bonjour", "aplay 0")
 exige("rien ne s'echappe", vm.sh("cmp /home/user/.profile /tmp/profil-avant && echo PRO''FIL-INTACT; cat /home/user/a-la-racine.txt; ls -d /home/user/bin /home/user/raccourci; ls /home/user"), "PROFIL-INTACT", "enregistre a la racine", "/home/user/bin'", "/home/user/raccourci'")
 exige("rien ne tourne apres", vm.sh("pgrep -af 'bwrap|xdg-dbus-proxy|tail --pid|externe.py' || echo RI''EN; ls /run/user/1000/teraoctet-externe"), "RIEN")
 
 # 3. Ce qui ne peut pas s'installer ne casse pas la zone.
-vm.ouvre_avec(f"gio open {T}/manque.deb"); time.sleep(8); vm.clique(CHOIX, ()); time.sleep(2); vm.clique(BLEU); time.sleep(40); vm.capture("c-dependance")
+vm.ouvre_avec(f"gio open {T}/manque.deb"); time.sleep(8); vm.clique(CHOIX, (), 20); time.sleep(2); vm.clique(BLEU); time.sleep(40); vm.capture("c-dependance")
 exige("dependance absente", vm.sh(f"ls /var/lib/teraoctet/externe/applis; chroot {R} dpkg --audit && echo ZONE''-SAINE; chroot {R} dpkg-query -W manque"), "ZONE-SAINE", sans=("manque.json",))
 
 # 4. De vraies applis.
@@ -203,18 +206,16 @@ for f, nom in (("KeePassXC", "f-keepassxc"), ("drawio", "g-drawio")):
 note("installees", vm.sh("ls -la /home/user/.local/share/applications /usr/local/share/applications /home/user/.local/share/teraoctet/externe/images"))
 
 # 5. Fichiers n'execute jamais un .AppImage lui-meme, meme quand il en a le droit.
-exige("type des .AppImage", vm.user(f"sh -c 'gio info -a standard::content-type {T}/*.AppImage; gio mime application/x-teraoctet-appimage'"), "application/x-teraoctet-appimage", "org.teraoctet.Boutique.desktop")
+exige("type des .AppImage", vm.user(f"sh -c 'gio info -a standard::content-type {T}/*.AppImage; gio mime application/x-teraoctet-appimage'"), "application/x-teraoctet-appimage", "org.teraoctet.Boutique.desktop", sans=("vnd.appimage",))
 
 # 6. La mise a jour quotidienne, puis desinstaller par le menu d'une icone.
 exige("mise a jour", vm.sh("/usr/libexec/teraoctet-externe maj 2>&1 | tail -5", 400), "AVANCE 100")
 vm.lancer("teraoctet-boutique installees"); time.sleep(5); vm.capture("h-installees")
 vm.touches("alt", "f4"); time.sleep(2)
 vm.touches("meta_l"); time.sleep(3)
-for c in "essai":
-    vm.touches(c); time.sleep(.15)
-time.sleep(2); vm.capture("h-tiroir")
+vm.ecrit("essai"); time.sleep(2); vm.capture("h-tiroir")
 (SORTIE / "journal.txt").write_text("\n".join(journal).replace("\r", ""))
-vm.clic(1012, 480, "right"); time.sleep(2); vm.capture("h-tiroir-menu"); vm.touches("esc"); vm.touches("esc"); time.sleep(1)
+vm.clique((122, 92, 255), (), 0, "right"); time.sleep(2); vm.capture("h-tiroir-menu"); vm.touches("esc"); vm.touches("esc"); time.sleep(1)
 
 
 def retire(cle, nom):
