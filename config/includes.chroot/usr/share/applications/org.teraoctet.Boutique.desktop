@@ -11,4 +11,4 @@ StartupNotify=true
 StartupWMClass=org.teraoctet.Boutique
 Categories=GTK;System;PackageManager;
 Keywords=applications;logiciels;installer;store;jeux;software;
-MimeType=application/vnd.flatpak.ref;application/vnd.debian.binary-package;application/x-deb;application/x-teraoctet-appimage;application/x-teraoctet-windows;application/x-msi;application/vnd.android.package-archive;x-scheme-handler/appstream;x-scheme-handler/flatpak+https;
+MimeType=application/vnd.flatpak.ref;application/vnd.debian.binary-package;application/x-deb;application/x-teraoctet-appimage;application/x-teraoctet-windows;application/x-msi;application/x-dosexec;application/x-ms-ne-executable;application/x-msdownload;application/vnd.android.package-archive;x-scheme-handler/appstream;x-scheme-handler/flatpak+https;

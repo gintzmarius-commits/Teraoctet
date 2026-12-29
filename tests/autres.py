@@ -18,7 +18,8 @@ def prend(u, f):
 v = der("ip7z/7zip"); n = v.replace(".", "")
 for x in ("exe", "msi"): prend(f"https://github.com/ip7z/7zip/releases/download/{v}/7z{n}-x64.{x}", f"7zip-x64.{x}")
 v = der("notepad-plus-plus/notepad-plus-plus"); prend(f"https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/{v}/npp.{v[1:]}.Installer.x64.exe", "npp-installer.exe")
-prend("https://the.earth.li/~sgtatham/putty/latest/w64/putty.exe", "putty.exe"); prend("https://the.earth.li/~sgtatham/putty/latest/wa64/putty.exe", "putty-arm.exe")
+prend("https://the.earth.li/~sgtatham/putty/latest/w64/putty.exe", "putty.exe"); v = lit("https://the.earth.li/~sgtatham/putty/latest/w64/putty.exe").url.split("/putty/")[1].split("/")[0]
+prend(f"https://the.earth.li/~sgtatham/putty/{v}/w64/putty-64bit-{v}-installer.msi", "putty.msi"); prend("https://the.earth.li/~sgtatham/putty/latest/wa64/putty.exe", "putty-arm.exe")
 prend("https://f-droid.org/F-Droid.apk", "F-Droid.apk")
 p = "org.fossify.math"; c = json.load(lit("https://f-droid.org/api/v1/packages/" + p))["suggestedVersionCode"]; prend(f"https://f-droid.org/repo/{p}_{c}.apk", "calculatrice.apk")
 t = bytearray(open("putty.exe", "rb").read()); e = struct.unpack_from("<I", t, 60)[0]
@@ -75,6 +76,7 @@ for f in ("pilote.exe", "jeu.exe", "telephone.apk", "vieux.exe"):
 
 def confie(fichier, nom):
     """Double-clic, « Installer », puis la question de confiance."""
+    vm.touches("esc"); time.sleep(1)  # une question restee ouverte apres un essai rate
     vm.ouvre_avec(f"gio open {T}/{fichier}"); time.sleep(8); vm.capture(f"{nom}-1-fenetre")
     vm.clique(CHOIX, (), 90); time.sleep(2); vm.capture(f"{nom}-2-confiance"); vm.clique(BLEU)
     return time.time()
@@ -87,6 +89,14 @@ def attend(titre, cmd, minutes, tique=None):
             return True
         tique and tique(round(time.time() - t0)); time.sleep(5)
     rate.append(titre); note("RATE " + titre, vm.sh("journalctl -b --no-pager -o cat | tail -50")); return False
+
+
+def retire(cle, nom):
+    vm.lancer(f"teraoctet-boutique enleve:{cle}"); time.sleep(6); vm.capture(f"{nom}-8-desinstaller"); vm.clique(ROUGE); time.sleep(3)
+    attend(f"{nom} desinstallee", f"! test -e {NOTES}/{cle.split(':')[1]}.json", 4); time.sleep(5)
+    if "DEMANDE" in vm.sh("pgrep -f polkit-agent-helper >/dev/null && echo DEM''ANDE"):
+        vm.capture(f"{nom}-8-mot-de-passe"); vm.ecrit("live"); vm.touches("ret"); time.sleep(40)
+    vm.capture(f"{nom}-9-partie")
 
 
 # 2. Windows : 7-Zip (.exe), Notepad++ (.exe), 7-Zip (.msi), puis PuTTY, un programme sans installeur.
@@ -116,6 +126,8 @@ if sept:
     if windows("npp-installer.exe", "notepad", "c-npp", ["ret", "ret", "ret", "ret", "ret", "ret", "ret", "ret"]):
         ouvre("c-npp", "windows-notepad", 20, "notepad")
         vm.touches("alt", "f4"); time.sleep(8)
+    if windows("putty.msi", "putty", "d-msi", ["ret"] * 5):  # son installeur ne fait accepter aucune licence
+        ouvre("d-msi", "windows-putty-putty", 20, "putty.exe"); vm.touches("alt", "f4"); time.sleep(8); retire("exe:putty", "d-msi")
     confie("putty.exe", "d-putty"); time.sleep(35); vm.capture("d-putty-3-ouvert-directement"); vm.touches("alt", "f4"); time.sleep(12); vm.capture("d-putty-4-rien-ajoute")
     vm.clique(BLEU); attend("d-putty gardee", f"test -s {NOTES}/putty*.json", 2); time.sleep(3); vm.capture("d-putty-5-gardee")
     note("fiches", vm.sh(f"ls {NOTES} /home/user/.local/share/applications /home/user/Bureau; cat {NOTES}/putty*.json"))
@@ -142,14 +154,6 @@ if la:
 # 4. Le panneau des applis, la liste, puis desinstaller.
 vm.touches("meta_l"); time.sleep(4); vm.capture("g-tiroir"); vm.touches("esc"); time.sleep(2)
 vm.lancer("teraoctet-boutique installees"); time.sleep(6); vm.capture("g-installees"); vm.touches("alt", "f4"); time.sleep(2)
-
-
-def retire(cle, nom):
-    vm.lancer(f"teraoctet-boutique enleve:{cle}"); time.sleep(6); vm.capture(f"{nom}-8-desinstaller"); vm.clique(ROUGE); time.sleep(3)
-    attend(f"{nom} desinstallee", f"! test -e {NOTES}/{cle.split(':')[1]}.json", 4); time.sleep(5)
-    if "DEMANDE" in vm.sh("pgrep -f polkit-agent-helper >/dev/null && echo DEM''ANDE"):
-        vm.capture(f"{nom}-8-mot-de-passe"); vm.ecrit("live"); vm.touches("ret"); time.sleep(40)
-    vm.capture(f"{nom}-9-partie")
 
 
 for cle, nom in (("exe:7-zip", "b-7zip"), ("exe:notepad", "c-npp"), ("exe:putty", "d-putty"), ("apk:org.fdroid.fdroid", "f-fdroid"), ("apk:org.fossify.math", "e-calc")):

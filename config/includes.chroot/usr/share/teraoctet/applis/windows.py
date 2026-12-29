@@ -2,7 +2,8 @@
 """Les applis Windows (.exe et .msi) : Wine, pris sur Flathub la premiere fois, et un faux disque C: par appli.
 
 Wine reste dans l'enclos de Flatpak : il ne voit que Documents, Images, Musique, Videos, Telechargements et Bureau.
-Les raccourcis que l'installeur Windows cree dans son menu Demarrer deviennent des icones du panneau des applis.
+Le Wine de Flathub est fabrique sans l'outil qui en fait des icones : c'est ce module qui lit les raccourcis (.lnk)
+que l'installeur Windows pose dans son menu Demarrer, et qui en fait des icones du panneau des applis.
 """
 import glob
 import json
@@ -84,18 +85,52 @@ def _image(r):
         d = r.get(3, {}).get(struct.unpack_from("<H", e, 12)[0], b"")
         if d[:4] == b"\x89PNG":
             return bytes(d)
-        if d:
-            import gi
-            gi.require_version("GdkPixbuf", "2.0")
-            from gi.repository import GdkPixbuf, GLib
-            try:
-                c = GdkPixbuf.PixbufLoader()
-                c.write(struct.pack("<HHH", 0, 1, 1) + e[:8] + struct.pack("<II", len(d), 22) + d)
-                c.close()
-                return bytes(c.get_pixbuf().save_to_bufferv("png", [], [])[1])
-            except GLib.Error:
-                continue
+        p = d and _png(struct.pack("<HHH", 0, 1, 1) + e[:8] + struct.pack("<II", len(d), 22) + d)
+        if p:
+            return p
     return b""
+
+
+def _png(ico):
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf, GLib
+    try:
+        c = GdkPixbuf.PixbufLoader()
+        c.write(ico)
+        c.close()
+        return bytes(c.get_pixbuf().save_to_bufferv("png", [], [])[1])
+    except GLib.Error:
+        return b""
+
+
+def dessin(chemin):
+    """L'icone d'un programme ou d'un fichier .ico, en PNG."""
+    try:
+        with open(chemin, "rb") as o:
+            t = mmap.mmap(o.fileno(), 0, access=mmap.ACCESS_READ)
+            return _image(_pe(t)[0]) if t[:2] == b"MZ" else _png(t[:])
+    except (OSError, ValueError, Souci, struct.error, RecursionError):
+        return b""
+
+
+def _lnk(t):
+    """(programme, arguments, dossier, icone) d'un raccourci Windows."""
+    if t[:4] != b"L\0\0\0":
+        raise ValueError
+    a, p, cible, mots = struct.unpack_from("<I", t, 20)[0], 76, "", []
+    if a & 1:
+        p += 2 + struct.unpack_from("<H", t, p)[0]
+    if a & 2:
+        taille, _tete, genre, _volume, debut, _reseau, fin = struct.unpack_from("<7I", t, p)
+        if genre & 1:
+            cible = "".join(t[p + o:t.index(b"\0", p + o)].decode("cp1252", "replace") for o in (debut, fin))
+        p += taille
+    for bit in (4, 8, 16, 32, 64):  # description, chemin relatif, dossier, arguments, icone
+        n = struct.unpack_from("<H", t, p)[0] * (2 if a & 128 else 1) if a & bit else 0
+        mots.append(t[p + 2:p + 2 + n].decode("utf-16-le" if a & 128 else "cp1252", "replace"))
+        p += 2 + n if a & bit else 0
+    return cible, mots[3], mots[2], mots[4]
 
 
 def antitriche(t, noms=""):
@@ -156,31 +191,59 @@ def disque(ident):
     return f"{DONNEES}/applis/{ident}"
 
 
-def commande(ident, *args, fichiers=(), sh=None):
-    vus = [f"--filesystem={f}:ro" for f in fichiers]
+def commande(ident, *args, fichiers=(), sh=None, dossier=""):
+    vus = [f"--filesystem={f}:ro" for f in fichiers] + ([f"--cwd={dossier}"] if dossier else [])
     return ["flatpak", "run", "--branch=" + REF.rsplit("/", 1)[1], *vus, f"--env=WINEPREFIX=/var/data/applis/{ident}", "--env=WINEDEBUG=-all", "--command=" + ("sh" if sh else "wine"), WINE, *(["-c", sh, "sh"] if sh else []), *args]
 
 
-def raccourcis(ident):
-    """Les fiches que Wine a ecrites pour cette appli : son menu Demarrer d'abord, puis son Bureau."""
-    bureau = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True).stdout.strip()
-    menu, vus = sorted(glob.glob(DONNEES + "/applications/wine/**/*.desktop", recursive=True)), {}
-    for x in menu + (sorted(glob.glob(glob.escape(bureau) + "/*.desktop")) if bureau else []):
-        d = externe.fiche_bureau(open(x, encoding="utf8", errors="replace").read())
-        if re.search(rf"/applis/{re.escape(ident)}\"", d.get("Exec", "")):
-            vus.setdefault(d.get("Name", ""), (x, d))
-    return vus
+def _ici(ident, p):
+    """Ou se trouve « C:\\Truc\\Machin » vu de Linux, qui distingue les majuscules. Vide s'il n'est pas sur ce disque."""
+    d = disque(ident) + "/drive_c"
+    if not p[:3].lower().replace("/", "\\") == "c:\\":
+        return ""
+    for mot in filter(None, re.split(r"[\\/]", p[3:])):
+        if not os.path.isdir(d) or mot in (".", ".."):
+            return ""
+        mot = mot if os.path.exists(f"{d}/{mot}") else next((x for x in os.listdir(d) if x.lower() == mot.lower()), "")
+        if not mot:
+            return ""
+        d += "/" + mot
+    return d
 
 
-def _expose(a, vus):
+MENU = ("ProgramData/Microsoft/Windows/Start Menu/**", "users/*/AppData/Roaming/Microsoft/Windows/Start Menu/**")
+BUREAU = ("users/*/Desktop",)  # celui de l'utilisateur mene a son vrai Bureau
+
+
+def raccourcis(ident, ou):
+    """(raccourci, programme, arguments, dossier, icone) pour chaque raccourci qui mene a un programme de ce disque C:."""
+    for x in sorted(x for o in ou for x in glob.glob(f"{glob.escape(disque(ident))}/drive_c/{o}/*.lnk", recursive=True)):
+        try:
+            r = _lnk(open(x, "rb").read())
+        except (OSError, ValueError, struct.error):
+            continue
+        if re.search(r"(?i)\.(exe|bat|cmd)$", r[0]) and _ici(ident, r[0]) and "/startup/" not in x.lower():
+            yield (x, *r)
+
+
+def trouve(ident):
+    """Les icones a poser : le menu Demarrer d'abord, puis le Bureau, une seule fois chaque programme."""
+    vus, noms = set(), {}
+    for x, cible, args, dossier, icone in [*raccourcis(ident, MENU), *raccourcis(ident, BUREAU)]:
+        if not re.search(INUTILES, os.path.basename(x)) and (cible.lower(), args) not in vus:
+            vus.add((cible.lower(), args))
+            nom = os.path.basename(x)[:-4]
+            mots = [m.replace('"', "") for m in re.findall(r'(?:[^\s"]|"[^"]*"?)+', args)]
+            chemin = _ici(ident, dossier) or os.path.dirname(_ici(ident, cible))
+            noms[nom] = ({"Name": nom, "Exec": shlex.join([cible, *mots]), "Path": chemin.replace(disque(ident), "/var/data/applis/" + ident, 1), "StartupWMClass": cible.rsplit("\\", 1)[-1].lower()},
+                         dessin(_ici(ident, icone)) or dessin(_ici(ident, cible)))
+    return noms
+
+
+def _expose(a, noms, secours):
     externe.efface_icones(a)
-    utiles = {n: v for n, v in vus.items() if not re.search(INUTILES, n)} or vus
-    for n, (x, d) in utiles.items():
-        mots = shlex.split(d["Exec"])
-        d["Exec"] = shlex.join(mots[next(k for k, m in enumerate(mots) if os.path.basename(m) == "wine") + 1:])
-        images = glob.glob(f"{DONNEES}/icons/hicolor/*/apps/{glob.escape(d.get('Icon', '?'))}.png")
-        base = "windows-" + a["id"] + ("" if len(utiles) == 1 else "-" + re.sub(r"[^a-z0-9]+", "-", n.lower()).strip("-"))
-        externe.ecrit_icone(a, base, d, open(externe.meilleure(images), "rb").read() if images else a.pop("octets", b""))
+    for n, (d, image) in noms.items():
+        externe.ecrit_icone(a, "windows-" + a["id"] + ("" if len(noms) == 1 else "-" + re.sub(r"[^a-z0-9]+", "-", n.lower()).strip("-")), d, image or secours)
 
 
 def pose(f, avance, etape):
@@ -200,15 +263,15 @@ def pose(f, avance, etape):
     args = ["msiexec", "/i", "Z:" + chemin.replace("/", "\\")] if chemin.lower().endswith(".msi") else [chemin]
     # L'installeur peut rendre la main avant ses propres programmes : wineserver -w attend le dernier.
     subprocess.run(commande(i, *args, fichiers=[os.path.dirname(chemin) if not dossier_commun(os.path.dirname(chemin)) else chemin], sh='wine "$@"; wineserver -w'), stdin=subprocess.DEVNULL, capture_output=True)
-    vus = raccourcis(i)
-    if not vus:
+    noms = trouve(i)
+    if not noms:
         raise Souci("sans-raccourci")
-    _finit(f, vus)
+    _finit(f, noms)
 
 
-def _finit(f, vus):
+def _finit(f, noms):
     a = externe.resume(f, f["origine"])
-    _expose(a, vus)
+    _expose(a, noms, f["image"])
     a["avis"] = f["avis"] or next((n for n in (antitriche(b"", " ".join(fichiers)) for _d, _s, fichiers in os.walk(disque(f["id"]) + "/drive_c")) if n), "")
     externe.note(a, CHEZ)
     range_fiches(f["id"])
@@ -224,12 +287,12 @@ def garde(f):
     else:
         shutil.copytree(d, vers)
     n = os.path.basename(f["chemin"])
-    _finit(f, {f["nom"]: ("", {"Name": f["nom"], "Exec": shlex.join(["wine", "C:\\Appli\\" + n]), "StartupWMClass": n.lower(), "Icon": ""})})
+    _finit(f, {f["nom"]: ({"Name": f["nom"], "Exec": shlex.join(["C:\\Appli\\" + n]), "Path": f"/var/data/applis/{f['id']}/drive_c/Appli", "StartupWMClass": n.lower()}, b"")})
 
 
 def range_fiches(ident):
-    """Les fiches ecrites par Wine ne marchent qu'a l'interieur de son enclos : la notre les remplace, dans le menu et sur le Bureau."""
-    for x, _d in raccourcis(ident).values():
+    """Un raccourci Windows pose sur le vrai Bureau ne s'ouvre pas : l'icone du panneau des applis le remplace."""
+    for x, *_r in raccourcis(ident, BUREAU):
         os.unlink(x)
 
 
@@ -252,4 +315,4 @@ def ouvre(a, base, fichiers):
     os.makedirs(externe.MARCHE, mode=0o700, exist_ok=True)
     with open(f"{externe.MARCHE}/exe-{a['id']}@{os.getpid()}.json", "w") as o:  # flatpak garde notre numero jusqu'a la fin de l'appli
         json.dump({"child-pid": os.getpid()}, o)
-    os.execvp("flatpak", commande(a["id"], *shlex.split(l["exec"]), *vus, fichiers=vus))
+    os.execvp("flatpak", commande(a["id"], *shlex.split(l["exec"]), *("Z:" + f.replace("/", "\\") for f in vus), fichiers=vus, dossier=l["chemin"]))
