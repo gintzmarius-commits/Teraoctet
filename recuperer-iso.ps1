@@ -13,9 +13,9 @@ else { $id, $num = & $gh run list -R $repo -w build-iso.yml -e push -s success -
 if (-not $id) { throw "Aucun build reussi pour l'instant." }
 
 # Prefixe \\?\ : ce chemin peut depasser la limite Windows de 260 caracteres.
-$desc = [IO.File]::ReadAllText("\\?\$PSScriptRoot\config\includes.chroot\etc\calamares\branding\teraoctet\branding.desc")
-$version = [regex]::Match($desc, '(?m)^\s+shortVersion:\s+(\S+)').Groups[1].Value
-if (-not $version) { throw "Version introuvable dans branding.desc." }
+$hook = [IO.File]::ReadAllText("\\?\$PSScriptRoot\config\hooks\normal\0500-teraoctet.hook.chroot")
+$version = [regex]::Match($hook, '(?m)^VERSION="([\d.]+)"').Groups[1].Value
+if (-not $version) { throw "Version introuvable dans 0500-teraoctet.hook.chroot." }
 $name = "Teraoctet-$version-build$num.iso"
 if (Test-Path (Join-Path $latest $name)) { "Deja a jour : $name"; return }
 
