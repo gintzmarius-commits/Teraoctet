@@ -20,6 +20,12 @@ from externe import CHEZ, Souci
 IMAGES = "/var/lib/waydroid/images"
 SOURCE = "/etc/apt/sources.list.d/teraoctet-android.sources"
 MASQUES = "/usr/local/share/applications"
+# Passe avant le vrai « waydroid » : seul, il montre un ecran noir pendant qu'Android demarre.
+LANCEUR = "/usr/local/bin/waydroid"
+SCRIPT = """#!/bin/sh
+case "$1 $2" in "app launch"|"app intent") /usr/bin/python3 -I /usr/share/teraoctet/applis/externe.py reveille || exit 1;; esac
+exec /usr/bin/waydroid "$@"
+"""
 
 
 def prete():
@@ -96,6 +102,21 @@ def eteins():
     subprocess.run(["systemctl", "stop", "waydroid-container.service"], capture_output=True)
 
 
+def ferme():
+    """Sauf si une autre appli Android est en train de s'ouvrir."""
+    if subprocess.run(["pgrep", "-f", "waydroid app (launch|intent)"], stdout=subprocess.DEVNULL).returncode:
+        eteins()
+
+
+def reveille():
+    try:
+        allume()
+    except Souci:
+        fr = externe.FR
+        externe.previens("Android", "Android n'a pas réussi à démarrer. Redémarre le PC, puis réessaie." if fr else "Android could not start. Restart the PC, then try again.")
+        raise
+
+
 def rendors(dormait):
     """Sauf si une appli Android a ete ouverte entre-temps."""
     if dormait and waydroid("prop", "get", "waydroid.active_apps").strip() in ("", "none"):
@@ -170,6 +191,9 @@ def prepare():
     for f in glob.glob("/usr/share/applications/[Ww]aydroid*.desktop"):
         with open(f"{MASQUES}/{os.path.basename(f)}", "w") as o:
             o.write("[Desktop Entry]\nType=Application\nName=Waydroid\nNoDisplay=true\nHidden=true\n")
+    with open(LANCEUR, "w") as o:
+        o.write(SCRIPT)
+    os.chmod(LANCEUR, 0o755)
     # Il s'allume a la demande, jamais au demarrage du PC.
     subprocess.run(["systemctl", "disable", "waydroid-container.service"], stdout=sys.stderr)
     p = subprocess.Popen(["waydroid", "init"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")  # la coupure des lignes suit aussi \r
@@ -251,7 +275,7 @@ def admin(action, *args):
         subprocess.run(["systemctl", "stop", "waydroid-container.service"], stdout=sys.stderr)
         subprocess.run(["apt-get", "-q", "-y", "purge", "--autoremove", "waydroid"], env=os.environ | {"DEBIAN_FRONTEND": "noninteractive"}, stdout=sys.stderr)
         shutil.rmtree("/var/lib/waydroid", ignore_errors=True)
-        for f in [SOURCE, *glob.glob(MASQUES + "/[Ww]aydroid*.desktop")]:
+        for f in [SOURCE, LANCEUR, *glob.glob(MASQUES + "/[Ww]aydroid*.desktop")]:
             if os.path.exists(f):
                 os.unlink(f)
         # Les fichiers d'Android n'appartiennent pas a l'utilisateur : lui seul ne pourrait pas les effacer.

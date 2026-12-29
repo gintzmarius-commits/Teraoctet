@@ -127,7 +127,8 @@ if sept:
         ouvre("c-npp", "org.winehq.Wine.notepad", 20, "notepad"); vm.touches("alt", "f4"); time.sleep(10)
         exige("Notepad++ ferme : rien ne tourne", vm.sh("pgrep -af 'wineserver|bwrap|notepad' || echo RI''EN"), "RIEN")
     if windows("putty.msi", "putty", "d-msi", ["ret", "ret", "alt+i", "attends", "ret"]):  # son installeur ne fait accepter aucune licence
-        ouvre("d-msi", "org.winehq.Wine.putty-putty", 20, "putty.exe"); vm.touches("alt", "f4"); time.sleep(8); retire("exe:putty", "d-msi")
+        ouvre("d-msi", "org.winehq.Wine.putty-putty", 20, "putty.exe"); vm.touches("alt", "f4"); time.sleep(8)
+        note("ce qui reste ouvert", vm.sh("pgrep -af 'wineserver|bwrap|notepad' | cut -c1-120; ls /run/user/1000/teraoctet-externe")); retire("exe:putty", "d-msi")
     confie("putty.exe", "d-putty"); time.sleep(35); vm.capture("d-putty-3-ouvert-directement"); vm.touches("alt", "f4"); time.sleep(12); vm.capture("d-putty-4-rien-ajoute")
     vm.clique(BLEU); attend("d-putty gardee", f"test -s {NOTES}/putty*.json", 2); time.sleep(3); vm.capture("d-putty-5-gardee")
     note("fiches", vm.sh(f"ls {NOTES} /home/user/.local/share/applications /home/user/Bureau; cat {NOTES}/putty*.json"))
@@ -144,7 +145,10 @@ if la:
     vm.capture("e-calc-5-installee"); time.sleep(10)
     exige("Android dort apres l'installation", vm.sh("systemctl is-active waydroid-container; pgrep surfaceflinger || echo ETE''INT"), "ETEINT"); eteint = libre()
     exige("nom francais", vm.sh(f"grep nom {NOTES}/org.fossify.math.json"), "Calculatrice")
-    t0 = time.time(); vm.ouvre_avec("gtk-launch waydroid.org.fossify.math"); vm.film("e-calc-ouverture", 24, 30)
+    # Comme un clic dans le panneau des applis : la fenetre d'attente, puis la vraie, sans ecran noir entre les deux.
+    vm.user("desktop-file-edit --set-key=Keywords --set-value='fossi;' /home/user/.local/share/applications/waydroid.org.fossify.math.desktop"); time.sleep(3)  # l'autre calculatrice porte le meme nom
+    vm.touches("meta_l"); time.sleep(3); vm.ecrit("fossi"); time.sleep(2); vm.capture("e-calc-5-tiroir")
+    t0 = time.time(); vm.touches("ret"); vm.film("e-calc-ouverture", 12, 6); time.sleep(3); vm.capture("e-calc-5-attente"); vm.film("e-calc-arrivee", 24, 60, sombre=(800, 170))
     attend("Android demarre", "test \"$(runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus waydroid prop get sys.boot_completed)\" = 1", 5)
     t = round(time.time() - t0); time.sleep(20); vm.capture("e-calc-6-ouverte"); note("chiffres d'Android", f"pret en {t} s, RAM prise {eteint - libre()} Mo")
     vm.touches("7"); vm.touches("ret"); time.sleep(2); vm.capture("e-calc-7-touches"); note("son", vm.user("wpctl status | head -40"))
@@ -161,7 +165,7 @@ vm.touches("meta_l"); time.sleep(4); vm.capture("g-tiroir"); vm.touches("esc"); 
 vm.lancer("teraoctet-boutique installees"); time.sleep(6); vm.capture("g-installees"); vm.touches("alt", "f4"); time.sleep(2)
 
 
-for cle, nom in (("exe:7-zip", "b-7zip"), ("exe:notepad", "c-npp"), ("exe:putty", "d-putty"), ("apk:org.fdroid.fdroid", "f-fdroid"), ("apk:org.fossify.math", "e-calc")):
+for cle, nom in (("exe:7-zip", "b-7zip"), ("exe:notepad", "c-npp"), ("exe:putty-suite", "d-putty"), ("apk:org.fdroid.fdroid", "f-fdroid"), ("apk:org.fossify.math", "e-calc")):
     if "LA" in vm.sh(f"test -e {NOTES}/{cle.split(':')[1]}.json && echo L''A"):
         retire(cle, nom)
 time.sleep(20)

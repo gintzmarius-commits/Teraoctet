@@ -13,12 +13,13 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {LEGER, PARTAGE, image} from './outils.js';
+import {LEGER, PARTAGE, android, image} from './outils.js';
 import {Anim, borne, fige, lisse, reglages, vie} from './ressorts.js';
 
 const SAUT = 74, BARRE = 34;
 const L = .6, COL = 24;
 const SIGNE = 84, PATIENCE = 20;
+const patience = id => id.startsWith('waydroid.') ? 90 : PATIENCE;  // Android démarre avec sa première appli
 const FEUX = ['#ff5f57', '#febc2e', '#28c840'];
 
 // Peau de la fenêtre en vol : coins ronds, et fondu vers la couleur de l'icône.
@@ -208,6 +209,15 @@ class Vol {
         else if (!pareil && !this.asp)
             this.an.va(this.but(), this.an.active ? this.pose : vie().move, () => this.arrivee());
         this.dessine();
+    }
+
+    // La fenêtre d'une appli Android est grande comme l'écran, transparente autour : on ne peut pas la faire voler.
+    // Celle d'attente, déjà à la bonne place, s'efface devant elle.
+    cede() {
+        this.an.arrete();
+        this.voile.arrete();
+        for (const a of this.acteurs)
+            a.ease({opacity: 0, delay: 250, duration: 260, mode: Clutter.AnimationMode.EASE_OUT_QUAD, onComplete: () => a === this.tuyau && this.abandonne()});
     }
 
     // Une appli lente : son icône respire doucement.
@@ -844,7 +854,7 @@ export class Vols {
         const v = new Vol(this, null, d.icone(app), {app, ...this._prevoit(id)});
         this.attentes.set(id, v);
         v.sort(true, depuis);
-        v.delai = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, PATIENCE * St.Settings.get().slow_down_factor, () => {
+        v.delai = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, patience(id) * St.Settings.get().slow_down_factor, () => {
             v.delai = 0;
             this.renonce(v);
             return GLib.SOURCE_REMOVE;
@@ -865,7 +875,7 @@ export class Vols {
 
     // Bouton rouge pendant le chargement : l'appli ne doit pas s'ouvrir quand même.
     annule(v) {
-        this.refus.set(v.app.get_id(), GLib.get_monotonic_time() + PATIENCE * 1000000);
+        this.refus.set(v.app.get_id(), GLib.get_monotonic_time() + patience(v.app.get_id()) * 1000000);
         this.renonce(v);
     }
 
@@ -882,6 +892,10 @@ export class Vols {
     // taille, d'autres reviennent toujours à la même : on note les deux et on voit laquelle elles suivent.
     _prevoit(id) {
         const m = Main.layoutManager, z = m.getWorkAreaForMonitor(m.primaryIndex), S = this.dock.S, t = this.tailles[id] ?? {};
+        if (id.startsWith('waydroid.')) {  // Android ouvre toutes ses applis au même endroit, en forme de téléphone
+            const w = Math.round(z.height * .444), h = Math.round(z.height * .788);
+            return {B: {x: z.x + Math.floor((z.width - w) / 2), y: z.y + Math.round(z.height * .091), w, h}, plein: false};
+        }
         const [l, h, plein] = t.reprend !== false && t.ferme || t.ouvre || [1000, 650, false];
         if (plein)
             return {B: {x: z.x, y: z.y, w: z.width, h: z.height}, plein: true};
@@ -974,6 +988,13 @@ export class Vols {
         }
         if (neuve)
             this._degage(f);
+        if (neuve && android(f)) {
+            if (attente) {
+                this._arrivee(attente);
+                attente.cede();
+            }
+            return;
+        }
         if (attente) {
             this._arrivee(attente);
             this.vols.set(acteur, attente);

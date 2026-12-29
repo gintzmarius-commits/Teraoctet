@@ -8,6 +8,7 @@ disparait avec elle : rien ne tourne quand aucune appli externe n'est ouverte.
 
     externe.py ouvre CLE LANCEUR [fichiers...]   par les icones, avec les droits de l'utilisateur
     externe.py eteins                            par le bureau, quand la derniere fenetre Android se ferme
+    externe.py reveille                          avant d'ouvrir une appli Android (voir android.LANCEUR)
     externe.py admin pose|retire|maj ...         par pkexec (voir /usr/libexec/teraoctet-externe)
 """
 import fcntl
@@ -631,7 +632,7 @@ def admin(action, *args):
 
 def principal():
     try:
-        {"ouvre": lambda: ouvre(sys.argv[2], sys.argv[3], sys.argv[4:]), "range": lambda: range_apres(*sys.argv[2:]), "admin": lambda: admin(*sys.argv[2:]), "eteins": lambda: module("android").eteins()}[sys.argv[1]]()
+        {"ouvre": lambda: ouvre(sys.argv[2], sys.argv[3], sys.argv[4:]), "range": lambda: range_apres(*sys.argv[2:]), "admin": lambda: admin(*sys.argv[2:]), "eteins": lambda: module("android").ferme(), "reveille": lambda: module("android").reveille()}[sys.argv[1]]()
     except Souci as e:
         print("SOUCI", json.dumps(e.args), flush=True)
         sys.exit(3)

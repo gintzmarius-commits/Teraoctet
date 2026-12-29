@@ -484,6 +484,8 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             a = Gio.DesktopAppInfo.new_from_filename(externe.lanceur(self.externes[i]))
             if a:
                 a.launch([], self.get_display().get_app_launch_context())
+                if i.startswith("apk:") and subprocess.run(["pgrep", "-x", "surfaceflinger"], stdout=subprocess.DEVNULL).returncode:
+                    self.infos.add_toast(Adw.Toast(title=T("Android démarre, l'appli s'ouvre juste après.", "Android is starting, the app opens right after."), timeout=12))
             return
         if i in self.installees:
             a = Gio.DesktopAppInfo.new(i + ".desktop")
