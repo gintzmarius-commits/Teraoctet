@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Les retours d'essai sur un vrai PC (4.6) : le dock qui accueille les fenetres, et l'installation sur une cle USB.
 
-retours.py ISO MONTAGE CAPTURES [dock] [disques] [usb] : sans argument, tout."""
+retours.py ISO MONTAGE CAPTURES [dock] [propos] [disques] [usb] : sans argument, tout."""
 import pathlib, subprocess, sys, time
 
 from PIL import Image
 
 from vm import SORTIE, VM, charger, greffe
 
-PARTIES = sys.argv[4:] or ["dock", "disques", "usb"]
+PARTIES = sys.argv[4:] or ["dock", "propos", "disques", "usb"]
 GREFFE = "--nu" not in PARTIES  # --nu : une ISO qui contient deja les fichiers du projet
 journal, rates = [], []
 
@@ -44,6 +44,23 @@ def dock():
     vm.touches("meta_l", "h"); vm.film("dock-notes-2-reduit", 20, 5); time.sleep(2)
     vm.capture("dock-reste")
     note("erreurs du bureau", vm.sh("journalctl -b --no-pager -o cat _COMM=gnome-shell | grep -E 'JS ERROR|Error:' -A6 | tail -40"))
+    vm.fin()
+
+
+def propos():
+    """Parametres > A propos : le bouton « Mesurer » donne la vitesse de la cle et celle d'Internet."""
+    vm = demarre("propos")
+    vm.lancer("teraoctet-parametres infos"); time.sleep(6); vm.capture("propos-1"); vm.touches("meta_l", "up"); time.sleep(3); vm.capture("propos-2-agrandi")
+    image = Image.open(SORTIE / "propos-2-agrandi.png").convert("RGB")
+    bleus = [(x, y) for y in range(300, 1000, 2) for x in range(960, 1900, 2) if image.getpixel((x, y))[2] - image.getpixel((x, y))[0] > 150]
+    if not bleus:
+        rates.append("bouton « Mesurer » introuvable")
+    else:
+        vm.clic(*bleus[len(bleus) // 2]); time.sleep(1); vm.capture("propos-3-en-cours"); time.sleep(16); vm.capture("propos-4-mesure")
+    r = vm.user("sh -c 'cd /usr/share/teraoctet/applis; python3 -c \"import parametres; print(parametres.vitesses())\"'")
+    note("vitesses", r + vm.sh("ls -l /boot"))
+    if r.count("Mo/s") < 2:
+        rates.append("mesure des vitesses")
     vm.fin()
 
 

@@ -1,6 +1,9 @@
 """Parametres : l'aspect de Teraoctet, l'essentiel du PC, et un chemin vers tout le reste."""
+import glob
 import os
 import re
+import time
+import urllib.request
 
 from commun import *
 
@@ -35,6 +38,31 @@ RESTE = [
 def cles(schema):
     s = Gio.SettingsSchemaSource.get_default().lookup(schema, True)
     return Gio.Settings.new(schema) if s else None
+
+
+CLE = "/run/live/medium/live/filesystem.squashfs"  # present seulement quand on demarre depuis la cle
+
+
+def vitesse(ouvre, duree):
+    """Mo par seconde, en lisant au plus 64 Mo ou `duree` secondes."""
+    with ouvre() as f:
+        debut, lu = time.monotonic(), 0
+        while lu < 64_000_000 and time.monotonic() - debut < duree and (m := f.read(1 << 18)):
+            lu += len(m)
+        return lu / 1e6 / max(time.monotonic() - debut, .001)
+
+
+def vitesses():
+    def disque():
+        f = open(CLE if os.path.exists(CLE) else max((x for x in glob.glob("/boot/*-*") if os.access(x, os.R_OK)), key=os.path.getsize), "rb", buffering=0)
+        os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)  # sinon on mesurerait la memoire
+        return f
+    def essaie(*a):
+        try:
+            return f"{vitesse(*a):.1f}".replace(".", "," if FR else ".") + T(" Mo/s", " MB/s")
+        except (OSError, ValueError):
+            return T("pas de réponse", "no answer")
+    return essaie(disque, 5), essaie(lambda: urllib.request.urlopen("https://dl.flathub.org/repo/appstream/x86_64/appstream.xml.gz", timeout=8), 8)
 
 
 class Fenetre(Adw.ApplicationWindow):
@@ -289,7 +317,21 @@ class Fenetre(Adw.ApplicationWindow):
             rang(T("Processeur", "Processor"), re.sub(r"\((R|TM)\)|CPU|\s@.*", "", lire("/proc/cpuinfo", r"model name\s*:\s*(.*)"))),
             rang(T("Mémoire", "Memory"), f"{mem} Go" if FR else f"{mem} GB"),
             rang("Base", f"Debian {os_.get('VERSION_ID', '13')}"),
-            rang("Applications", T("Debian et Flathub", "Debian and Flathub"))), vertical=True)
+            rang("Applications", T("Debian et Flathub", "Debian and Flathub"))),
+            self._vitesse(), vertical=True)
+
+    def _vitesse(self):
+        source = T("Clé USB", "USB drive") if os.path.exists(CLE) else T("Disque", "Disk")
+        def mesure():
+            b.set_sensitive(False)
+            l.detail.set_label(T("Mesure en cours…", "Measuring…"))
+            en_fond(vitesses, fini)
+        def fini(r, e):
+            b.set_sensitive(True)
+            l.detail.set_label(f"{source} : {r[0]}   ·   Internet : {r[1]}" if r else str(e))
+        b = bouton(T("Mesurer", "Measure"), "obtenir", mesure)
+        l = ligne(T("Vitesse", "Speed"), f"{source} et Internet" if FR else f"{source} and Internet", b)
+        return bloc(l)
 
 
 def gi_nm():
