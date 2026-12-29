@@ -52,6 +52,16 @@ def vitesse(ouvre, duree):
         return lu / 1e6 / max(time.monotonic() - debut, .001)
 
 
+def graphismes():
+    """La carte qui dessine l'ecran, telle que la session l'a trouvee. Sans elle, tout est lent : autant le voir ici."""
+    try:
+        r = Gio.bus_get_sync(Gio.BusType.SESSION).call_sync("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.freedesktop.DBus.Properties", "Get",
+                                                            GLib.Variant("(ss)", ("org.gnome.SessionManager", "Renderer")), None, Gio.DBusCallFlags.NONE, 2000).unpack()[0]
+    except GLib.Error:
+        return "?"
+    return T("Aucun pilote, le processeur fait tout", "No driver, the processor does it all") if "llvmpipe" in r else re.sub(r"\s*\(.*|Mesa ", "", r) or "?"
+
+
 def vitesses():
     def disque():
         f = open(CLE if os.path.exists(CLE) else max((x for x in glob.glob("/boot/*-*") if os.access(x, os.R_OK)), key=os.path.getsize), "rb", buffering=0)
@@ -315,6 +325,7 @@ class Fenetre(Adw.ApplicationWindow):
         return boite(haut, bloc(
             rang(T("Nom du PC", "PC name"), GLib.get_host_name()),
             rang(T("Processeur", "Processor"), re.sub(r"\((R|TM)\)|CPU|\s@.*", "", lire("/proc/cpuinfo", r"model name\s*:\s*(.*)"))),
+            rang(T("Graphismes", "Graphics"), graphismes()),
             rang(T("Mémoire", "Memory"), f"{mem} Go" if FR else f"{mem} GB"),
             rang("Base", f"Debian {os_.get('VERSION_ID', '13')}"),
             rang("Applications", T("Debian et Flathub", "Debian and Flathub"))),
