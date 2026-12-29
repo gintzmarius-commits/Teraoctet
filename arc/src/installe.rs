@@ -244,19 +244,20 @@ pub fn desinstalle(ident: &str) -> R<()> {
         return Err("Cette appli n'est pas installée.".into());
     }
     let _verrou = verrou(ident, true)?;
-    icone(ident, false)?;
-    let neuf = applis.join(".neuf");
-    fs::rename(&place, &neuf).and_then(|()| fs::remove_dir_all(&neuf)).map_err(dit("Désinstallation"))?;
-    camera(ident, false);
+    // Les reglages d'abord, l'appli a la fin : si on est coupe, il suffit de recommencer.
     let r = racine()?;
     let donnees = r.join("donnees").join(ident);
     let mut fin = "";
     if donnees.exists() {
         if !Command::new("gio").arg("trash").arg(&donnees).status().is_ok_and(|s| s.success()) {
-            return Err(format!("L'appli est enlevée, mais ses réglages sont restés ici : {}", donnees.display()));
+            return Err(format!("Ses réglages n'ont pas pu aller à la corbeille : {}\nRien n'a été désinstallé.", donnees.display()));
         }
         fin = " Ses réglages sont dans la corbeille.";
     }
+    camera(ident, false);
+    icone(ident, false)?;
+    let neuf = applis.join(".neuf");
+    fs::rename(&place, &neuf).and_then(|()| fs::remove_dir_all(&neuf)).map_err(dit("Désinstallation"))?;
     let _ = fs::remove_file(r.join("verrous").join(ident));
     println!("{} est désinstallée.{fin}", f.nom);
     Ok(())
