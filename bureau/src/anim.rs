@@ -12,7 +12,7 @@ pub const ACCUEIL: Regle = (0.26, 1.0);
 pub struct Ressort {
     pub v: f64,
     pub but: f64,
-    vitesse: f64,
+    pub vitesse: f64,
     k: f64,
     c: f64,
 }

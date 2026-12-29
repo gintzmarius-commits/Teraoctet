@@ -1,10 +1,7 @@
 //! Le dock : les applis épinglées, leur témoin, et la place que chacune occupe.
-use smithay::{
-    backend::renderer::{element::texture::TextureBuffer, gles::GlesTexture},
-    utils::{Logical, Point, Rectangle, Size},
-};
+use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use crate::anim::Ressort;
+use crate::{anim::Ressort, dessin::Dessin};
 
 // Les mêmes mesures que le dock actuel (dock.js).
 pub const IC: f64 = 54.0;
@@ -20,7 +17,7 @@ pub struct Appli {
     pub id: &'static str,
     pub commande: &'static str,
     pub couleurs: ([f32; 4], [f32; 4]),
-    pub image: Option<TextureBuffer<GlesTexture>>,
+    pub image: Option<Dessin>,
     /// 1 = une fenêtre ouverte, 0 = aucune.
     pub temoin: Ressort,
     /// L'icône est partie avec sa fenêtre : sa place reste vide.
@@ -47,6 +44,10 @@ pub struct Dock {
     pub applis: Vec<Appli>,
     /// 0 = sorti, FUITE = caché sous l'écran.
     pub y: Ressort,
+    /// La barre sous l'appli qu'on utilise : sa place dans le dock, et si on la voit.
+    pub barre: (Ressort, Ressort),
+    /// Secondes pendant lesquelles il attend encore, après avoir reçu une fenêtre.
+    pub reste: f64,
     pub appuyee: Option<usize>,
     /// La souris l'a rappelé depuis le bas de l'écran.
     pub rappele: bool,
@@ -66,7 +67,7 @@ impl Dock {
                 appui: Ressort::new(1.0),
             })
             .collect();
-        Self { applis, y: Ressort::new(0.0), appuyee: None, rappele: false }
+        Self { applis, y: Ressort::new(0.0), barre: (Ressort::new(0.0), Ressort::new(0.0)), reste: 0.0, appuyee: None, rappele: false }
     }
 
     pub fn trouve(&self, id: &str) -> Option<usize> {

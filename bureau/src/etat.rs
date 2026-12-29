@@ -3,8 +3,8 @@ use std::{ffi::OsString, sync::Arc, time::Instant};
 
 use smithay::{
     backend::renderer::{
-        element::{texture::TextureBuffer, utils::{Relocate, RelocateRenderElement, RescaleRenderElement}, AsRenderElements},
-        gles::{GlesRenderer, GlesTexture},
+        element::{utils::{Relocate, RelocateRenderElement, RescaleRenderElement}, AsRenderElements},
+        gles::GlesRenderer,
         utils::with_renderer_surface_state,
     },
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
@@ -31,7 +31,7 @@ use smithay::{
 
 use crate::{
     anim::{lisse, Regle, Ressort, ACCUEIL, FERME, OUVRE, UI},
-    dessin::{image, Morceau, Pinceau, Tuile},
+    dessin::{image, Dessin, Morceau, Pinceau, Tuile},
     dock::{Dock, FUITE, IC},
 };
 
@@ -120,8 +120,8 @@ pub struct Bureau {
     pub ecran: Size<i32, Logical>,
     pub fens: Vec<Fen>,
     pub dock: Dock,
-    pub fond: Option<TextureBuffer<GlesTexture>>,
-    pub heure: Option<(TextureBuffer<GlesTexture>, Size<f64, Logical>)>,
+    pub fond: Option<Dessin>,
+    pub heure: Option<Dessin>,
     /// Quelque chose a changé à l'écran. Sinon, on ne redessine rien.
     pub sale: bool,
 }
@@ -390,15 +390,27 @@ impl Bureau {
         let dessus = self.dessus();
         let plein = dessus.is_some_and(|i| self.fens[i].agrandie || self.fens[i].plein);
         let accueille = self.fens.iter().any(|f| f.vol.as_ref().is_some_and(Vol::rentre));
-        let but = if plein && !accueille && !self.dock.rappele { FUITE } else { 0.0 };
+        self.dock.reste = if accueille { 0.45 } else { self.dock.reste - dt };
+        bouge |= plein && self.dock.reste > 0.0;
+        let but = if plein && self.dock.reste <= 0.0 && !self.dock.rappele { FUITE } else { 0.0 };
         if self.dock.y.but != but {
             self.dock.y.va(but, if accueille { ACCUEIL } else { UI });
         }
         bouge |= self.dock.y.avance(dt, 0.3);
+        let active = dessus.and_then(|i| self.fens[i].icone).filter(|_| self.fens[dessus.unwrap()].etat == Etat::Posee);
+        if let Some(k) = active {
+            let x = self.dock.place(k, self.ecran).loc.x + IC / 2.0;
+            if self.dock.barre.1.but == 0.0 {
+                self.dock.barre.0 = Ressort::new(x);
+            }
+            self.dock.barre.0.va(x, UI);
+        }
+        self.dock.barre.1.va(active.is_some() as u8 as f64, UI);
+        bouge |= self.dock.barre.0.avance(dt, 0.3) | self.dock.barre.1.avance(dt, 0.004);
         for (k, a) in self.dock.applis.iter_mut().enumerate() {
             let siennes = || self.fens.iter().filter(|f| f.icone == Some(k) && f.etat != Etat::Attend);
             let (ouverte, en_vol) = (siennes().count() > 0, siennes().any(|f| f.vol.as_ref().is_some_and(|v| v.t.v < 0.98 && (v.rentre() || v.t.v < 0.6))));
-            for (r, but) in [(&mut a.temoin, ouverte as u8 as f64), (&mut a.presente, !en_vol as u8 as f64)] {
+            for (r, but) in [(&mut a.temoin, (ouverte && active != Some(k)) as u8 as f64), (&mut a.presente, !en_vol as u8 as f64)] {
                 if r.but != but {
                     r.va(but, UI);
                 }
@@ -421,18 +433,23 @@ impl Bureau {
             }
         }
         if !plein {
-            if let Some((h, t)) = &self.heure {
-                m.push(image(h, ((self.ecran.w as f64 - t.w) / 2.0, 7.0).into(), *t, 1.0));
+            if let Some(h) = &self.heure {
+                m.push(image(h, ((self.ecran.w as f64 - h.taille.w) / 2.0, 7.0).into(), h.taille, 1.0));
             }
         }
         if self.dock.y.v < FUITE - 1.0 {
             let z = self.dock.zone(self.ecran);
+            let (x, vue) = (&self.dock.barre.0, self.dock.barre.1.v.clamp(0.0, 1.0));
+            if vue > 0.01 {
+                let l = (20.0 + (x.vitesse.abs() * 0.035).min(34.0)) * vue;
+                m.push(p.tuile(Rectangle::new((x.v - l / 2.0, z.loc.y + 70.0).into(), (l, 6.0).into()), &Tuile::unie([1.0; 4], 3.0), vue));
+            }
             for (k, a) in self.dock.applis.iter().enumerate() {
                 let mut c = self.dock.place(k, self.ecran);
                 c.loc.y += self.dock.y.v;
                 if a.temoin.v > 0.01 {
                     let l = 6.0 * a.temoin.v.min(1.0);
-                    let point = Rectangle::new((c.loc.x + (IC - l) / 2.0, c.loc.y + IC + 8.5 - l / 2.0).into(), (l, l).into());
+                    let point = Rectangle::new((c.loc.x + (IC - l) / 2.0, c.loc.y + IC + 8.0 - l / 2.0).into(), (l, l).into());
                     m.push(p.tuile(point, &Tuile::unie([1.0; 4], 3.0), a.temoin.v.min(1.0)));
                 }
                 if let Some(i) = a.image.as_ref().filter(|_| a.presente.v > 0.01) {
@@ -441,7 +458,7 @@ impl Bureau {
                     m.push(image(i, (c.loc.x + d, c.loc.y + d).into(), (cote, cote).into(), a.presente.v.clamp(0.0, 1.0)));
                 }
             }
-            m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, 0.36], bas: [1.0, 1.0, 1.0, 0.26], rayon: 30.0, marge: 26.0, ombre: 0.2 }, 1.0));
+            m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, 0.2], bas: [1.0, 1.0, 1.0, 0.11], rayon: 30.0, marge: 30.0, ombre: 0.22, lisere: 0.45 }, 1.0));
         }
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
             match &f.vol {
@@ -485,7 +502,7 @@ impl Bureau {
         self.contenu(r, f, cadre, lisse(t, 0.2, 0.6), m);
         let (haut, bas) = appli.map_or(([1.0; 4], [1.0; 4]), |a| a.couleurs);
         let rayon = (IC * 0.3 + (RAYON - IC * 0.3) * t) as f32;
-        m.push(p.tuile(cadre, &Tuile { haut, bas, rayon, marge: 30.0, ombre: 0.24 }, 1.0 - lisse(t, 0.55, 1.0)));
+        m.push(p.tuile(cadre, &Tuile { haut, bas, rayon, marge: 30.0, ombre: 0.24, lisere: 0.0 }, 1.0 - lisse(t, 0.55, 1.0)));
     }
 }
 

@@ -30,12 +30,16 @@ vm.lancer("--unit=bureau dbus-run-session -- /usr/local/bin/teraoctet-bureau --p
 vm.capture("a0-vide"); ram("notre bureau, vide")
 X = {n: 732 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique", "photos", "notes", "calculatrice", "console", "parametres"))}
 clic = lambda n: (vm.clic(X[n], 1024), vm.souris(300, 600))
-clic("notes"); vm.film("a1-ouvre", 24, 12); time.sleep(4); vm.capture("a1-ouvert")
+clic("calculatrice"); time.sleep(25)  # la premiere appli reveille les services de la session
+clic("calculatrice"); time.sleep(3); clic("notes"); time.sleep(12)
+vm.touches("ctrl", "q"); time.sleep(2); clic("notes"); vm.film("a1-ouvre", 24, 12); time.sleep(2); vm.capture("a1-ouvert")
 clic("notes"); vm.film("a2-reduit", 20, 4); time.sleep(1); vm.capture("a2-reduit-fin")
 clic("notes"); vm.film("a3-revient", 20, 4); time.sleep(1)
-for n in ("calculatrice", "console", "fichiers", "parametres"):
+for n in ("console", "fichiers", "parametres"):
     clic(n); time.sleep(9); vm.capture(f"a4-{n}")
 ram("notre bureau, cinq fenetres")
+vm.clic(600, 255); vm.souris(300, 600); time.sleep(3); vm.capture("a5-agrandie")  # le bouton vert de Parametres
+vm.clic(47, 61); vm.film("a6-dock-revient", 20, 4)
 note("repos", vm.sh("P=$(pgrep -u user -f ^/usr/local/bin/teraoctet-bureau); a=$(awk '{print $14+$15}' /proc/$P/stat); sleep 30; b=$(awk '{print $14+$15}' /proc/$P/stat); echo CPU-REPOS $((b - a)) centiemes de seconde en 30 s", 60))
 note("journal du bureau", vm.sh("journalctl --user-unit=bureau -b --no-pager -o cat | tail -40; journalctl -b --no-pager -o cat _SYSTEMD_USER_UNIT=bureau.service | tail -60"))
 vm.fin()

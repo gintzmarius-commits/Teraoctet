@@ -42,6 +42,7 @@ uniform vec4 bas;
 uniform float rayon;
 uniform float marge;
 uniform float ombre;
+uniform float lisere;
 
 float bord(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
@@ -54,6 +55,7 @@ void main() {
     float d = bord(p, b, min(rayon, min(b.x, b.y)));
     vec4 c = mix(haut, bas, clamp((p.y + b.y) / (2.0 * b.y), 0.0, 1.0));
     float dedans = clamp(0.5 - d, 0.0, 1.0);
+    c = mix(c, vec4(1.0), lisere * clamp(1.5 - abs(d + 1.0), 0.0, 1.0));
     float o = 0.0;
     if (ombre > 0.0) {
         float e = clamp(bord(p - vec2(0.0, marge * 0.28), b, rayon) / marge, 0.0, 1.0);
@@ -63,6 +65,12 @@ void main() {
     gl_FragColor = (vec4(c.rgb * a, a) + vec4(vec3(0.02, 0.08, 0.23) * o, o) * (1.0 - a)) * alpha;
 }
 "#;
+
+/// Une image déjà sur la carte graphique.
+pub struct Dessin {
+    tampon: TextureBuffer<GlesTexture>,
+    pub taille: Size<f64, Logical>,
+}
 
 pub struct Pinceau {
     forme: GlesPixelProgram,
@@ -75,11 +83,13 @@ pub struct Tuile {
     pub rayon: f32,
     pub marge: f32,
     pub ombre: f32,
+    /// Un trait clair tout autour, de 0 à 1.
+    pub lisere: f32,
 }
 
 impl Tuile {
     pub fn unie(c: [f32; 4], rayon: f32) -> Self {
-        Self { haut: c, bas: c, rayon, marge: 0.0, ombre: 0.0 }
+        Self { haut: c, bas: c, rayon, marge: 0.0, ombre: 0.0, lisere: 0.0 }
     }
 }
 
@@ -93,6 +103,7 @@ impl Pinceau {
                 UniformName::new("rayon", UniformType::_1f),
                 UniformName::new("marge", UniformType::_1f),
                 UniformName::new("ombre", UniformType::_1f),
+                UniformName::new("lisere", UniformType::_1f),
             ],
         )?;
         let mut polices = usvg::fontdb::Database::new();
@@ -121,6 +132,7 @@ impl Pinceau {
                 Uniform::new("rayon", t.rayon),
                 Uniform::new("marge", t.marge),
                 Uniform::new("ombre", t.ombre),
+                Uniform::new("lisere", t.lisere),
             ],
             Kind::Unspecified,
         )
@@ -128,7 +140,7 @@ impl Pinceau {
     }
 
     /// Dessine un SVG à cette taille, puis ne garde que la copie de la carte graphique.
-    pub fn svg(&self, r: &mut GlesRenderer, svg: &[u8], taille: (u32, u32)) -> Option<TextureBuffer<GlesTexture>> {
+    pub fn svg(&self, r: &mut GlesRenderer, svg: &[u8], taille: (u32, u32)) -> Option<Dessin> {
         let arbre = usvg::Tree::from_data(svg, &self.options).map_err(|e| eprintln!("dessin illisible : {e}")).ok()?;
         let mut image = tiny_skia::Pixmap::new(taille.0, taille.1)?;
         let (l, h) = (arbre.size().width(), arbre.size().height());
@@ -136,27 +148,28 @@ impl Pinceau {
         TextureBuffer::from_memory(r, image.data(), Fourcc::Abgr8888, (taille.0 as i32, taille.1 as i32), false, 1, Transform::Normal, None)
             .map_err(|e| eprintln!("image refusée par la carte graphique : {e}"))
             .ok()
+            .map(|tampon| Dessin { tampon, taille: (taille.0 as f64, taille.1 as f64).into() })
     }
 
-    pub fn icone(&self, r: &mut GlesRenderer, chemin: &Path, cote: u32) -> Option<TextureBuffer<GlesTexture>> {
+    pub fn icone(&self, r: &mut GlesRenderer, chemin: &Path, cote: u32) -> Option<Dessin> {
         let svg = std::fs::read(chemin).map_err(|e| eprintln!("{} : {e}", chemin.display())).ok()?;
         self.svg(r, &svg, (cote, cote))
     }
 
     /// Le fond remplit l'écran sans être déformé.
-    pub fn fond(&self, r: &mut GlesRenderer, chemin: &str, (l, h): (u32, u32)) -> Option<TextureBuffer<GlesTexture>> {
+    pub fn fond(&self, r: &mut GlesRenderer, chemin: &str, (l, h): (u32, u32)) -> Option<Dessin> {
         let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}"><image href="{chemin}" width="{l}" height="{h}" preserveAspectRatio="xMidYMid slice"/></svg>"#);
         self.svg(r, svg.as_bytes(), (l, h))
     }
 
-    pub fn texte(&self, r: &mut GlesRenderer, mots: &str, corps: u32) -> Option<(TextureBuffer<GlesTexture>, Size<f64, Logical>)> {
+    pub fn texte(&self, r: &mut GlesRenderer, mots: &str, corps: u32) -> Option<Dessin> {
         let mots = mots.replace('&', "&amp;").replace('<', "&lt;");
         let l = mots.chars().count() as u32 * corps + 8;
         let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{}"><text x="{}" y="{corps}" text-anchor="middle" font-size="{corps}" font-weight="600" fill="#fff">{mots}</text></svg>"##, corps * 3 / 2, l / 2);
-        self.svg(r, svg.as_bytes(), (l, corps * 3 / 2)).map(|t| (t, (l as f64, (corps * 3 / 2) as f64).into()))
+        self.svg(r, svg.as_bytes(), (l, corps * 3 / 2))
     }
 }
 
-pub fn image(t: &TextureBuffer<GlesTexture>, coin: Point<f64, Logical>, taille: Size<f64, Logical>, alpha: f64) -> Morceau {
-    TextureRenderElement::from_texture_buffer(coin.to_physical(1.0), t, Some(alpha as f32), None, Some(taille.to_i32_round()), Kind::Unspecified).into()
+pub fn image(t: &Dessin, coin: Point<f64, Logical>, taille: Size<f64, Logical>, alpha: f64) -> Morceau {
+    TextureRenderElement::from_texture_buffer(coin.to_physical(1.0), &t.tampon, Some(alpha as f32), Some(Rectangle::from_size(t.taille)), Some(taille.to_i32_round()), Kind::Unspecified).into()
 }

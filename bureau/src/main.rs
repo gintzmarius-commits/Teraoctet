@@ -30,7 +30,7 @@ use smithay::{
 use etat::Bureau;
 
 const ICONES: &str = "/usr/share/icons/Teraoctet/scalable/apps";
-const FOND: &str = "/usr/share/backgrounds/teraoctet/midi.jpg";
+const FOND: &str = "/usr/share/backgrounds/teraoctet/aube.jpg";
 
 fn heure() -> (String, u64) {
     // SAFETY : localtime_r n'écrit que dans la structure qu'on lui donne.
