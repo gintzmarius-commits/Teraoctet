@@ -138,7 +138,7 @@ def usb():
     vm.fin()
 
 
-for p in ("dock", "disques", "usb"):
+for p in ("dock", "propos", "disques", "usb"):
     if p in PARTIES:
         globals()[p]()
 if rates:
