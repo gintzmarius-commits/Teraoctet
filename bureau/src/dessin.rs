@@ -1,5 +1,4 @@
 //! Ce que le bureau dessine lui-même : le fond, les icônes, les formes arrondies, les textes.
-use std::path::Path;
 use std::sync::Arc;
 
 use resvg::{tiny_skia, usvg};
@@ -10,6 +9,7 @@ use smithay::{
             element::{
                 surface::WaylandSurfaceRenderElement,
                 texture::{TextureBuffer, TextureRenderElement},
+                utils::CropRenderElement,
                 Element, Id, Kind, RenderElement, UnderlyingStorage,
             },
             utils::{CommitCounter, DamageSet, OpaqueRegions},
@@ -24,6 +24,7 @@ render_elements! {
     pub Morceau<=GlesRenderer>;
     Fenetre=Posee,
     Image=TextureRenderElement<GlesTexture>,
+    Coupee=CropRenderElement<TextureRenderElement<GlesTexture>>,
     Forme=PixelShaderElement,
 }
 
@@ -120,6 +121,34 @@ pub fn xml(mots: &str) -> String {
     mots.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
 }
 
+/// Les lettres de Teraoctet, et de quoi lire les images qu'un SVG cite.
+pub fn options(polices: Arc<usvg::fontdb::Database>) -> usvg::Options<'static> {
+    usvg::Options { fontdb: polices, font_family: "Figtree".into(), resources_dir: Some("/".into()), ..Default::default() }
+}
+
+/// Un dessin fini, pas encore sur la carte graphique : un autre fil peut le préparer.
+pub struct Pixels {
+    octets: Vec<u8>,
+    taille: (u32, u32),
+}
+
+/// Dessine un SVG à cette taille (en points). 1 point = `e` pixels.
+pub fn dessine(svg: &[u8], taille: (u32, u32), e: f64, options: &usvg::Options) -> Option<Pixels> {
+    let arbre = usvg::Tree::from_data(svg, options).map_err(|e| eprintln!("dessin illisible : {e}")).ok()?;
+    let px = |v: u32| ((v as f64 * e).round() as u32).max(1);
+    let taille = (px(taille.0), px(taille.1));
+    let mut image = tiny_skia::Pixmap::new(taille.0, taille.1)?;
+    let (l, h) = (arbre.size().width(), arbre.size().height());
+    resvg::render(&arbre, tiny_skia::Transform::from_scale(taille.0 as f32 / l, taille.1 as f32 / h), &mut image.as_mut());
+    Some(Pixels { octets: image.take(), taille })
+}
+
+/// La largeur d'un texte, sans rien dessiner.
+pub fn largeur(options: &usvg::Options, mots: &str, corps: u32, graisse: u32) -> f64 {
+    let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><text font-size="{corps}" font-weight="{graisse}">{}</text></svg>"#, xml(mots));
+    usvg::Tree::from_data(svg.as_bytes(), options).map_or(0.0, |a| a.root().abs_bounding_box().width() as f64)
+}
+
 /// Une image déjà sur la carte graphique.
 pub struct Dessin {
     tampon: TextureBuffer<GlesTexture>,
@@ -132,7 +161,7 @@ pub struct Dessin {
 pub struct Pinceau {
     pub e: f64,
     forme: GlesPixelProgram,
-    options: usvg::Options<'static>,
+    pub options: usvg::Options<'static>,
 }
 
 pub struct Tuile {
@@ -170,8 +199,7 @@ impl Pinceau {
                 polices.load_font_data(std::fs::read(f.path()).unwrap_or_default());
             }
         }
-        let options = usvg::Options { fontdb: Arc::new(polices), font_family: "Figtree".into(), resources_dir: Some("/".into()), ..Default::default() };
-        Ok(Self { e, forme, options })
+        Ok(Self { e, forme, options: options(Arc::new(polices)) })
     }
 
     pub fn tuile(&self, zone: Rectangle<f64, Logical>, t: &Tuile, alpha: f64) -> Morceau {
@@ -199,13 +227,13 @@ impl Pinceau {
 
     /// Dessine un SVG à cette taille (en points), puis ne garde que la copie de la carte graphique.
     pub fn svg(&self, r: &mut GlesRenderer, svg: &[u8], taille: (u32, u32)) -> Option<Dessin> {
-        let arbre = usvg::Tree::from_data(svg, &self.options).map_err(|e| eprintln!("dessin illisible : {e}")).ok()?;
-        let px = |v: u32| ((v as f64 * self.e).round() as u32).max(1);
-        let pixels = (px(taille.0), px(taille.1));
-        let mut image = tiny_skia::Pixmap::new(pixels.0, pixels.1)?;
-        let (l, h) = (arbre.size().width(), arbre.size().height());
-        resvg::render(&arbre, tiny_skia::Transform::from_scale(pixels.0 as f32 / l, pixels.1 as f32 / h), &mut image.as_mut());
-        TextureBuffer::from_memory(r, image.data(), Fourcc::Abgr8888, (pixels.0 as i32, pixels.1 as i32), false, 1, Transform::Normal, None)
+        self.monte(r, &dessine(svg, taille, self.e, &self.options)?)
+    }
+
+    /// Envoie un dessin fini à la carte graphique.
+    pub fn monte(&self, r: &mut GlesRenderer, d: &Pixels) -> Option<Dessin> {
+        let pixels = d.taille;
+        TextureBuffer::from_memory(r, &d.octets, Fourcc::Abgr8888, (pixels.0 as i32, pixels.1 as i32), false, 1, Transform::Normal, None)
             .map_err(|e| eprintln!("image refusée par la carte graphique : {e}"))
             .ok()
             .map(|tampon| {
@@ -214,21 +242,10 @@ impl Pinceau {
             })
     }
 
-    pub fn icone(&self, r: &mut GlesRenderer, chemin: &Path, cote: u32) -> Option<Dessin> {
-        let svg = std::fs::read(chemin).map_err(|e| eprintln!("{} : {e}", chemin.display())).ok()?;
-        self.svg(r, &svg, (cote, cote))
-    }
-
     /// Le fond remplit l'écran sans être déformé.
     pub fn fond(&self, r: &mut GlesRenderer, chemin: &str, (l, h): (u32, u32)) -> Option<Dessin> {
-        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}"><image href="{chemin}" width="{l}" height="{h}" preserveAspectRatio="xMidYMid slice"/></svg>"#);
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}"><image href="{}" width="{l}" height="{h}" preserveAspectRatio="xMidYMid slice"/></svg>"#, xml(chemin));
         self.svg(r, svg.as_bytes(), (l, h))
-    }
-
-    /// La largeur d'un texte, sans rien dessiner.
-    pub fn largeur(&self, mots: &str, corps: u32, graisse: u32) -> f64 {
-        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><text font-size="{corps}" font-weight="{graisse}">{}</text></svg>"#, xml(mots));
-        usvg::Tree::from_data(svg.as_bytes(), &self.options).map_or(0.0, |a| a.root().abs_bounding_box().width() as f64)
     }
 
     pub fn texte(&self, r: &mut GlesRenderer, mots: &str, corps: u32) -> Option<Dessin> {
@@ -240,8 +257,17 @@ impl Pinceau {
         self.svg(r, svg.as_bytes(), (l, corps * 3 / 2))
     }
 
+    fn texture(&self, t: &Dessin, coin: Point<f64, Logical>, taille: Size<f64, Logical>, alpha: f64) -> TextureRenderElement<GlesTexture> {
+        TextureRenderElement::from_texture_buffer(coin.to_physical(self.e), &t.tampon, Some(alpha as f32), Some(Rectangle::from_size(t.pixels)), Some(taille.upscale(self.e).to_i32_round()), Kind::Unspecified)
+    }
+
     pub fn image(&self, t: &Dessin, coin: Point<f64, Logical>, taille: Size<f64, Logical>, alpha: f64) -> Morceau {
-        TextureRenderElement::from_texture_buffer(coin.to_physical(self.e), &t.tampon, Some(alpha as f32), Some(Rectangle::from_size(t.pixels)), Some(taille.upscale(self.e).to_i32_round()), Kind::Unspecified).into()
+        self.texture(t, coin, taille, alpha).into()
+    }
+
+    /// Pareil, sans rien laisser dépasser du cadre `vue`. `None` : tout est dehors.
+    pub fn image_dans(&self, vue: Rectangle<f64, Logical>, t: &Dessin, coin: Point<f64, Logical>, taille: Size<f64, Logical>, alpha: f64) -> Option<Morceau> {
+        CropRenderElement::from_element(self.texture(t, coin, taille, alpha), 1.0, vue.to_physical(self.e).to_i32_round()).map(Morceau::from)
     }
 
     /// Le dessin d'une appli (en points, autour de 0) : étiré, puis posé à sa place.

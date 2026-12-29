@@ -155,7 +155,7 @@ note("le bureau n'a rien dit", vm.sh("journalctl -b --no-pager -o cat | grep -iE
 # La meme chose sur le nouveau bureau, dans une fenetre de GNOME.
 vm.lancer("--unit=bureau teraoctet-bureau --plein-ecran 'arc ouvre fr.exemple.Compte'"); time.sleep(20); vm.capture("pause-6-nouveau-bureau")
 exige("nouveau bureau, visible : elle tourne", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE")
-vm.clic(732 + 65 * 7, 1024); time.sleep(10); vm.clic(600, 255); time.sleep(20); vm.capture("pause-7-nouveau-couverte")
+vm.clic(1049, 1024); time.sleep(10); vm.clic(600, 255); time.sleep(20); vm.capture("pause-7-nouveau-couverte")
 exige("nouveau bureau, cachee : en pause", vm.sh(ETAT), "Compte=1", "COMPTE-ARRETE")
 vm.clic(47, 61); time.sleep(1.5); vm.capture("pause-8-nouveau-revenue")
 exige("nouveau bureau, de retour : elle repart", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE")

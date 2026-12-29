@@ -28,7 +28,7 @@ def ram(titre):
 ram("GNOME seul")
 vm.lancer("--unit=bureau dbus-run-session -- /usr/local/bin/teraoctet-bureau --plein-ecran"); time.sleep(12)
 vm.capture("a0-vide"); ram("notre bureau, vide")
-X = {n: 732 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique", "photos", "notes", "calculatrice", "console", "parametres"))}
+X = {n: 627 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique", "photos", "notes", "calculatrice", "console", "parametres"))}
 clic = lambda n: (vm.clic(X[n], 1024), vm.souris(300, 600))
 clic("calculatrice"); time.sleep(25)  # la premiere appli reveille les services de la session
 clic("calculatrice"); time.sleep(3); clic("notes"); time.sleep(12)

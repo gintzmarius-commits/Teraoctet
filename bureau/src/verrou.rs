@@ -106,6 +106,8 @@ impl Bureau {
         if self.verrouille() {
             return;
         }
+        self.tiroir_ouvre(false);
+        self.dock.survole(None);
         self.numero_verrou = self.numero_verrou.wrapping_add(1);
         let mut vue = Ressort::new(self.verrou.take().map_or(0.0, |v| v.vue.v));
         vue.va(1.0, ACCUEIL);

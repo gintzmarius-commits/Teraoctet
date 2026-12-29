@@ -27,8 +27,9 @@ impl Bureau {
         let Some(ecran) = self.seat.get_touch() else { return };
         self.au_doigt = true;
         self.sale = true;
+        self.dock.survole(None);
         if self.doigt.is_none() && !ecran.is_grabbed() {
-            if self.dock.sous(pos, self.ecran).is_none() {
+            if self.dock.sous(pos).is_none() {
                 self.dock.rappele = false;
             }
             if self.dock_cache() && pos.y >= self.ecran.h as f64 - BORD || self.appuie(pos) {
@@ -36,7 +37,7 @@ impl Bureau {
                 return;
             }
         }
-        let sous = self.sous(pos);
+        let sous = if self.tiroir.ouvert() { None } else { self.sous(pos) };
         ecran.down(self, sous, &DownEvent { slot, location: pos, serial: SERIAL_COUNTER.next_serial(), time });
     }
 
@@ -49,6 +50,7 @@ impl Bureau {
                 self.sale = true;
             }
             self.rapides_glisse(pos);
+            self.tiroir_glisse(pos);
             return;
         }
         let Some(ecran) = self.seat.get_touch() else { return };

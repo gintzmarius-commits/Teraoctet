@@ -123,9 +123,36 @@ note("ce que les applis ont entendu", vm.sh("cat /tmp/ecoute; pkill gdbus"))
 exige("repos, apres les reglages rapides", vm.sh(REPOS, 60), "CPU-REPOS")
 vm.sh("umount /sys/class/power_supply /sys/class/backlight; modprobe -r mac80211_hwsim");
 
-X = {n: 732 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique", "photos", "notes", "calculatrice", "console", "parametres"))}
+X = {n: 627 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique", "photos", "notes", "calculatrice", "console", "parametres"))} | {"applis": 1228}
 clic = lambda n: (vm.clic(X[n], 1024), vm.souris(300, 600))
-clic("calculatrice"); time.sleep(15); vm.capture("b1-calculatrice")
+
+
+def point(nom, x, y):
+    vm.capture(nom)
+    return Image.open(SORTIE / f"{nom}.png").convert("RGB").getpixel((x, y))
+
+
+# Le panneau des applis : a la souris, avec la touche Super, au clavier. Et le dock, qui suit les applis ouvertes.
+panneau = lambda nom: f"panneau {min(point(nom, 565, 760)) > 235}"
+rouge = lambda nom: (lambda p: f"rouge {p[0] - p[2] > 80}")(point(nom, 1160, 1024))  # l'icone de Documents, apres celles qu'on garde
+FICHE = "/usr/local/share/applications/zebre.desktop"
+vm.souris(X["photos"], 1024); time.sleep(1); exige("le nom de l'appli sous la souris", f"nom {min(point('h0-survol', X['photos'] - 28, 954)) > 235}", "nom True")
+vm.souris(X["applis"], 1024); time.sleep(.5); bouton(True); time.sleep(.1); bouton(False); vm.film("h1-ouvre", 20, 3)
+exige("le panneau s'ouvre", panneau("h1-ouvert"), "panneau True"); exige("repos, panneau ouvert", vm.sh(REPOS, 60), "CPU-REPOS")
+vm.touches("esc"); vm.film("h2-ferme", 12, 2); exige("Echap le ferme", panneau("h2-ferme"), "panneau False")
+vm.touches("meta_l"); time.sleep(1); exige("Super l'ouvre", panneau("h3-super"), "panneau True")
+vm.ecrit("docu"); time.sleep(.5); vm.capture("h3-cherche"); vm.touches("ret"); time.sleep(.6); vm.capture("h3-attend"); vm.souris(300, 600); time.sleep(10)
+exige("une appli hors du dock s'ouvre et y prend sa place", rouge("h4-documents") + vm.sh("pgrep -a papers"), "rouge True")
+vm.sh("pkill -x papers"); time.sleep(2); exige("fermee, elle quitte le dock", rouge("h4-parti"), "rouge False")
+vm.sh(f"mkdir -p /usr/local/share/applications; printf '[Desktop Entry]\\nType=Application\\nName=Z\\303\\250bre\\nExec=touch /tmp/zebre\\nIcon=firefox-esr\\n' > {FICHE}"); time.sleep(5)
+vm.touches("meta_l"); time.sleep(1); vm.capture("h5-installee"); vm.ecrit("zebre"); time.sleep(.5); vm.capture("h5-zebre"); vm.touches("ret"); time.sleep(2)
+exige("une appli installee arrive dans le panneau", vm.sh("test -e /tmp/zebre && echo LAN''CEE"), "LANCEE")
+vm.sh(f"rm {FICHE} /tmp/zebre"); time.sleep(5); vm.touches("meta_l"); time.sleep(1); vm.ecrit("zebre"); time.sleep(.5); vm.capture("h6-aucune"); vm.touches("ret"); time.sleep(1)
+exige("enlevee, elle n'y est plus", vm.sh("test -e /tmp/zebre || echo PAR''TIE"), "PARTIE")
+vm.touches("meta_l"); time.sleep(1); exige("Super le referme", panneau("h6-ferme"), "panneau False")
+vm.touches("meta_l", "a"); time.sleep(1); exige("Super avec une autre touche n'ouvre rien", panneau("h7-super-a"), "panneau False")
+clic("applis"); time.sleep(1.5); vm.clic(766, 618); vm.souris(300, 600); time.sleep(15); vm.capture("b1-calculatrice")
+exige("un clic dans le panneau ouvre l'appli", vm.sh("pgrep -af calculator"), "gnome-calculator")
 clic("notes"); vm.film("b2-ouvre", 24, 12); time.sleep(2)
 for c in "bonjour":
     vm.touches(c)
@@ -221,7 +248,7 @@ E = 1.25
 vm.capture("c0-douze")
 exige("agrandi a 125 %", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep agrandi; libinput list-devices 2>/dev/null | grep -i -A3 touch"), f"agrandi {E}")
 doigt = lambda x, y, vers=None: vm.doigt(x * E, y * E, vers and (vers[0] * E, vers[1] * E))
-icone = lambda i: doigt(768 + (13 + 27 + 65 * i - 535 / 2) * 5 / 6, 911)  # le dock est aux cinq sixiemes de sa taille
+icone = lambda i: doigt(768 + (13 + 27 + 65 * i - 746.5 / 2) * 5 / 6, 911)  # le dock est aux cinq sixiemes de sa taille
 
 
 def blanc(nom, x, y):
@@ -250,6 +277,16 @@ exige("pas de trait sombre au bas d'une fenetre", f"bord {bas[i]}, dessous {bas[
 note("journal du 12 pouces", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -40"))
 doigt(1490, 16); time.sleep(1.5); vm.capture("c8-rapides")
 doigt(1300, 226, (1450, 226)); time.sleep(1); vm.capture("c8-curseur"); doigt(500, 500); time.sleep(1)
+# Beaucoup d'applis : le panneau defile sous le doigt, et la derniere s'ouvre.
+vm.sh("mkdir -p /usr/local/share/applications; for i in $(seq 10 40); do printf \"[Desktop Entry]\\nType=Application\\nName=Zebre $i\\nExec=touch /tmp/zebre$i\\nIcon=firefox-esr\\n\" > /usr/local/share/applications/zebre$i.desktop; done"); time.sleep(6)
+icone(9.25); time.sleep(1.5); vm.capture("c9-panneau")
+for _ in range(3):
+    doigt(768, 820, (768, 560))
+time.sleep(1.5); vm.capture("c9-defile")
+haut = [Image.open(SORTIE / f"c9-{n}.png").convert("L").crop((600, 540, 1320, 600)).tobytes() for n in ("panneau", "defile")]
+exige("le champ ne bouge pas quand la liste defile", f"pareil {haut[0] == haut[1]}", "pareil True")
+doigt(560, 800); time.sleep(2); exige("une appli du bas s'ouvre au doigt", vm.sh("ls /tmp/zebre* && echo OU''VERTE"), "OUVERTE")
+icone(9.25); time.sleep(1.5); doigt(100, 500); time.sleep(1); vm.capture("c9-ferme"); vm.sh("rm /usr/local/share/applications/zebre*")
 doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 reconnecte()

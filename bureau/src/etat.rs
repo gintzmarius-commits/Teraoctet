@@ -41,10 +41,11 @@ use crate::{
     anim::{lisse, Regle, Ressort, ACCUEIL, FERME, OUVRE, UI},
     bus::Systeme,
     dessin::{Dessin, Morceau, Pinceau, Tuile},
-    dock::{Dock, FUITE},
+    dock::{c, Dock, APPLIS, CORBEILLE, FUITE},
     doigt::Doigt,
     reglages::Rapides,
     repos::Repos,
+    tiroir::Tiroir,
     verrou::Verrou,
 };
 
@@ -142,6 +143,9 @@ pub struct Bureau {
     /// Celle qui tient le dernier « copier » : en pause, elle bloquerait le « coller » des autres.
     pub copie: Option<i32>,
     pub dock: Dock,
+    pub tiroir: Tiroir,
+    /// La touche Super est enfoncée, et rien d'autre depuis : la relâcher ouvre toutes les applis.
+    pub super_seul: bool,
     pub fond: Option<Dessin>,
     pub heure: Option<Dessin>,
     pub rapides: Rapides,
@@ -213,6 +217,8 @@ impl Bureau {
             pauses: HashMap::new(),
             copie: None,
             dock: Dock::new(),
+            tiroir: Tiroir::new(),
+            super_seul: false,
             fond: None,
             heure: None,
             rapides: Rapides::new(&boucle.handle()),
@@ -321,9 +327,9 @@ impl Bureau {
     /// Le point d'où part une fenêtre, et où elle revient.
     fn nid(&self, i: usize) -> Rectangle<f64, Logical> {
         match self.fens[i].icone {
-            Some(k) => self.dock.place(k, self.ecran),
+            Some(k) => self.dock.place(k),
             None => {
-                let ic = Dock::ic(self.ecran);
+                let ic = self.dock.ic();
                 Rectangle::new(((self.ecran.w as f64 - ic) / 2.0, self.ecran.h as f64 - 90.0).into(), (ic, ic).into())
             }
         }
@@ -333,14 +339,21 @@ impl Bureau {
     pub fn nouvelle_image(&mut self, s: &WlSurface) {
         self.sale = true;
         let Some(i) = self.position(s) else { return };
-        let f = &mut self.fens[i];
+        let f = &self.fens[i];
         let dessinee = with_renderer_surface_state(s, |e| e.buffer().is_some()).unwrap_or(false);
         if f.etat != Etat::Attend || !dessinee || f.window.geometry().size.w <= 0 {
             return;
         }
-        let id = with_states(s, |e| e.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().app_id.clone()));
-        f.icone = id.and_then(|id| self.dock.trouve(&id));
-        self.fens[i].etat = Etat::Posee;
+        let id = with_states(s, |e| e.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().app_id.clone())).unwrap_or_default();
+        // Une boîte de dialogue suit la fenêtre qui l'a ouverte.
+        let mere = f.window.toplevel().and_then(|t| t.parent()).and_then(|p| self.position(&p));
+        let icone = match mere {
+            Some(j) => self.fens[j].icone,
+            None if id.starts_with("xdg-desktop-portal") => None,
+            None => Some(self.dock.pour(&id)),
+        };
+        (self.fens[i].icone, self.fens[i].etat) = (icone, Etat::Posee);
+        self.range_dock();
         let but = if self.fens[i].plein {
             Rectangle::from_size(self.ecran).to_f64()
         } else if self.fens[i].agrandie {
@@ -444,17 +457,36 @@ impl Bureau {
         self.donne_la_main(suivante);
     }
 
+    /// Les applis épinglées, ouvertes ou en train de s'ouvrir.
+    fn range_dock(&mut self) {
+        let ouvertes: Vec<usize> = self.fens.iter().filter(|f| f.etat != Etat::Attend).filter_map(|f| f.icone).collect();
+        self.dock.range(&ouvertes);
+    }
+
+    /// Son icône bat dans le dock en attendant sa fenêtre.
+    pub fn ouvre_appli(&mut self, k: usize) {
+        self.dock.attend(k);
+        self.lance(&self.dock.applis[k].fiche.commande);
+        self.sale = true;
+    }
+
     /// Un clic sur une icône du dock : ouvrir, montrer ou réduire.
     pub fn clic_dock(&mut self, k: usize) {
         self.dock.applis[k].appui.v = 0.86;
         self.dock.applis[k].appui.va(1.0, OUVRE);
+        self.dock.tais();
         self.sale = true;
+        match k {
+            APPLIS => return self.tiroir_ouvre(true),
+            CORBEILLE => return self.lance("nautilus trash:///"),
+            _ => {}
+        }
         let dessus = self.dessus();
         let siennes: Vec<usize> = (0..self.fens.len()).filter(|&i| self.fens[i].icone == Some(k) && self.fens[i].etat != Etat::Attend).collect();
         // En route vers l'icône : elle fait demi-tour.
         let rentrent: Vec<usize> = siennes.iter().copied().filter(|&i| self.fens[i].etat == Etat::Cachee || self.fens[i].vol.as_ref().is_some_and(Vol::rentre)).collect();
         if siennes.is_empty() {
-            self.lance(self.dock.applis[k].commande);
+            self.ouvre_appli(k);
         } else if let Some(&i) = rentrent.last() {
             self.ressort(i);
         } else if dessus.is_some_and(|d| siennes.contains(&d)) {
@@ -493,7 +525,7 @@ impl Bureau {
         }
     }
 
-    fn montre(&mut self, i: usize) {
+    pub fn montre(&mut self, i: usize) {
         if self.fens[i].etat == Etat::Cachee || self.fens[i].vol.as_ref().is_some_and(Vol::rentre) {
             self.ressort(i);
         } else {
@@ -514,6 +546,7 @@ impl Bureau {
     /// Fait avancer tout ce qui bouge ; dit s'il faut une image de plus.
     pub fn avance(&mut self, dt: f64) -> bool {
         let mut bouge = false;
+        self.range_dock();
         for i in 0..self.fens.len() {
             // La fenêtre peut changer de taille ou de place pendant qu'elle vole : elle suit.
             if self.fens[i].vol.as_ref().is_some_and(|v| !v.rentre()) && !self.fens[i].agrandie && !self.fens[i].plein {
@@ -532,8 +565,8 @@ impl Bureau {
                 self.fens[i].etat = Etat::Cachee;
                 self.space.unmap_elem(&window);
                 // L'icone du dock prend la suite de celle qui volait, au meme endroit : aucun fondu.
-                if let Some(k) = self.fens[i].icone {
-                    self.dock.applis[k].presente = Ressort::new(1.0);
+                if let (Some(k), Some(v)) = (self.fens[i].icone, &self.fens[i].vol) {
+                    self.dock.repose(k, v.y.v);
                 }
             }
             self.fens[i].vol = None;
@@ -543,38 +576,19 @@ impl Bureau {
         let accueille = self.fens.iter().any(|f| f.vol.as_ref().is_some_and(Vol::rentre));
         self.dock.reste = if accueille { 0.45 } else { self.dock.reste - dt };
         bouge |= plein && self.dock.reste > 0.0;
-        let but = if plein && self.dock.reste <= 0.0 && !self.dock.rappele { FUITE } else { 0.0 };
+        let cache = plein && self.dock.reste <= 0.0 && !self.dock.rappele && !self.tiroir.ouvert();
+        let but = if cache || !self.dock.pret { FUITE } else { 0.0 };
         if self.dock.y.but != but {
             self.dock.y.va(but, if accueille { ACCUEIL } else { UI });
         }
         bouge |= self.dock.y.avance(dt, 0.3);
-        let active = dessus.and_then(|i| self.fens[i].icone).filter(|_| self.fens[dessus.unwrap()].etat == Etat::Posee);
-        if let Some(k) = active {
-            let x = self.dock.place(k, self.ecran).loc.x + Dock::ic(self.ecran) / 2.0;
-            if self.dock.barre.1.but == 0.0 {
-                self.dock.barre.0 = Ressort::new(x);
-            }
-            self.dock.barre.0.va(x, UI);
-        }
-        self.dock.barre.1.va(active.is_some() as u8 as f64, UI);
-        bouge |= self.dock.barre.0.avance(dt, 0.3) | self.dock.barre.1.avance(dt, 0.004);
-        for (k, a) in self.dock.applis.iter_mut().enumerate() {
-            let siennes = || self.fens.iter().filter(|f| f.icone == Some(k) && f.etat != Etat::Attend);
-            let (ouverte, en_vol) = (siennes().count() > 0, siennes().any(|f| f.vol.as_ref().is_some_and(|v| v.t.v < 0.98 && (v.rentre() || v.t.v < 0.6))));
-            // Au depart, l'icone qui vole recouvre celle du dock : elle s'efface d'un coup.
-            if en_vol && a.presente.but == 1.0 {
-                a.presente = Ressort::new(0.0);
-            }
-            for (r, but) in [(&mut a.temoin, (ouverte && active != Some(k)) as u8 as f64), (&mut a.presente, !en_vol as u8 as f64)] {
-                if r.but != but {
-                    r.va(but, UI);
-                }
-                bouge |= r.avance(dt, 0.004);
-            }
-            bouge |= a.appui.avance(dt, 0.002);
-        }
+        let active = self.dock.lancee().or_else(|| dessus.filter(|&i| self.fens[i].etat == Etat::Posee).and_then(|i| self.fens[i].icone));
+        let fens = &self.fens;
+        let siennes = move |k: usize| fens.iter().filter(move |f| f.icone == Some(k) && f.etat != Etat::Attend);
+        let en_vol = |k: usize| siennes(k).any(|f| f.vol.as_ref().is_some_and(|v| v.t.v < 0.98 && (v.rentre() || v.t.v < 0.6)));
+        bouge |= self.dock.avance(dt, active, |k| siennes(k).next().is_some(), en_vol);
         self.pauses();
-        bouge | self.rapides.avance(dt) | self.verrou_avance(dt) | self.repos_avance(dt)
+        bouge | self.tiroir_avance(dt) | self.rapides.avance(dt) | self.verrou_avance(dt) | self.repos_avance(dt)
     }
 
     /// Tout ce qu'il y a à l'écran, de haut en bas.
@@ -597,29 +611,8 @@ impl Bureau {
             m.push(p.image(s, (z.loc.x + 12.0, z.loc.y + (z.size.h - s.taille.h) / 2.0).into(), s.taille, 1.0));
             m.push(p.tuile(z, &Tuile::unie([1.0; 4], 12.0), if self.sortie_appuyee { 0.38 } else { 0.22 }));
         }
-        if self.dock.y.v < FUITE - 1.0 {
-            let (z, u, ic) = (self.dock.zone(self.ecran), Dock::u(self.ecran), Dock::ic(self.ecran));
-            let (x, vue) = (&self.dock.barre.0, self.dock.barre.1.v.clamp(0.0, 1.0));
-            if vue > 0.01 {
-                let l = (20.0 + (x.vitesse.abs() * 0.035).min(34.0)) * vue * u;
-                m.push(p.tuile(Rectangle::new((x.v - l / 2.0, z.loc.y + 70.0 * u).into(), (l, 6.0 * u).into()), &Tuile::unie([1.0; 4], 3.0 * u as f32), vue));
-            }
-            for (k, a) in self.dock.applis.iter().enumerate() {
-                let mut c = self.dock.place(k, self.ecran);
-                c.loc.y += self.dock.y.v;
-                if a.temoin.v > 0.01 {
-                    let l = 6.0 * u * a.temoin.v.min(1.0);
-                    let point = Rectangle::new((c.loc.x + (ic - l) / 2.0, c.loc.y + ic + 8.0 * u - l / 2.0).into(), (l, l).into());
-                    m.push(p.tuile(point, &Tuile::unie([1.0; 4], 3.0), a.temoin.v.min(1.0)));
-                }
-                if let Some(i) = a.image.as_ref().filter(|_| a.presente.v > 0.01) {
-                    let cote = ic * a.appui.v;
-                    let d = (ic - cote) / 2.0;
-                    m.push(p.image(i, (c.loc.x + d, c.loc.y + d).into(), (cote, cote).into(), a.presente.v.clamp(0.0, 1.0)));
-                }
-            }
-            m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, 0.2], bas: [1.0, 1.0, 1.0, 0.11], rayon: 30.0 * u as f32, marge: 38.0, ombre: 0.22, lisere: 0.45 }, 1.0));
-        }
+        self.dock.morceaux(p, c(self.rapides.couleurs().blanc), &mut m);
+        self.tiroir_morceaux(p, &mut m);
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
             match &f.vol {
                 Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => {}
@@ -674,15 +667,14 @@ impl Bureau {
     fn vol(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, m: &mut Vec<Morceau>) {
         let v = f.vol.as_ref().unwrap();
         let (cadre, t) = (v.cadre(), v.t.v.clamp(0.0, 1.0));
-        let appli = f.icone.map(|k| &self.dock.applis[k]);
-        if let Some(i) = appli.and_then(|a| a.image.as_ref()) {
+        if let Some(k) = f.icone {
             let c = cadre.size.w.min(cadre.size.h);
             let coin = (cadre.loc.x + (cadre.size.w - c) / 2.0, cadre.loc.y + (cadre.size.h - c) / 2.0);
-            m.push(p.image(i, coin.into(), (c, c).into(), 1.0 - lisse(t, 0.0, 0.35)));
+            m.extend(self.dock.icone(p, k, Rectangle::new(coin.into(), (c, c).into()), None, 1.0 - lisse(t, 0.0, 0.35)));
         }
         self.contenu(r, p, f, cadre, lisse(t, 0.2, 0.6), m);
-        let (haut, bas) = appli.map_or(([1.0; 4], [1.0; 4]), |a| a.couleurs);
-        let depart = Dock::ic(self.ecran) * 0.3;
+        let (haut, bas) = f.icone.map_or(([1.0; 4], [1.0; 4]), |k| self.dock.applis[k].couleurs);
+        let depart = self.dock.ic() * 0.3;
         let rayon = (depart + (RAYON - depart) * t) as f32;
         m.push(p.tuile(cadre, &Tuile { haut, bas, rayon, marge: 38.0, ombre: 0.24, lisere: 0.0 }, 1.0 - lisse(t, 0.55, 1.0)));
     }

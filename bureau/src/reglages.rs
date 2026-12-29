@@ -118,7 +118,7 @@ fn dossiers(chemin: &str) -> impl Iterator<Item = PathBuf> {
     std::fs::read_dir(chemin).into_iter().flatten().flatten().map(|d| d.path())
 }
 
-fn dit(commande: &str, mots: &[&str]) -> String {
+pub fn dit(commande: &str, mots: &[&str]) -> String {
     match Command::new(commande).args(mots).env("LC_ALL", "C").output() {
         Ok(r) => String::from_utf8_lossy(&r.stdout).into_owned(),
         Err(e) => {
@@ -292,8 +292,12 @@ fn travaille(ordres: mpsc::Receiver<Ordre>, retour: channel::Sender<Valeurs>) {
 }
 
 /// dconf remplace son fichier à chaque réglage changé, dans Paramètres ou ailleurs.
+pub fn dossier_dconf() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")).join("dconf")
+}
+
 fn dconf() -> std::io::Result<OwnedFd> {
-    let dossier = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")).join("dconf");
+    let dossier = dossier_dconf();
     let _ = std::fs::create_dir_all(&dossier);
     let dossier = CString::new(dossier.into_os_string().into_vec())?;
     // SAFETY : un descripteur tout neuf, à nous seuls ; le chemin vit pendant l'appel.
@@ -432,6 +436,7 @@ impl Rapides {
                             bureau.surveille();
                         }
                         bureau.oublie_menu();
+                        bureau.tiroir.oublie();
                         bureau.sale = true;
                     }
                 }
@@ -503,6 +508,10 @@ impl Rapides {
 
     pub fn sans_mot_de_passe(&self) -> bool {
         self.v.sans_mot_de_passe
+    }
+
+    pub fn sombre(&self) -> bool {
+        self.v.sombre
     }
 
     pub fn cle(&self) -> bool {
@@ -711,7 +720,7 @@ impl Rapides {
             let q = z.loc - plan.panneau.loc;
             let fond = if matches!(self.appui, Some(Appui::Rangee(i)) if i == *id) { k.creux2 } else { k.creux };
             let large = z.size.w - 80.0;
-            let corps = tient(p, &a.corps, 12, 400, large);
+            let corps = tient(&p.options, &a.corps, 12, 400, large);
             let _ = write!(s, r#"<rect x="{}" y="{}" width="{}" height="60" rx="22" fill="{}"/>"#, q.x, q.y, z.size.w, hex(fond));
             s += &icone(a, q.x + 12.0, q.y + 11.0, 38.0, &k);
             let _ = write!(
@@ -720,7 +729,7 @@ impl Rapides {
                 q.x + 62.0,
                 q.y + if corps.is_empty() { 35.0 } else { 27.0 },
                 hex(k.encre),
-                xml(&tient(p, &a.titre, 14, 600, large)),
+                xml(&tient(&p.options, &a.titre, 14, 600, large)),
                 q.y + 43.0,
                 hex(k.encre2),
                 xml(&corps),

@@ -1,5 +1,6 @@
 //! Le bureau de Teraoctet 5.0. Étape A : dans une fenêtre d'un autre bureau, pour l'essayer et le mesurer. Étape B : seul (`--seul`, voir seul.rs).
 mod anim;
+mod applis;
 mod bus;
 mod deplace;
 mod dessin;
@@ -15,9 +16,10 @@ mod reglages;
 mod repos;
 mod seul;
 mod taille;
+mod tiroir;
 mod verrou;
 
-use std::{cell::RefCell, path::Path, rc::Rc, time::{Duration, Instant}};
+use std::{cell::RefCell, rc::Rc, time::{Duration, Instant}};
 
 use smithay::{
     backend::{
@@ -38,7 +40,6 @@ use smithay::{
 
 use etat::Bureau;
 
-const ICONES: &str = "/usr/share/icons/Teraoctet/scalable/apps";
 const FOND: &str = "/usr/share/backgrounds/teraoctet/aube.jpg";
 
 fn maintenant() -> libc::tm {
@@ -60,15 +61,13 @@ fn heure() -> (String, u64) {
 pub struct Peintre {
     pub pinceau: dessin::Pinceau,
     avant: Option<Instant>,
+    /// Le fil des applis est parti (applis.rs).
+    applis: bool,
 }
 
 impl Peintre {
     pub fn new(bureau: &mut Bureau, carte: &mut GlesRenderer) -> Result<Self, Box<dyn std::error::Error>> {
-        let pinceau = dessin::Pinceau::new(carte, bureau.agrandi)?;
-        for a in &mut bureau.dock.applis {
-            a.image = pinceau.icone(carte, &Path::new(ICONES).join(format!("{}.svg", a.id)), 108);
-        }
-        Ok(Self { pinceau, avant: None })
+        Ok(Self { pinceau: dessin::Pinceau::new(carte, bureau.agrandi)?, avant: None, applis: false })
     }
 
     /// Avance les animations, et dit s'il faudra une image de plus.
@@ -79,13 +78,20 @@ impl Peintre {
         let ecran = taille.to_f64().to_logical(bureau.agrandi).to_i32_round();
         if bureau.fond.is_none() || bureau.ecran != ecran {
             bureau.ecran = ecran;
+            bureau.dock.mesure(ecran);
             bureau.fond = self.pinceau.fond(carte, FOND, (ecran.w.max(1) as u32, ecran.h.max(1) as u32));
+        }
+        if !std::mem::replace(&mut self.applis, true) {
+            let (corps, large) = tiroir::nom(ecran);
+            applis::ecoute(&bureau.boucle, self.pinceau.options.fontdb.clone(), self.pinceau.e, corps, large);
         }
         if bureau.heure.is_none() {
             bureau.heure = self.pinceau.texte(carte, &heure().0, 15);
         }
         bureau.sale = false;
         let bouge = bureau.avance(dt);
+        bureau.dock.prepare(&self.pinceau, carte, &bureau.rapides.couleurs());
+        bureau.tiroir_prepare(&self.pinceau, carte);
         bureau.rapides.prepare(&self.pinceau, carte, ecran);
         bureau.repos_prepare(&self.pinceau, carte);
         bureau.verrou_prepare(&self.pinceau, carte, &crate::maintenant());

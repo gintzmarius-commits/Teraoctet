@@ -5,7 +5,7 @@ use smithay::{
         session::Session,
     },
     input::{
-        keyboard::{keysyms, FilterResult},
+        keyboard::{keysyms, FilterResult, Keysym},
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
     utils::{Logical, Point, SERIAL_COUNTER},
@@ -29,13 +29,15 @@ enum Raccourci {
     Referme,
     /// Le bouton du PC.
     Bouton,
+    /// On cherche une appli. Vrai : avec Ctrl, Alt ou Super.
+    Tape(Keysym, bool),
 }
 
 impl Bureau {
     fn souris_va(&mut self, pos: Point<f64, Logical>, time: u32) {
-        let dock = self.dock.sous(pos, self.ecran).is_some();
+        let dock = self.dock.sous(pos);
         // Le bas de l'écran rappelle le dock ; il repart quand la souris le quitte.
-        let rappele = pos.y >= self.ecran.h as f64 - 2.0 || self.dock.rappele && dock;
+        let rappele = pos.y >= self.ecran.h as f64 - 2.0 || self.dock.rappele && dock.is_some();
         if rappele != self.dock.rappele {
             self.dock.rappele = rappele;
             self.sale = true;
@@ -43,8 +45,12 @@ impl Bureau {
         self.sale |= self.fleche.is_some();
         self.au_doigt = false;
         self.rapides_glisse(pos);
-        let sous = if dock || self.repos.menu_ouvert() || self.rapides_sous(pos) { None } else { self.sous(pos) };
+        self.tiroir_survole(pos);
         let souris = self.seat.get_pointer().unwrap();
+        let menu = self.repos.menu_ouvert();
+        // Une fenêtre qu'on déplace passe au-dessus du dock sans rien soulever.
+        self.sale |= self.dock.survole(dock.flatten().filter(|_| !menu && !souris.is_grabbed()));
+        let sous = if dock.is_some() || menu || self.tiroir.ouvert() || self.rapides_sous(pos) { None } else { self.sous(pos) };
         if sous.is_none() && !souris.is_grabbed() {
             self.curseur = smithay::input::pointer::CursorImageStatus::default_named();
         }
@@ -55,14 +61,23 @@ impl Bureau {
     /// Un clic ou un doigt se pose. Dit si c'est sur le bureau lui-même ; sinon, l'appli dessous passe devant.
     pub fn appuie(&mut self, pos: Point<f64, Logical>) -> bool {
         self.sale = true;
-        if self.menu_appuie(pos) || self.rapides_appuie(pos) {
+        if self.menu_appuie(pos) {
+            return true;
+        }
+        if self.rapides_appuie(pos) {
+            if self.rapides.ouvert() {
+                self.tiroir_ouvre(false);
+            }
+            return true;
+        }
+        if self.tiroir_appuie(pos) {
             return true;
         }
         if self.zone_sortie().is_some_and(|z| z.contains(pos)) {
             self.sortie_appuyee = true;
             return true;
         }
-        if let Some(place) = self.dock.sous(pos, self.ecran) {
+        if let Some(place) = self.dock.sous(pos) {
             self.dock.appuyee = place;
             if let Some(k) = place {
                 self.dock.applis[k].appui.va(0.86, crate::anim::ACCUEIL);
@@ -77,7 +92,7 @@ impl Bureau {
     /// Le clic ou le doigt se lève. Dit si le bureau l'attendait.
     pub fn relache(&mut self, pos: Point<f64, Logical>) -> bool {
         self.sale = true;
-        if self.menu_relache(pos) || self.rapides_relache(pos) {
+        if self.menu_relache(pos) || self.rapides_relache(pos) || self.tiroir_relache(pos) {
             return true;
         }
         if std::mem::take(&mut self.sortie_appuyee) {
@@ -87,7 +102,7 @@ impl Bureau {
             return true;
         }
         let Some(k) = self.dock.appuyee.take() else { return false };
-        if self.dock.sous(pos, self.ecran) == Some(Some(k)) {
+        if self.dock.sous(pos) == Some(Some(k)) {
             self.clic_dock(k);
         } else {
             self.dock.applis[k].appui.va(1.0, crate::anim::UI);
@@ -107,8 +122,16 @@ impl Bureau {
             InputEvent::Keyboard { event } => {
                 let clavier = self.seat.get_keyboard().unwrap();
                 let (seul, appui) = (self.session.is_some(), event.state() == KeyState::Pressed);
+                let mut panneau = false;
                 let raccourci = clavier.input(self, event.key_code(), event.state(), serial, event.time_msec(), |bureau, touches, touche| {
                     let sym = touche.modified_sym().raw();
+                    // Super, pressée puis relâchée seule : toutes les applis. L'appli la voit passer aussi, sinon elle la croirait encore enfoncée.
+                    let logo = matches!(sym, keysyms::KEY_Super_L | keysyms::KEY_Super_R);
+                    if appui {
+                        bureau.super_seul = logo;
+                    } else if logo {
+                        panneau = std::mem::take(&mut bureau.super_seul);
+                    }
                     let a_nous = match sym {
                         keysyms::KEY_XF86AudioRaiseVolume => Some(Raccourci::Pas(Quoi::Son, 0.05)),
                         keysyms::KEY_XF86AudioLowerVolume => Some(Raccourci::Pas(Quoi::Son, -0.05)),
@@ -128,6 +151,7 @@ impl Bureau {
                         keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 if seul && appui => FilterResult::Intercept(Raccourci::Session((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)),
                         keysyms::KEY_Delete if seul && appui && touches.ctrl && touches.alt => FilterResult::Intercept(Raccourci::Quitte),
                         keysyms::KEY_l | keysyms::KEY_L if appui && touches.logo && bureau.rapides.cle() => FilterResult::Intercept(Raccourci::Verrouille),
+                        _ if appui && !logo && bureau.tiroir.ouvert() => FilterResult::Intercept(Raccourci::Tape(touche.modified_sym(), touches.ctrl || touches.alt || touches.logo)),
                         _ => FilterResult::Forward,
                     }
                 });
@@ -146,7 +170,11 @@ impl Bureau {
                     }
                     Some(Raccourci::Quitte) => self.loop_signal.stop(),
                     Some(Raccourci::Verrouille) => self.ferme_a_cle(false),
+                    Some(Raccourci::Tape(sym, tenue)) => self.tiroir_tape(sym, tenue),
                     None => {}
+                }
+                if panneau && !self.repos.menu_ouvert() {
+                    self.tiroir_ouvre(!self.tiroir.ouvert());
                 }
             }
             InputEvent::PointerMotion { event } => {
@@ -156,6 +184,7 @@ impl Bureau {
             }
             InputEvent::PointerMotionAbsolute { event } => self.souris_va(event.position_transformed(self.ecran), event.time_msec()),
             InputEvent::PointerButton { event } => {
+                self.super_seul = false;
                 let souris = self.seat.get_pointer().unwrap();
                 let pos = souris.current_location();
                 let pour_nous = match event.state() {
@@ -169,7 +198,17 @@ impl Bureau {
                 souris.frame(self);
             }
             InputEvent::PointerAxis { event } => {
+                self.super_seul = false;
                 let source = event.source();
+                if self.tiroir.ouvert() {
+                    let (doigts, v) = (source == AxisSource::Finger, event.amount(Axis::Vertical));
+                    match v.or_else(|| event.amount_v120(Axis::Vertical).map(|v| v * 15.0 / 120.0)) {
+                        Some(0.0) if doigts => self.tiroir_roule(None, true),
+                        Some(v) if v != 0.0 => self.tiroir_roule(Some(v), doigts),
+                        _ => {}
+                    }
+                    return;
+                }
                 let mut trame = AxisFrame::new(event.time_msec()).source(source);
                 for axe in [Axis::Horizontal, Axis::Vertical] {
                     let v120 = event.amount_v120(axe);

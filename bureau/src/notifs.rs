@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use resvg::usvg;
 use smithay::{
     backend::renderer::gles::GlesRenderer,
     reexports::calloop::{generic::{Generic, NoIoDrop}, timer::{TimeoutAction, Timer}, Interest, LoopHandle, Mode, PostAction},
@@ -14,8 +15,9 @@ use smithay::{
 
 use crate::{
     anim::{Ressort, ACCUEIL, OUVRE},
+    applis::cherche,
     bus::{Annonce, Bus, Demande},
-    dessin::{xml, Dessin, Pinceau},
+    dessin::{largeur, xml, Dessin, Pinceau},
     etat::Bureau,
     reglages::{cadre, hex, trait_, verrou_permis, Cadre, Couleurs, BLEU, LARGE},
 };
@@ -50,14 +52,7 @@ pub struct Banniere {
 /// Une appli sans icône, ou une image trop lourde : la cloche la remplace.
 fn image(a: &Annonce) -> Option<PathBuf> {
     let fichier = |t: &str| Some(PathBuf::from(t.strip_prefix("file://").unwrap_or(t))).filter(|p| p.is_absolute() && std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() < 2_000_000));
-    let maison = std::env::var("HOME").unwrap_or_default();
-    let themes = ["/usr/share/icons/Teraoctet".into(), format!("{maison}/.local/share/icons/hicolor"), format!("{maison}/.local/share/flatpak/exports/share/icons/hicolor"), "/var/lib/flatpak/exports/share/icons/hicolor".into(), "/usr/share/icons/hicolor".into()];
-    let theme = |nom: &str| {
-        if nom.is_empty() || nom.contains('/') {
-            return None;
-        }
-        themes.iter().flat_map(|t| ["scalable", "256x256", "128x128", "512x512", "96x96", "64x64", "48x48"].map(|c| (t, c))).flat_map(|(t, c)| ["svg", "png"].map(|e| format!("{t}/{c}/apps/{nom}.{e}"))).find_map(|c| fichier(&c))
-    };
+    let theme = |nom: &str| cherche("Teraoctet", nom);
     fichier(&a.image).or_else(|| theme(&a.appli)).or_else(|| fichier(&a.icone)).or_else(|| theme(&a.icone)).or_else(|| theme(&a.image))
 }
 
@@ -72,9 +67,9 @@ pub fn icone(a: &Annonce, x: f64, y: f64, cote: f64, k: &Couleurs) -> String {
 }
 
 /// Coupe ce qui dépasse.
-pub fn tient(p: &Pinceau, mots: &str, corps: u32, graisse: u32, large: f64) -> String {
+pub fn tient(p: &usvg::Options, mots: &str, corps: u32, graisse: u32, large: f64) -> String {
     let mots = mots.split_whitespace().collect::<Vec<_>>().join(" ");
-    let (l, n) = (p.largeur(&mots, corps, graisse), mots.chars().count());
+    let (l, n) = (largeur(p, &mots, corps, graisse), mots.chars().count());
     if l <= large { mots } else { mots.chars().take(((n as f64 * large / l) as usize).saturating_sub(2)).chain(['…']).collect() }
 }
 
@@ -84,7 +79,7 @@ fn lignes(p: &Pinceau, mots: &str, corps: u32, large: f64, max: usize) -> Vec<St
         let n = l.len();
         let derniere = l.last_mut().unwrap();
         let essai = if derniere.is_empty() { mot.to_string() } else { format!("{derniere} {mot}") };
-        if derniere.is_empty() || p.largeur(&essai, corps, 400) <= large {
+        if derniere.is_empty() || largeur(&p.options, &essai, corps, 400) <= large {
             *derniere = essai;
         } else if n == max {
             derniere.push('…');
@@ -93,7 +88,7 @@ fn lignes(p: &Pinceau, mots: &str, corps: u32, large: f64, max: usize) -> Vec<St
             l.push(mot.to_string());
         }
     }
-    l.into_iter().filter(|l| !l.is_empty()).map(|l| tient(p, &l, corps, 400, large + 12.0)).collect()
+    l.into_iter().filter(|l| !l.is_empty()).map(|l| tient(&p.options, &l, corps, 400, large + 12.0)).collect()
 }
 
 impl Banniere {
@@ -103,7 +98,7 @@ impl Banniere {
         let mots = 20.0 + 18.0 * corps.len() as f64;
         let haut = (42.0 - mots).max(0.0) / 2.0 + 14.0;
         let mut s = icone(a, 14.0, 14.0, 42.0, k);
-        let _ = write!(s, r#"<text x="{TEXTE}" y="{}" font-size="15" font-weight="600" fill="{}">{}</text>"#, haut + 15.0, hex(k.encre), xml(&tient(p, &a.titre, 15, 600, large)));
+        let _ = write!(s, r#"<text x="{TEXTE}" y="{}" font-size="15" font-weight="600" fill="{}">{}</text>"#, haut + 15.0, hex(k.encre), xml(&tient(&p.options, &a.titre, 15, 600, large)));
         for (i, l) in corps.iter().enumerate() {
             let _ = write!(s, r#"<text x="{TEXTE}" y="{}" font-size="13" font-weight="400" fill="{}">{}</text>"#, haut + 34.0 + 18.0 * i as f64, hex(k.encre2), xml(l));
         }
@@ -122,7 +117,7 @@ impl Banniere {
                 z.loc.x + l / 2.0,
                 z.loc.y + 21.5,
                 hex(k.encre),
-                xml(&tient(p, dit, 13, 600, l - 16.0)),
+                xml(&tient(&p.options, dit, 13, 600, l - 16.0)),
             );
             self.boutons.push((cle.clone(), z));
         }
