@@ -31,6 +31,15 @@ SON = ["-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duple
 vm = VM("seul", ram="8G", options=DISQUE + SON)
 vm.pret(); time.sleep(60)
 RAM = "sync; echo 3 > /proc/sys/vm/drop_caches; sleep 2; free -m | awk '/^Mem/{print \"UTILISEE\", $3, \"Mo\"}'; for p in $(pgrep -u user -x gnome-shell) $(pgrep -u user -x teraoctet-burea); do awk -v n=$(cat /proc/$p/comm) '/^Pss:/{p=$2} END{printf \"RAM %s %.0f Mo\\n\", n, p/1024}' /proc/$p/smaps_rollup; done"
+
+
+def reconnecte():
+    """Rouvre le nouveau bureau, depuis n'importe ou."""
+    vm.sh("busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetSession s teraoctet; systemctl restart gdm"); time.sleep(30)
+    if "OUI" not in vm.sh("pgrep -u user -x teraoctet-burea >/dev/null && echo O''UI"):
+        vm.touches("ret"); time.sleep(3); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(20)
+
+
 ram = lambda titre: note(titre, "\n".join(re.findall(r"(?:RAM \S+ \d+ Mo|UTILISEE \d+ Mo)", vm.sh(RAM, 60))))
 ram("GNOME")
 if GREFFE:
@@ -188,6 +197,13 @@ vm.clic(960, 16); time.sleep(15); vm.capture("b6-sorti")
 exige("sortie", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI; cat /var/lib/AccountsService/users/user"), "PARTI")
 vm.touches("ret"); time.sleep(25); vm.capture("b7-gnome")
 exige("GNOME revenu", vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo REVE''NU"), "REVENU")
+# Eteindre, pour de vrai.
+reconnecte(); vm.clic(1870, 16); time.sleep(1.5); vm.clic(1640, 230); time.sleep(1.5); vm.capture("g5-menu"); vm.clic(1085, 455)
+try:
+    vm.p.wait(90); eteint = "OUI"
+except subprocess.TimeoutExpired:
+    vm.capture("g5-allume"); eteint = "NON " + vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -8")
+exige("Eteindre eteint le PC", eteint, "OUI")
 vm.fin()
 
 # Un 12 pouces tactile, comme le Lenovo : l'interface prend la bonne taille, et tout se fait au doigt.
@@ -233,23 +249,14 @@ exige("pas de trait sombre au bas d'une fenetre", f"bord {bas[i]}, dessous {bas[
 note("journal du 12 pouces", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -40"))
 doigt(1490, 16); time.sleep(1.5); vm.capture("c8-rapides")
 doigt(1300, 226, (1450, 226)); time.sleep(1); vm.capture("c8-curseur"); doigt(500, 500); time.sleep(1)
+doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
+exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
+reconnecte()
 # La veille, une vraie : l'ecran est cache avant, et le mot de passe est demande apres. La carte graphique de la machine virtuelle ne se rallume pas : on lit le journal.
 vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.user("gsettings set org.gnome.desktop.screensaver lock-enabled true"); vm.sh("echo user:soleil | chpasswd")
 vm.sh("rtcwake -m no -s 12; systemctl suspend; sleep 20", 60); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3)
 suite = re.findall("écran verrouillé|suspend entry|suspend exit|écran ouvert", vm.sh("journalctl -b --no-pager -o cat | grep -E 'cran (verr|ouv)|PM: suspend'"))
 exige("la veille", " > ".join(suite), "écran verrouillé > suspend entry > suspend exit > écran ouvert")
-doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
-exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
-# Eteindre pour de vrai, au doigt.
-vm.sh("busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetSession s teraoctet; systemctl restart gdm"); time.sleep(30)
-if "OUI" not in vm.sh("pgrep -u user -x teraoctet-burea >/dev/null && echo O''UI"):
-    vm.touches("ret"); time.sleep(20)
-doigt(1490, 16); time.sleep(1.5); doigt(1340, 230); time.sleep(1.5); vm.capture("c9-menu"); doigt(893, 430)
-try:
-    vm.p.wait(90); eteint = "OUI"
-except subprocess.TimeoutExpired:
-    vm.capture("c9-allume"); eteint = "NON " + vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -8")
-exige("Eteindre eteint le PC", eteint, "OUI")
 vm.fin()
 if rates:
     sys.exit("RATE : " + ", ".join(rates))
