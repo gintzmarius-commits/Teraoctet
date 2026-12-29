@@ -99,13 +99,16 @@ exige("ouverte : ni mise a jour ni desinstallation", toi("arc met-a-jour fenetre
 note("poids de l'enclos", vm.sh("for p in $(pgrep -x 'bwrap|xdg-dbus-proxy|fenetre'); do echo $(cat /proc/$p/comm) $(awk '/^Pss:/{print $2}' /proc/$p/smaps_rollup) Ko; done; systemd-cgls --user-unit --no-pager 2>/dev/null | grep -B1 -A8 -i fenetre | cut -c1-150"))
 vm.touches("alt", "f4"); time.sleep(4)
 exige("fermee : il ne reste rien", vm.sh("pgrep -a 'bwrap|xdg-dbus-proxy|fenetre' || echo RI''EN"), "RIEN")
+FOND = "gdbus call --session --dest org.freedesktop.background.Monitor --object-path /org/freedesktop/background/monitor --method org.freedesktop.DBus.Properties.Get org.freedesktop.background.Monitor BackgroundApps"
+exige("fermee : le bureau ne la croit plus ouverte", toi(f"sleep 16; ls $XDG_RUNTIME_DIR/.flatpak; {FOND}"), "(<", sans=("exemple",))
 exige("mise a jour une fois fermee", toi("arc met-a-jour fenetre2.arc; arc liste"), "1.0 → 2.0", "Fenetre\t2.0")
 exige("vide, installation", toi("printf 'o\\n' | arc installe vide.arc"), "est installée")
 note("temps ajoute par l'enclos", toi("t() { d=$(date +%s%N); for i in $(seq 20); do \"$@\"; done; echo \"$* : $(( ($(date +%s%N) - d) / 20000000 )) ms\"; }; t /usr/bin/true; t bwrap --ro-bind / / true; t arc ouvre fr.exemple.Vide; t arc ouvre fr.exemple.Vide; grep -m1 'model name' /proc/cpuinfo", 120))
 
 # 5. Desinstaller sans laisser de trace.
 exige("desinstallations", toi("for i in Sonde Choisir Fenetre Vide; do arc desinstalle fr.exemple.$i; done; arc liste; gio trash --list; sleep 25"), "Sonde est désinstallée", "Vide est désinstallée", "fr.exemple.Sonde", sans=("ouverte",))
-exige("traces", toi("rm -rf .local/share/Trash; echo; echo TROUVE; find . -name '*exemple*' -not -path './sonde/*'; grep -raoE '.{0,60}exemple.{0,40}' .config .local .cache | tr -cd '[:print:]\\n' | head -20; dconf dump / | grep -i exemple; "
+# (gvfs-metadata : le journal de la corbeille elle-meme)
+exige("traces", toi("rm -rf .local/share/Trash; echo; echo TROUVE; find . -name '*exemple*' -not -path './sonde/*'; grep -raoE '.{0,60}exemple.{0,40}' .config .local .cache --exclude-dir=gvfs-metadata | tr -cd '[:print:]\\n' | head -20; dconf dump / | grep -i exemple; "
                     "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup devices camera; ls .local/share/teraoctet-arc/*; echo FINI").partition("\nTROUVE")[2], "FINI", sans=("emple",))
 
 # 6. Le courant coupe pendant une mise a jour, sur un vrai disque.

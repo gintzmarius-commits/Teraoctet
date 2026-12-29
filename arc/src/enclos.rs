@@ -74,6 +74,8 @@ fn instance(marche: &Path, info: &dyn Fn(&str) -> String) -> R<(PathBuf, String)
     let d = base.join(&nom);
     let _ = fs::remove_dir_all(&d); // le meme numero, d'une appli fermee
     fs::create_dir(&d).and_then(|()| File::create(d.join(".ref"))).map_err(dit(d.display()))?;
+    // Notre numero deviendra celui de l'enclos. Sans lui, le bureau croit l'appli encore ouverte apres sa fermeture.
+    fs::write(d.join("pid"), std::process::id().to_string()).map_err(dit(d.display()))?;
     let t = info(&nom);
     fs::write(d.join("info"), &t).map_err(dit(d.display()))?;
     Ok((d, t))
