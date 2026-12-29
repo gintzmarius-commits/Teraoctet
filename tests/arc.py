@@ -37,8 +37,8 @@ def toi(cmd, delai=60):
 greffee = "ABSENT" in vm.sh("test -x /usr/bin/arc || echo ABS''ENT")
 if greffee:
     note("greffe", vm.sh(charger(), 600)); time.sleep(10); vm.pret(); time.sleep(20)
-    note("son", vm.sh("systemctl --global enable teraoctet-son-arc.socket") + toi("systemctl --user daemon-reload; systemctl --user start teraoctet-son-arc.socket"))
-exige("en place", vm.sh("arc; ls -l /usr/bin/arc") + toi("systemctl --user is-active teraoctet-son-arc.socket; systemctl --user is-active teraoctet-son-arc.service; mount | grep /doc"), "arc installe FICHIER.arc", "\nactive", "\ninactive")
+    note("son", vm.sh("systemctl --global enable teraoctet-son@arc.socket teraoctet-son@arc-micro.socket") + toi("systemctl --user daemon-reload; systemctl --user start teraoctet-son@arc.socket teraoctet-son@arc-micro.socket"))
+exige("en place", vm.sh("arc; ls -l /usr/bin/arc") + toi("for i in arc arc-micro; do echo $i $(systemctl --user is-active teraoctet-son@$i.socket teraoctet-son@$i.service); done"), "arc installe FICHIER.arc", "arc active inactive", "arc-micro active inactive")
 note("outils", vm.sh("export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y -qq --no-install-recommends minisign zstd pulseaudio-utils 2>&1 | tail -1; mkdir -p /opt/essais; tar xf /dev/vdc -C /opt/essais; ls -l /opt/essais", 300))
 
 # 1. Le format et l'outil.
@@ -64,6 +64,7 @@ DONNEES = "/home/user/.local/share/teraoctet-arc/donnees"
 
 def sonde(titre, reponses, *mots, sans=()):
     exige(f"{titre}, installation", toi(f"printf '{reponses}' | arc installe sonde.arc; arc liste"), "Sonde 1.0 est installée", "auteur inconnu")
+    time.sleep(8)  # GNOME relit la liste des applis 5 secondes apres un changement
     vm.ouvre_avec("gtk-launch fr.exemple.Sonde")
     for _ in range(30):
         time.sleep(4)
@@ -72,14 +73,14 @@ def sonde(titre, reponses, *mots, sans=()):
     vm.capture(f"sonde-{titre.split()[0]}")
     if mots[0] == "internet OUI":  # flatpak efface les fiches des applis fermees : pas la notre, encore ouverte
         exige("flatpak ne la croit pas fermee", toi("flatpak ps; sleep 1; ls $XDG_RUNTIME_DIR/.flatpak/"), "arc-")
-    exige(titre, vm.sh(f"cat {DONNEES}/fr.exemple.Sonde/resultat.txt; journalctl -b --no-pager -o cat --since -90s | grep -iE 'arc|bwrap|sonde|landlock' | tail -8"), *mots, sans=sans)
+    exige(titre, vm.sh(f"cat {DONNEES}/fr.exemple.Sonde/resultat.txt; journalctl -b --no-pager -o cat --since -90s | grep -iE 'arc|bwrap|sonde|landlock' | tail -8"), *mots, sans=[*sans, "InvalidApp"])
     time.sleep(12)
 
 
 TOUJOURS = ["maison OUI", "dossier-personnel NON", "secret NON", "musique-voir NON", "se-modifier NON", "systeme-ecrire NON", "comptes NON", "bus-systeme NON", "bus-direct NON", "materiel NON", "\nsys NON", "fils-oublies NON", "autres-processus NON",
             "prise-du-pc NON", "prises-abstraites NON", "systemd NON", "bureau NON", "trousseau NON", "reglages-dconf NON", "mes-permissions NON", "lancer-dehors NON", "nom-a-moi OUI", "nom-vole NON", "theme OUI", "capture-ecran NON", "filmer-ecran NON",
-            "notification OUI", "son OUI", "trousseau-noyau NON", "io-uring NON", "perf NON", "emboitement NON", "terminal NON", "montage NON", "droits NON"]
-sonde("rien accorde", "o\\nn\\nn\\nn\\nn\\nn\\n", "internet NON", "images-voir NON", "images-changer NON", "documents-voir NON", "documents-changer NON", "camera NON", "micro NON", "micro-en-mentant NON", "ecouter-le-pc NON", "module-de-son NON", "volume-du-pc NON", *TOUJOURS)
+            "notification OUI", "son OUI", "trousseau-noyau NON", "io-uring NON", "perf NON", "emboitement NON", "terminal NON", "montage NON", "droits NON", "module-de-son NON", "volume-du-pc NON"]
+sonde("rien accorde", "o\\nn\\nn\\nn\\nn\\nn\\n", "internet NON", "images-voir NON", "images-changer NON", "documents-voir NON", "documents-changer NON", "camera NON", "micro NON", "micro-en-mentant NON", "ecouter-le-pc NON", *TOUJOURS)
 exige("le secret n'a pas bouge", vm.sh("ls /home/user/Images /home/user/Documents"), sans=("ajout",))
 toi("arc desinstalle fr.exemple.Sonde")
 sonde("tout accorde", "o\\no\\no\\no\\no\\no\\n", "internet OUI", "images-voir OUI une-photo", "images-changer OUI", "documents-voir OUI cher-toi", "documents-changer NON", "camera OUI", "micro OUI", *TOUJOURS)
@@ -103,9 +104,9 @@ exige("vide, installation", toi("printf 'o\\n' | arc installe vide.arc"), "est i
 note("temps ajoute par l'enclos", toi("t() { d=$(date +%s%N); for i in $(seq 20); do \"$@\"; done; echo \"$* : $(( ($(date +%s%N) - d) / 20000000 )) ms\"; }; t /usr/bin/true; t bwrap --ro-bind / / true; t arc ouvre fr.exemple.Vide; t arc ouvre fr.exemple.Vide; grep -m1 'model name' /proc/cpuinfo", 120))
 
 # 5. Desinstaller sans laisser de trace.
-exige("desinstallations", toi("for i in Sonde Choisir Fenetre Vide; do arc desinstalle fr.exemple.$i; done; arc liste; gio trash --list"), "Sonde est désinstallée", "Vide est désinstallée", "fr.exemple.Sonde", sans=("ouverte",))
-exige("traces", toi("rm -rf .local/share/Trash; echo TROUVE; find . -name '*exemple*' -not -path './sonde/*'; grep -rlaI 'fr.exemple' .config .local .cache | head -20; dconf dump / | grep -i exemple; "
-                    "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup devices camera; ls .local/share/teraoctet-arc/*; echo FINI"), "FINI")
+exige("desinstallations", toi("for i in Sonde Choisir Fenetre Vide; do arc desinstalle fr.exemple.$i; done; arc liste; gio trash --list; sleep 10"), "Sonde est désinstallée", "Vide est désinstallée", "fr.exemple.Sonde", sans=("ouverte",))
+exige("traces", toi("rm -rf .local/share/Trash; echo; echo TROUVE; find . -name '*exemple*' -not -path './sonde/*'; grep -rla 'fr.exemple' .config .local .cache | head -20; dconf dump / | grep -i exemple; "
+                    "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup devices camera; ls .local/share/teraoctet-arc/*; echo FINI").partition("\nTROUVE")[2], "FINI", sans=("emple",))
 
 # 6. Le courant coupe pendant une mise a jour, sur un vrai disque.
 PREPARE = "mount /dev/vda /opt/disque && chown user:user /opt/disque"

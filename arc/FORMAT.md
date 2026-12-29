@@ -62,14 +62,14 @@ L'appli tourne avec bubblewrap, xdg-dbus-proxy, seccomp et Landlock. Sans permis
 
 Ce qu'il faut savoir :
 
-- **Micro.** Linux donne le son et le micro ensemble. Les applis sans micro passent donc par un serveur de son à part (`teraoctet-son-arc`), qui refuse tout enregistrement. Il démarre au premier son.
+- **Micro.** Linux donne le son et le micro ensemble. Les applis passent donc par un serveur de son à part (`teraoctet-son@arc`), qui refuse tout enregistrement, ou par un autre (`teraoctet-son@arc-micro`) si tu acceptes le micro. Cette permission laisse aussi entendre ce que le PC joue. Aucun des deux ne charge de module à la demande d'une appli : ce serait une sortie de l'enclos. Ils démarrent au premier son.
 - **Internet.** La permission donne aussi accès aux services ouverts sur ce PC (imprimante...) et au réseau de la maison.
 - **Liens.** Une appli sans Internet peut demander au bureau d'ouvrir une page dans le navigateur : ça se voit, mais ça existe.
 - **Carte graphique.** Pas encore accessible : les fenêtres sont dessinées par le processeur.
 
 ## Où tout est rangé
 
-Dans `~/.local/share/teraoctet-arc` : `applis/` (jamais modifiées sur place), `donnees/` (les réglages de chaque appli), `verrous/`. Désinstaller enlève l'appli et met ses réglages à la corbeille.
+Dans `~/.local/share/teraoctet-arc` : `applis/` (jamais modifiées sur place), `donnees/` (les réglages de chaque appli), `verrous/`. Désinstaller enlève l'appli, met ses réglages à la corbeille, et efface ce que le bureau retenait d'elle : permissions, fichiers ouverts, notifications.
 
 ## Les clés
 

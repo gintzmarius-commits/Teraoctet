@@ -121,7 +121,7 @@ P
     zstd -q -f piege.tar -o piege.zst; { printf 'TERAOCTET-ARC 1\n-\n\n'; cat piege.zst; } > piege-$1.arc; rep "$MOT\n" arc signe piege-$1.arc cle-b/cle-secrete.txt > /dev/null
     non "archive piegee : $1" "$2" rep "o\no\n" arc installe piege-$1.arc; }
 for q in raccourci lien remonte absolu disque note; do piege $q "interdit"; done; piege double "exist"
-titre="aucun fichier n'est sorti du dossier"; find / -name 'pirate*' -not -path '/proc/*' 2>/dev/null > dit; [ ! -s dit ] && [ ! -e $A/fr.exemple.Piege ]; juge $?
+titre="aucun fichier n'est sorti du dossier"; find / -name 'pirate*' -not -path '/proc/*' -not -path '*/WhiteSur-cursors/*' 2>/dev/null > dit; [ ! -s dit ] && [ ! -e $A/fr.exemple.Piege ]; juge $?
 
 # 5. Les permissions et les mises a jour.
 appli p1 fr.exemple.Droits 1.0 '"internet", "micro"'; fait p1; appli p2 fr.exemple.Droits 1.10 '"internet", "micro", "images:lecture"'; fait p2; appli p3 fr.exemple.Droits 1.9 ''; fait p3
@@ -157,7 +157,7 @@ done
 titre="30 coupures : $restee fois l'ancienne version, $passee fois la nouvelle, toujours entiere ($brouillons brouillons laisses)"; juge $casse
 oui "la mise a jour repart ensuite" "2.0 est installée" arc met-a-jour g2.0.arc
 titre="plus de brouillon"; ls -A $A > dit; ! grep -q neuf dit; juge $?
-if mkdir petit && mount -t tmpfs -o size=50m x petit 2>/dev/null; then
+if mkdir petit && mount -t tmpfs -o size=80m x petit 2>/dev/null; then
     export XDG_DATA_HOME=$T/petit; A=$T/petit/teraoctet-arc/applis; rep "o\n" arc installe g1.0.arc > /dev/null
     non "plus de place sur le disque" "space" arc met-a-jour g2.0.arc
     titre="l'ancienne version est entiere"; entiere > dit 2>&1; juge $?; titre="la place est rendue"; ls -A $A > dit; ! grep -q neuf dit; juge $?

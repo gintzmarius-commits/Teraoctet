@@ -155,7 +155,8 @@ fn prepare(chemin: &Path, seulement_maj: bool, applis: &Path, neuf: &Path) -> R<
         }
         _ => {}
     }
-    let _verrou = ancienne.is_some().then(|| verrou(ident, true)).transpose()?;
+    let maj = ancienne.is_some();
+    let _verrou = maj.then(|| verrou(ident, true)).transpose()?;
 
     match &ancienne {
         Some((v, _)) => println!("{} {} → {}", f.nom, v.version, f.version),
@@ -201,6 +202,9 @@ fn prepare(chemin: &Path, seulement_maj: bool, applis: &Path, neuf: &Path) -> R<
     File::open(applis).and_then(|a| a.sync_all()).map_err(dit("Écriture"))?;
 
     icone(ident, true)?;
+    if !maj {
+        oublie(ident); // ce qu'une autre appli du meme nom aurait laisse
+    }
     camera(ident, n.accordees.iter().any(|p| p == "camera"));
     Ok(format!("{} {} est installée.", f.nom, f.version))
 }
@@ -219,6 +223,47 @@ fn icone(ident: &str, pose: bool) -> R<()> {
     }
     let _ = Command::new("update-desktop-database").arg("-q").arg(&d).status();
     Ok(())
+}
+
+/// La reponse d'une commande du bureau, ou rien : ces menages ne doivent jamais bloquer une installation.
+fn reponse(prog: &str, a: &[&str]) -> String {
+    Command::new(prog).args(a).stderr(Stdio::null()).output().map(|s| String::from_utf8_lossy(&s.stdout).into_owned()).unwrap_or_default()
+}
+
+/// Efface ce que le bureau retient d'une appli : les fichiers que tu lui as ouverts, ses permissions, ses notifications.
+fn oublie(ident: &str) {
+    let service = |nom: &str, objet: &str, methode: &str, a: &[&str]| {
+        let m = format!("{nom}.{methode}");
+        reponse("gdbus", &[&["call", "--session", "--timeout", "5", "--dest", nom, "--object-path", objet, "--method", &m], a].concat())
+    };
+    let mots = |t: &str| t.split('\'').skip(1).step_by(2).map(String::from).collect::<Vec<_>>();
+
+    let fichiers = |methode: &str, a: &[&str]| service("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents", methode, a);
+    for x in fichiers("List", &[ident]).split("': ").filter_map(|x| x.rsplit('\'').next()) {
+        if !x.is_empty() && x.bytes().all(|b| b.is_ascii_hexdigit()) {
+            fichiers("RevokePermissions", &[x, ident, "['read', 'write', 'grant-permissions', 'delete']"]);
+        }
+    }
+    let permissions = |methode: &str, a: &[&str]| service("org.freedesktop.impl.portal.PermissionStore", "/org/freedesktop/impl/portal/PermissionStore", methode, a);
+    for table in ["devices", "notifications", "inhibit", "desktop-used-apps"] {
+        for x in mots(&permissions("List", &[table])) {
+            permissions("DeletePermission", &[table, &x, ident]);
+        }
+    }
+    // GNOME range les notifications d'une appli sous son nom en minuscules, avec des tirets.
+    let mut nom: String = ident.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    while nom.contains("--") {
+        nom = nom.replace("--", "-");
+    }
+    let ou = ["org.gnome.desktop.notifications", "application-children"];
+    let mut l = mots(&reponse("gsettings", &["get", ou[0], ou[1]]));
+    if l.contains(&nom) {
+        l.retain(|x| *x != nom);
+        reponse("gsettings", &["set", ou[0], ou[1], &format!("{l:?}")]);
+    }
+    for d in [format!("/org/gnome/desktop/notifications/application/{nom}/"), format!("/org/gnome/portal/filechooser/{ident}/")] {
+        reponse("dconf", &["reset", "-f", &d]);
+    }
 }
 
 /// Ta reponse sur la camera, la ou le bureau la cherche : il ne repose pas la question.
@@ -254,7 +299,7 @@ pub fn desinstalle(ident: &str) -> R<()> {
         }
         fin = " Ses réglages sont dans la corbeille.";
     }
-    camera(ident, false);
+    oublie(ident);
     icone(ident, false)?;
     let neuf = applis.join(".neuf");
     fs::rename(&place, &neuf).and_then(|()| fs::remove_dir_all(&neuf)).map_err(dit("Désinstallation"))?;

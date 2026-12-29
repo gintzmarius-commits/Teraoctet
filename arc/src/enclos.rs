@@ -163,8 +163,8 @@ pub fn ouvre(ident: &str) -> R<()> {
     met(&["--ro-bind", &format!("{d}/bus"), &format!("{marche}/bus"), "--bind-try", &choisis.join(ident).display().to_string(), &format!("{marche}/doc")]);
     let ecran = var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".into());
     met(&["--ro-bind-try", &Path::new(&marche).join(ecran).display().to_string(), &format!("{marche}/wayland-0")]);
-    // Le son : la porte « arc » ne sait pas enregistrer. Avec le micro, c'est celle de tout le monde.
-    met(&["--ro-bind-try", &format!("{marche}/pulse/{}", if oui("micro") { "native" } else { "arc" }), &format!("{marche}/pulse/native")]);
+    // Le son : la porte « arc » ne sait pas enregistrer, « arc-micro » si. Jamais celle de tout le monde, qui charge des modules.
+    met(&["--ro-bind-try", &format!("{marche}/pulse/{}", if oui("micro") { "arc-micro" } else { "arc" }), &format!("{marche}/pulse/native")]);
     if oui("internet") {
         // Un raccourci, pas une copie : l'adresse du serveur de noms change quand tu changes de reseau.
         met(&["--share-net", "--ro-bind-try", "/run/NetworkManager", "/run/NetworkManager", "--symlink", "/run/NetworkManager/resolv.conf", "/etc/resolv.conf"]);

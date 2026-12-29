@@ -36,7 +36,7 @@ pub fn phrase(permission: &str) -> Option<String> {
     Some(match permission {
         "internet" => "Aller sur Internet".into(),
         "camera" => "Utiliser la caméra".into(),
-        "micro" => "Utiliser le micro".into(),
+        "micro" => "Utiliser le micro, et entendre le son du PC".into(),
         _ => {
             let (d, lecture) = dossier(permission);
             let nom = DOSSIERS.iter().find(|x| x.0 == d)?.2;

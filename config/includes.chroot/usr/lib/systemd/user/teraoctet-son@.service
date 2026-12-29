@@ -1,11 +1,11 @@
 [Unit]
-Description=Son des applis .arc, sans micro
-Requires=teraoctet-son-arc.socket
+Description=Son des applis .arc (%i)
+Requires=teraoctet-son@%i.socket
 Wants=pipewire.service pipewire-session-manager.service
 After=pipewire.service pipewire-session-manager.service
 
 [Service]
-ExecStart=/usr/bin/pipewire-pulse -c teraoctet-son-arc.conf
+ExecStart=/usr/bin/pipewire-pulse -c teraoctet-son-%i.conf
 Slice=session.slice
 NoNewPrivileges=yes
 MemoryDenyWriteExecute=yes

@@ -769,6 +769,7 @@ export class Vols {
         this.refus = new Map();
         dock.lance = (app, depuis) => this.lance(app, depuis);
         this._lisTailles();
+        Shell.AppSystem.get_default().connectObject('installed-changed', () => this._oublie(), this);
         const couche = () => {
             const a = new Clutter.Actor();
             Main.uiGroup.add_child(a);
@@ -929,6 +930,19 @@ export class Vols {
         if (pareil(t[quand]))
             return;
         t[quand] = n;
+        this._garde();
+    }
+
+    // Une appli désinstallée : on oublie la taille de sa fenêtre.
+    _oublie() {
+        const s = Shell.AppSystem.get_default(), parties = Object.keys(this.tailles).filter(id => !this.livrees.includes(id) && !s.lookup_app(id));
+        for (const id of parties)
+            delete this.tailles[id];
+        if (parties.length)
+            this._garde();
+    }
+
+    _garde() {
         this._ecrit ||= GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 3, () => {
             this._ecrit = 0;
             GLib.mkdir_with_parents(GLib.path_get_dirname(this.fichier), 0o700);
@@ -947,6 +961,7 @@ export class Vols {
             } catch {
                 // Pas encore de fichier.
             }
+            this.livrees ??= Object.keys(this.tailles);
             // Nos applis se règlent sur la hauteur de l'écran.
             for (const [id, t] of Object.entries(this.tailles)) {
                 if (f !== this.fichier && id.startsWith('org.teraoctet.'))
@@ -1074,6 +1089,7 @@ export class Vols {
 
     detruit() {
         global.display.disconnectObject(this);
+        Shell.AppSystem.get_default().disconnectObject(this);
         for (const v of [...this.vols.values(), ...this.attentes.values()])
             v.finit();
         if (this._ecrit)
