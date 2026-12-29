@@ -158,7 +158,7 @@ exige("lanceur", vm.sh("cat /usr/local/share/applications/essai-zone.desktop; ls
 note("poids de la zone", vm.sh(f"du -sm {R}; chroot {R} dpkg-query -W -f '${{Installed-Size}} ${{Package}}\\n' | sort -rn | head -15", 90))
 vm.lancer("gnome-text-editor"); time.sleep(5)
 vm.ecrit("bonjour")
-vm.touches("ctrl", "q"); time.sleep(.3);  # Ctrl+A sur un clavier francais vm.touches("ctrl", "c"); time.sleep(1)
+vm.touches("ctrl", "q"); time.sleep(.3); vm.touches("ctrl", "c"); time.sleep(1)  # le premier est Ctrl+A sur un clavier francais
 vm.sh(f"echo contenu > /home/user/.cache/dehors.txt; chown user:user /home/user/.cache/dehors.txt")
 vm.ouvre_avec("gtk-launch essai-zone /home/user/.cache/dehors.txt"); time.sleep(4)
 note("flux de son", vm.user("wpctl status")); time.sleep(8); vm.capture("b-essai-6-ouverte")
@@ -191,7 +191,10 @@ def essaie(nom, lanceur, attente=25):
 
 
 def ferme(nom):
-    vm.touches("alt", "f4"); time.sleep(12)
+    for _ in range(2):  # KeePassXC pose une question au premier demarrage : sa fenetre reste derriere
+        vm.touches("alt", "f4"); time.sleep(12)
+        if "PLUS-RIEN" in vm.sh("pgrep bwrap >/dev/null || echo PLUS''-RIEN"):
+            break
     exige(f"{nom} fermee", vm.sh("pgrep -af 'bwrap|xdg-dbus-proxy|tail --pid' | cut -c1-200 || true; pgrep bwrap >/dev/null || echo PLUS''-RIEN"), "PLUS-RIEN")
 
 
