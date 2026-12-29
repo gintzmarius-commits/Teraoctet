@@ -59,7 +59,7 @@ def propos():
         vm.clic(*bleus[len(bleus) // 2]); time.sleep(1); vm.capture("propos-3-en-cours"); time.sleep(16); vm.capture("propos-4-mesure")
     r = vm.user("sh -c 'cd /usr/share/teraoctet/applis; python3 -c \"import parametres; print(parametres.vitesses())\"'")
     note("vitesses", r + vm.sh("ls -l /boot"))
-    if r.count("Mo/s") < 2:
+    if r.count("Mo/s") + r.count("MB/s") < 2:
         rates.append("mesure des vitesses")
     vm.fin()
 

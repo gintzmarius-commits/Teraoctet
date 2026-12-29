@@ -468,8 +468,14 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             t.connect("new-operation", nouvelle)
 
             def assez(t):
-                """Flatpak telecharge d'abord et ne compte qu'apres. Il garde toujours 500 Mo libres."""
-                besoin = sum(o.get_installed_size() for o in t.get_operations() if o.get_operation_type() != Flatpak.TransactionOperationType.UNINSTALL)
+                """Flatpak telecharge d'abord et ne compte qu'apres. On ne refuse que ce qui est sur de ne pas tenir, avec les 500 Mo qu'il garde libres :
+                les langues comptent pour rien (il n'en prend que quelques-unes), et deux versions d'un meme module pour une (il partage leurs fichiers)."""
+                tailles = {}
+                for o in t.get_operations():
+                    nom = o.get_ref().split("/")[1]
+                    if o.get_operation_type() == Flatpak.TransactionOperationType.INSTALL and not nom.endswith(".Locale"):
+                        tailles[nom] = max(tailles.get(nom, 0), o.get_installed_size())
+                besoin = sum(tailles.values())
                 d = os.statvfs("/var/lib/flatpak")
                 plein[:] = [besoin] if besoin and besoin + 500_000_000 > d.f_bavail * d.f_frsize else []
                 return not plein
