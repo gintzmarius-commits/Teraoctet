@@ -281,7 +281,7 @@ class Fenetre(Adw.ApplicationWindow):
 
 .tout { min-height: 34px; padding: 0 12px; border-radius: 17px; background: none; box-shadow: none; font-weight: 600; color: var(--accent-color); }
 .tout:hover { background-color: var(--creux); }
-.fait { border-top: 1px solid var(--ligne); min-height: 44px; }
+.fait { border-top: 1px solid var(--ligne); min-height: 24px; padding: 10px 0; }
 flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
 .retour { min-height: 36px; padding: 0 12px 0 6px; border-radius: 18px; color: var(--accent-color); font-weight: 600; background: none; box-shadow: none; }
 .retour:hover { background-color: var(--creux); }
@@ -923,7 +923,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             (T("Mises à jour", "Updates"), T("Une fois par jour, si l'éditeur les propose", "Once a day, if the publisher offers them") if a["genre"] == "deb" else T("Télécharge le nouveau fichier et ouvre-le", "Download the new file and open it")), (T("À savoir", "Good to know"), dit_avis(a)))
         for c, v in faits:
             if v:
-                table.append(boite(texte(c, "gris", width_request=120), texte(v, wrap=True, max_width_chars=48), classes=["fait"]))
+                table.append(boite(texte(c, "gris", width_request=120), texte(v, wrap=True, natural_wrap_mode=Gtk.NaturalWrapMode.NONE, max_width_chars=48), classes=["fait"]))
         b.append(table)
         return defile(b, large=900), "fiche:" + i
 
@@ -969,7 +969,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             demandes.append(ligne(p["phrase"], T("Nouveau dans cette version", "New in this version") if f["installee"] and p["nouvelle"] else "", b))
         qui = ligne(f["auteur"], T("Auteur vérifié : le fichier est intact, et c'est bien lui qui l'a signé.", "Verified author: the file is intact, and they are the one who signed it."), trait("coche")) if f["auteur"] else ligne(
             T("Auteur inconnu", "Unknown author"), (T(f"Le fichier vient de {f['origine']}. ", f"The file comes from {f['origine']}. ") if f["origine"] else "")
-            + T("Il est intact, mais Teraoctet ne connaît pas celui qui l'a signé. Installe-la seulement si tu lui fais confiance.", "It is intact, but Teraoctet does not know who signed it. Only install it if you trust them."))
+            + T("Le fichier est intact, mais Teraoctet ne connaît pas la personne qui l'a signé. Installe-la seulement si tu lui fais confiance.", "The file is intact, but Teraoctet does not know who signed it. Only install it if you trust them."))
         lignes = [qui, ligne(T("Où elle s'installe", "Where it goes"), T("Dans ton dossier personnel, enfermée à part. Aucun mot de passe n'est demandé.", "In your home folder, locked in its own area. No password is needed."))]
         if f["installee"]:
             lignes.insert(0, ligne(T("Déjà installée", "Already installed"), "Version " + f["installee"] + T(". Tes réglages seront gardés.", ". Your settings will be kept.")))

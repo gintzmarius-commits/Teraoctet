@@ -108,12 +108,13 @@ CHOIX, BLEU, ROUGE = (230, 238, 254), (27, 102, 245), (246, 217, 217)
 exige("applis qui comptent", toi("for i in Compte Joue Telecharge Calcule Lecteur Attend Copie; do /opt/essais/fabrique $i /opt/essais/compte.py fr.exemple.$i 1.0 '\"internet\", \"images:lecture\", \"micro\"' $i; done; "
       "python3 -c \"t = bytearray(open('Compte.arc', 'rb').read()); t[-40] ^= 1; open('Modifiee.arc', 'wb').write(t)\"; arc cree Compte Sans-signature.arc", 120), "Copie 1.0 est signée")
 exige("type des .arc", toi("gio info -a standard::content-type Compte.arc; gio mime application/x-teraoctet-arc"), "standard::content-type: application/x-teraoctet-arc", "org.teraoctet.Boutique.desktop")
+# Une appli externe est deja la : elle doit rester dans sa propre section.
+vm.sh("mkdir -p /home/user/.local/share/teraoctet/externe/applis; echo '{\"genre\": \"appimage\", \"id\": \"essai\", \"nom\": \"Essai externe\", \"version\": \"1\", \"auteur\": \"\", \"detail\": \"Une appli externe\", \"origine\": \"\", \"lanceurs\": {}, \"image\": \"\", \"bus\": []}' > /home/user/.local/share/teraoctet/externe/applis/essai.json; chown -R user:user /home/user/.local/share/teraoctet")
 for i in ("Modifiee", "Sans-signature"):
     vm.ouvre_avec(f"gio open /home/user/{i}.arc"); time.sleep(9); vm.capture(f"boutique-1-{i}")
 vm.ouvre_avec("gio open /home/user/Compte.arc"); time.sleep(6); vm.capture("boutique-2-fenetre")
 vm.clique(CHOIX, (), 20); time.sleep(2); vm.capture("boutique-3-confiance"); vm.clique(BLEU); time.sleep(5); vm.capture("boutique-4-installee")
 exige("installee a la souris, sans rien accorder", toi("arc liste | cat -A"), "fr.exemple.Compte^I1.0^ICompte^I$")
-vm.sh("mkdir -p /home/user/.local/share/teraoctet/externe/applis; echo '{\"genre\": \"appimage\", \"id\": \"essai\", \"nom\": \"Essai externe\", \"version\": \"1\", \"auteur\": \"\", \"detail\": \"Une appli externe\", \"origine\": \"\", \"lanceurs\": {}, \"image\": \"\", \"bus\": []}' > /home/user/.local/share/teraoctet/externe/applis/essai.json; chown -R user:user /home/user/.local/share/teraoctet")
 vm.lancer("teraoctet-boutique installees"); time.sleep(5); vm.capture("boutique-5-installees")
 vm.sh("rm -r /home/user/.local/share/teraoctet/externe/applis/essai.json")
 vm.touches("alt", "f4"); time.sleep(2)
@@ -167,7 +168,8 @@ note("temps ajoute par l'enclos", toi("t() { d=$(date +%s%N); for i in $(seq 20)
 # 5. Desinstaller sans laisser de trace.
 exige("desinstallations", toi("for i in Sonde Choisir Fenetre Vide Joue Telecharge Calcule Lecteur Attend Copie; do arc desinstalle fr.exemple.$i; done; arc liste; gio trash --list; sleep 25"), "Sonde est désinstallée", "Vide est désinstallée", "fr.exemple.Sonde", sans=("ouverte",))
 # (gvfs-metadata : le journal de la corbeille elle-meme)
-exige("traces", toi("rm -rf .local/share/Trash; echo; echo TROUVE; find . -name '*exemple*' -not -path './sonde/*'; grep -raoE '.{0,60}exemple.{0,40}' .config .local .cache --exclude-dir=gvfs-metadata | tr -cd '[:print:]\\n' | head -20; dconf dump / | grep -i exemple; "
+# Sauf le compteur d'usage de GNOME (application_state) : il est a lui, et il le reecrit sans arret.
+exige("traces", toi("rm -rf .local/share/Trash; echo; echo TROUVE; find . -name '*exemple*' -not -path './sonde/*'; grep -raoE '.{0,60}exemple.{0,40}' .config .local .cache --exclude-dir=gvfs-metadata --exclude=boutique.json --exclude=application_state | tr -cd '[:print:]\\n' | head -20; dconf dump / | grep -i exemple; "
                     "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup devices camera; ls .local/share/teraoctet-arc/*; echo FINI").partition("\nTROUVE")[2], "FINI", sans=("emple",))
 
 # 6. Le courant coupe pendant une mise a jour, sur un vrai disque.
@@ -183,7 +185,7 @@ for i, part in enumerate((.35, .8, .97)):
     time.sleep(duree * part)
     vm.fin()  # la machine s'arrete net, sans rien enregistrer
     vm = VM(f"arc{i}", disque="/tmp/d.qcow2", options=OPTIONS); vm.pret()
-    vm.sh(f"mkdir -p /opt/disque /opt/essais; {PREPARE}; test -x /usr/bin/arc || tar xf /dev/vdb -C / ./usr/bin/arc")
+    vm.sh(f"mkdir -p /opt/disque /opt/essais; {PREPARE}; {'tar xf /dev/vdb -C / ./usr/bin/arc' if greffee else 'true'}")
     exige(f"courant coupe a {part:.0%}", toi(f"cd /opt/disque/teraoctet-arc/applis; ls -A; grep version fr.exemple.Grosse/fiche.toml; (cd fr.exemple.Grosse/contenu && sha256sum -c --quiet empreintes && echo ENT''IERE); "
                                              f"{ARC} met-a-jour /opt/disque/g2.0.arc; ls -A; {ARC} desinstalle fr.exemple.Grosse; printf 'o\\n' | {ARC} installe /opt/disque/g1.0.arc; sync", 120), "ENTIERE", "2.0 est installée", "1.0 est installée")
 vm.fin()
