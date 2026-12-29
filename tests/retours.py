@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Les retours d'essai sur un vrai PC (4.6) : le dock qui accueille les fenetres, et l'installation sur une cle USB.
 
-retours.py ISO MONTAGE CAPTURES [dock] [propos] [disques] [usb] : sans argument, tout."""
-import pathlib, subprocess, sys, time
+retours.py ISO MONTAGE CAPTURES [dock] [propos] [noms] [disques] [usb] : sans argument, tout."""
+import base64, pathlib, subprocess, sys, time
 
 from PIL import Image
 
 from vm import SORTIE, VM, charger, greffe
 
-PARTIES = sys.argv[4:] or ["dock", "propos", "disques", "usb"]
+PARTIES = sys.argv[4:] or ["dock", "propos", "noms", "disques", "usb"]
 GREFFE = "--nu" not in PARTIES  # --nu : une ISO qui contient deja les fichiers du projet
 journal, rates = [], []
 
@@ -61,6 +61,50 @@ def propos():
     note("vitesses", r + vm.sh("grep . /etc/NetworkManager/conf.d/teraoctet-wifi.conf; NetworkManager --print-config | grep -A3 '^.connection'"))
     if r.count("Mo/s") + r.count("MB/s") < 2:
         rates.append("mesure des vitesses")
+    vm.fin()
+
+
+BOX = """
+import select, socket, time
+# Une box qui perd la deuxieme question quand deux arrivent ensemble du meme programme (A et AAAA) : un defaut courant.
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("127.0.0.2", 53)); vus = {}
+while True:
+    q, d = s.recvfrom(4096); t = time.time()
+    if t - vus.get(d, 0) < .05:
+        continue
+    vus[d] = t
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.settimeout(3); u.sendto(q, ("10.0.2.3", 53))
+    try:
+        s.sendto(u.recv(4096), d)
+    except OSError:
+        pass
+"""
+NOMS = """
+import socket, time
+for tour in ("premiere fois", "deuxieme fois"):
+    d = time.time()
+    for n in "fr.wikipedia.org dl.flathub.org www.debian.org www.youtube.com www.lemonde.fr".split():
+        try:
+            socket.getaddrinfo(n, 443, type=socket.SOCK_STREAM)
+        except OSError as e:
+            print(n, e)
+    print("NOMS", tour, ":", round(time.time() - d, 2), "s pour 5 sites")
+"""
+
+
+def noms():
+    """Trouver l'adresse des sites : box normale puis box defaillante, sans et avec la memoire des adresses (dnsmasq)."""
+    vm = demarre("noms")
+    pose = lambda nom, code: vm.sh("echo " + base64.b64encode(code.encode()).decode() + f" | base64 -d > /tmp/{nom}.py")
+    pose("box", BOX); pose("noms", NOMS)
+    C = "$(nmcli -g NAME,TYPE con show --active | grep ethernet | cut -d: -f1 | head -1)"
+    for memoire in ("sans", "avec"):
+        if memoire == "sans":
+            vm.sh("mv /etc/NetworkManager/conf.d/teraoctet-noms.conf /tmp/; systemctl restart NetworkManager; sleep 6", 60)
+        else:
+            vm.sh("mv /tmp/teraoctet-noms.conf /etc/NetworkManager/conf.d/; systemctl restart NetworkManager; sleep 6", 60)
+        note(f"{memoire} memoire, box normale", vm.sh(f'nmcli con mod "{C}" ipv4.ignore-auto-dns no ipv4.dns "" ipv6.method disabled; nmcli con up "{C}" >/dev/null; sleep 4; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py; pgrep -a dnsmasq | cut -c1-90; for p in $(pgrep dnsmasq); do grep ^Pss: /proc/$p/smaps_rollup; done', 120))
+        note(f"{memoire} memoire, box defaillante", vm.sh(f'(setsid python3 /tmp/box.py >/dev/null 2>&1 &); nmcli con mod "{C}" ipv4.ignore-auto-dns yes ipv4.dns 127.0.0.2; nmcli con up "{C}" >/dev/null; sleep 4; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py; pkill -f box.py', 240))
     vm.fin()
 
 
@@ -138,7 +182,7 @@ def usb():
     vm.fin()
 
 
-for p in ("dock", "propos", "disques", "usb"):
+for p in ("dock", "propos", "noms", "disques", "usb"):
     if p in PARTIES:
         globals()[p]()
 if rates:

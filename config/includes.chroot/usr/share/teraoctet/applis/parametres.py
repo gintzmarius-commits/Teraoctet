@@ -70,20 +70,48 @@ def processeur():
     while time.monotonic() < fin:
         pass
     f = [int(open(x).read()) for x in glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq")]
-    return f"{max(f) / 1e6:.1f} GHz".replace(".", "," if FR else ".") if f else "?"
+    return nombre(max(f) / 1e6) + " GHz" if f else "?"
+
+
+# Ce que les applis reveillent en s'ouvrant. Si l'un ne repond pas, elles attendent 25 secondes ou plus.
+SERVICES = ["org.freedesktop.portal.Desktop", "org.freedesktop.impl.portal.PermissionStore", "org.a11y.Bus", "org.gtk.vfs.Daemon", "org.gtk.vfs.UDisks2VolumeMonitor"]
+
+
+def nombre(v):
+    return f"{v:.1f}".replace(".", "," if FR else ".")
+
+
+def services():
+    """Le plus lent a repondre, et en combien de temps."""
+    bus, pire = Gio.bus_get_sync(Gio.BusType.SESSION), (0, "")
+    for s in SERVICES:
+        debut = time.monotonic()
+        try:
+            bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "StartServiceByName", GLib.Variant("(su)", (s, 0)), None, Gio.DBusCallFlags.NONE, 60000)
+        except GLib.Error as e:
+            print("teraoctet :", s, e.message)
+        pire = max(pire, (time.monotonic() - debut, s.split(".")[-1]))
+    return nombre(pire[0]) + " s" + (f" ({pire[1]})" if pire[0] > 1 else "")
 
 
 def vitesses():
+    """La cle ou le disque, Internet, les services et le processeur : de quoi trouver ce qui ralentit un PC sur une seule photo."""
     def disque():
         f = open(CLE if os.path.exists(CLE) else max((x for x in glob.glob("/boot/*-*") if os.access(x, os.R_OK)), key=os.path.getsize), "rb", buffering=0)
         os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)  # sinon on mesurerait la memoire
         return f
-    def essaie(*a):
+    def essaie(ouvre, duree):
+        debut = time.monotonic()
         try:
-            return f"{vitesse(*a):.1f}".replace(".", "," if FR else ".") + T(" Mo/s", " MB/s")
+            f = ouvre()
+            attente = time.monotonic() - debut
+            return nombre(vitesse(lambda: f, duree)) + T(" Mo/s", " MB/s"), attente
         except (OSError, ValueError):
-            return T("pas de réponse", "no answer")
-    return essaie(disque, 5), essaie(lambda: urllib.request.urlopen("https://dl.flathub.org/repo/appstream/x86_64/appstream.xml.gz", timeout=8), 8), processeur()
+            return T("pas de réponse", "no answer"), time.monotonic() - debut
+    net, attente = essaie(lambda: urllib.request.urlopen("https://dl.flathub.org/repo/appstream/x86_64/appstream.xml.gz", timeout=8), 8)
+    return [(T("Clé USB", "USB drive") if os.path.exists(CLE) else T("Disque", "Disk"), essaie(disque, 5)[0]),
+            ("Internet", net + T(", réponse en ", ", answer in ") + nombre(attente) + " s"),
+            ("Services", services()), (T("Processeur", "Processor"), processeur())]
 
 
 class Fenetre(Adw.ApplicationWindow):
@@ -343,16 +371,15 @@ class Fenetre(Adw.ApplicationWindow):
             self._vitesse(), vertical=True)
 
     def _vitesse(self):
-        source = T("Clé USB", "USB drive") if os.path.exists(CLE) else T("Disque", "Disk")
         def mesure():
             b.set_sensitive(False)
             l.detail.set_label(T("Mesure en cours…", "Measuring…"))
             en_fond(vitesses, fini)
         def fini(r, e):
             b.set_sensitive(True)
-            l.detail.set_label(f"{source} : {r[0]}   ·   Internet : {r[1]}   ·   {T('Processeur', 'Processor')} : {r[2]}" if r else str(e))
+            l.detail.set_label("\n".join(f"{n} : {v}" if FR else f"{n}: {v}" for n, v in r) if r else str(e))
         b = bouton(T("Mesurer", "Measure"), "obtenir", mesure)
-        l = ligne(T("Vitesse", "Speed"), T(f"{source}, Internet et processeur", f"{source}, Internet and processor"), b)
+        l = ligne(T("Vitesse", "Speed"), T("Trouver ce qui ralentit ce PC", "Find what slows this PC down"), b)
         return bloc(l)
 
 
