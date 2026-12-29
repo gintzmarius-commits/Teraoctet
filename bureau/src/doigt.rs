@@ -28,6 +28,9 @@ impl Bureau {
         self.au_doigt = true;
         self.sale = true;
         self.dock.survole(None);
+        if self.clavier_pose(Some(slot), pos) {
+            return;
+        }
         if self.doigt.is_none() && !ecran.is_grabbed() {
             if self.dock.sous(pos).is_none() {
                 self.dock.rappele = false;
@@ -42,6 +45,9 @@ impl Bureau {
     }
 
     pub fn doigt_glisse(&mut self, slot: TouchSlot, pos: Point<f64, Logical>, time: u32) {
+        if self.clavier_glisse(Some(slot), pos) {
+            return;
+        }
         let cache = self.dock_cache();
         if let Some(d) = self.doigt.as_mut().filter(|d| d.slot == slot) {
             d.ou = pos;
@@ -59,6 +65,9 @@ impl Bureau {
     }
 
     pub fn doigt_leve(&mut self, slot: TouchSlot, time: u32) {
+        if self.clavier_leve(Some(slot)) {
+            return;
+        }
         if let Some(d) = self.doigt.take_if(|d| d.slot == slot) {
             self.relache(d.ou);
             return;

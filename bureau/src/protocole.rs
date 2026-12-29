@@ -117,6 +117,7 @@ impl SeatHandler for Bureau {
     fn focus_changed(&mut self, seat: &Seat<Self>, surface: Option<&WlSurface>) {
         let client = surface.and_then(|s| self.display_handle.get_client(s.id()).ok());
         set_data_device_focus(&self.display_handle, seat, client);
+        self.champ_change(surface);
     }
 }
 

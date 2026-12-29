@@ -40,6 +40,8 @@ use smithay::{
 use crate::{
     anim::{lisse, Regle, Ressort, ACCUEIL, FERME, OUVRE, UI},
     bus::Systeme,
+    champ::Champs,
+    clavier::Clavier,
     dessin::{Dessin, Morceau, Pinceau, Tuile},
     dock::{c, Dock, APPLIS, CORBEILLE, FUITE},
     doigt::Doigt,
@@ -47,6 +49,7 @@ use crate::{
     repos::Repos,
     taille::ResizeEdge,
     tiroir::Tiroir,
+    tourne::Tourne,
     verrou::Verrou,
 };
 
@@ -91,11 +94,16 @@ impl Vol {
         self.x.avance(dt, 0.3) | self.y.avance(dt, 0.3) | self.l.avance(dt, 0.3) | self.h.avance(dt, 0.3) | self.t.avance(dt, 0.004)
     }
 
+    /// Le même vol, vers un autre endroit.
+    pub fn vise(&mut self, r: Rectangle<f64, Logical>) {
+        (self.x.but, self.y.but, self.l.but, self.h.but) = (r.loc.x, r.loc.y, r.size.w, r.size.h);
+    }
+
     fn cadre(&self) -> Rectangle<f64, Logical> {
         Rectangle::new((self.x.v, self.y.v).into(), (self.l.v.max(1.0), self.h.v.max(1.0)).into())
     }
 
-    fn rentre(&self) -> bool {
+    pub fn rentre(&self) -> bool {
         self.t.but == 0.0
     }
 }
@@ -119,6 +127,17 @@ pub struct Fen {
 impl Fen {
     pub fn new(window: Window) -> Self {
         Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, arc: None }
+    }
+
+    /// Les places où elle reviendra changent avec l'écran.
+    pub fn bouge(&mut self, place: impl Fn(Point<i32, Logical>, Size<i32, Logical>) -> Point<i32, Logical>) {
+        let taille = self.window.geometry().size;
+        if let Some(a) = &mut self.avant {
+            a.loc = place(a.loc, a.size);
+        }
+        if let Some(c) = &mut self.avant_cachee {
+            *c = place(*c, taille);
+        }
     }
 }
 
@@ -178,6 +197,12 @@ pub struct Bureau {
     pub verrou: Option<Verrou>,
     pub numero_verrou: u32,
     dispo: String,
+    /// Celle qui sert vraiment : « fr », « us »…
+    pub langue: String,
+    /// Le clavier à l'écran, les champs de texte des applis, et le sens de l'écran.
+    pub clavier: Clavier,
+    pub champs: Champs,
+    pub tourne: Tourne,
     /// Ce que dit logind : la veille, le verrouillage. Seulement seul à l'écran.
     pub systeme: Option<Systeme>,
     pub importe: Option<Box<dyn FnMut(&Dmabuf) -> bool>>,
@@ -206,6 +231,7 @@ impl Bureau {
         FractionalScaleManagerState::new::<Self>(&dh);
         ViewporterState::new::<Self>(&dh);
         IdleInhibitManagerState::new::<Self>(&dh);
+        let champs = Champs::new(&dh);
         Self {
             depart: Instant::now(),
             prise: Self::ecoute(display, boucle),
@@ -249,6 +275,10 @@ impl Bureau {
             verrou: None,
             numero_verrou: 0,
             dispo: String::new(),
+            langue: dispo,
+            clavier: Clavier::new(),
+            champs,
+            tourne: Tourne::new(),
             systeme: None,
             importe: None,
         }
@@ -282,10 +312,12 @@ impl Bureau {
         }
         self.dispo = choix.to_string();
         let (l, v) = if choix.is_empty() { clavier_installe() } else { choix.split_once('+').map_or((choix.into(), String::new()), |(l, v)| (l.into(), v.into())) };
+        self.clavier.oublie();
         let clavier = self.seat.get_keyboard().expect("clavier");
         if let Err(e) = clavier.set_xkb_config(self, XkbConfig { layout: &l, variant: &v, ..Default::default() }) {
             eprintln!("clavier {choix} : {e}");
         }
+        self.langue = l;
     }
 
     // --- Retrouver une fenêtre ---
@@ -294,7 +326,7 @@ impl Bureau {
         self.fens.iter().position(|f| f.window.toplevel().is_some_and(|t| t.wl_surface() == s))
     }
 
-    fn de(&self, w: &Window) -> Option<usize> {
+    pub fn de(&self, w: &Window) -> Option<usize> {
         self.fens.iter().position(|f| &f.window == w)
     }
 
@@ -303,13 +335,20 @@ impl Bureau {
         self.space.elements().rev().filter_map(|w| self.de(w)).find(|&i| !self.fens[i].vol.as_ref().is_some_and(Vol::rentre))
     }
 
+    /// Le clavier à l'écran fait monter les fenêtres : où est ce point pour elles.
+    pub fn chez_fenetres(&self, p: Point<f64, Logical>) -> Point<f64, Logical> {
+        (p.x, p.y + self.clavier.leve.v).into()
+    }
+
     pub fn sous(&self, p: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let (w, coin) = self.space.element_under(p)?;
-        w.surface_under(p - coin.to_f64(), WindowSurfaceType::ALL).map(|(s, q)| (s, (q + coin).to_f64()))
+        let monte = Point::from((0.0, self.clavier.leve.v));
+        let (w, coin) = self.space.element_under(p + monte)?;
+        w.surface_under(p + monte - coin.to_f64(), WindowSurfaceType::ALL).map(|(s, q)| (s, (q + coin).to_f64() - monte))
     }
 
     /// Une appli sans ombre (X11, le plus souvent) n'a rien pour attraper ses bords : une bande autour d'elle est à nous.
     pub fn bord(&self, p: Point<f64, Logical>) -> Option<(usize, ResizeEdge)> {
+        let p = self.chez_fenetres(p);
         let dessous = self.space.element_under(p).map(|(w, _)| w);
         for w in self.space.elements().rev().take_while(|w| Some(*w) != dessous) {
             let i = self.de(w)?;
@@ -422,7 +461,7 @@ impl Bureau {
         self.donne_la_main(Some(i));
     }
 
-    fn libre(&self) -> Rectangle<i32, Logical> {
+    pub fn libre(&self) -> Rectangle<i32, Logical> {
         Rectangle::new((0, BARRE).into(), (self.ecran.w, self.ecran.h - BARRE).into())
     }
 
@@ -578,12 +617,12 @@ impl Bureau {
     pub fn avance(&mut self, dt: f64) -> bool {
         let mut bouge = false;
         self.range_dock();
+        bouge |= self.tourne.avance(dt) | self.clavier_avance(dt);
         for i in 0..self.fens.len() {
             // La fenêtre peut changer de taille ou de place pendant qu'elle vole : elle suit.
             if self.fens[i].vol.as_ref().is_some_and(|v| !v.rentre()) && !self.fens[i].agrandie && !self.fens[i].plein {
                 let but = self.but(i);
-                let v = self.fens[i].vol.as_mut().unwrap();
-                (v.x.but, v.y.but, v.l.but, v.h.but) = (but.loc.x, but.loc.y, but.size.w, but.size.h);
+                self.fens[i].vol.as_mut().unwrap().vise(but);
             }
             let Some(v) = &mut self.fens[i].vol else { continue };
             if v.avance(dt) {
@@ -627,7 +666,9 @@ impl Bureau {
         let mut m = Vec::new();
         self.noir_morceau(p, &mut m);
         self.souris(r, p, &mut m);
+        self.tourne_morceau(p, &mut m);
         self.menu_morceaux(p, &mut m);
+        self.clavier_morceaux(p, &mut m);
         if self.verrou_morceaux(p, &mut m) {
             return m;
         }
@@ -644,13 +685,17 @@ impl Bureau {
         }
         self.dock.morceaux(p, c(self.rapides.couleurs().blanc), &mut m);
         self.tiroir_morceaux(p, &mut m);
+        let monte = Point::from((0.0, self.clavier.leve.v));
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
             match &f.vol {
                 Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => {}
-                Some(v) => self.contenu(r, p, f, v.cadre(), 1.0, &mut m),
+                Some(v) => {
+                    let c = v.cadre();
+                    self.contenu(r, p, f, Rectangle::new(c.loc - monte, c.size), 1.0, &mut m);
+                }
                 None => {
                     let Some(coin) = self.space.element_location(&f.window) else { continue };
-                    self.contenu(r, p, f, Rectangle::new(coin, f.window.geometry().size).to_f64(), 1.0, &mut m);
+                    self.contenu(r, p, f, Rectangle::new(coin.to_f64() - monte, f.window.geometry().size.to_f64()), 1.0, &mut m);
                 }
             }
         }

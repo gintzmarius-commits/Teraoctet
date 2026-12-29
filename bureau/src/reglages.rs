@@ -437,6 +437,7 @@ impl Rapides {
                         }
                         bureau.oublie_menu();
                         bureau.tiroir.oublie();
+                        bureau.clavier.oublie();
                         bureau.sale = true;
                     }
                 }
@@ -782,7 +783,7 @@ impl Rapides {
 
 impl Bureau {
     /// La capsule : les signes, puis l'heure. Cachée sous une appli en plein écran.
-    fn capsule(&self) -> Option<Cadre> {
+    pub fn capsule(&self) -> Option<Cadre> {
         let heure = self.heure.as_ref()?.taille.w;
         let signes = self.rapides.signes.as_ref().map_or(0.0, |s| s.taille.w);
         let l = 12.0 + signes + heure + 12.0;
@@ -791,7 +792,7 @@ impl Bureau {
 
     /// L'endroit est à nous : l'appli dessous ne voit pas la souris.
     pub fn rapides_sous(&self, pos: Point<f64, Logical>) -> bool {
-        self.rapides.appui.is_some() || self.zone_banniere().is_some_and(|z| z.contains(pos)) || self.capsule().is_some_and(|z| z.contains(pos)) || self.rapides.ouvert() && self.rapides.plan(self.ecran).panneau.contains(pos)
+        self.rapides.appui.is_some() || self.clavier_sous(pos) || self.zone_banniere().is_some_and(|z| z.contains(pos)) || self.capsule().is_some_and(|z| z.contains(pos)) || self.rapides.ouvert() && self.rapides.plan(self.ecran).panneau.contains(pos)
     }
 
     pub fn rapides_appuie(&mut self, pos: Point<f64, Logical>) -> bool {
@@ -952,6 +953,7 @@ impl Bureau {
             if let Some(s) = &r.signes {
                 m.push(p.image(s, (z.loc.x + 12.0, z.loc.y + 1.0).into(), s.taille, 1.0));
             }
+            self.clavier_bouton_morceau(p, m);
             m.push(p.image(h, (z.loc.x + z.size.w - 12.0 - h.taille.w, z.loc.y + (z.size.h - h.taille.h) / 2.0).into(), h.taille, 1.0));
             if r.ouvre.v > 0.01 {
                 m.push(p.tuile(z, &Tuile::unie([1.0; 4], 13.0), 0.24 * r.ouvre.v.min(1.0)));

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Etape B de la 5.0 : le bureau, choisi a l'ecran de connexion, tourne seul a la place de GNOME Shell. On s'en sert, on compare la RAM, on en sort."""
-import re, subprocess, sys, time
+import base64, re, subprocess, sys, time
 
 from PIL import Image
 
@@ -124,6 +124,9 @@ exige("repos, apres les reglages rapides", vm.sh(REPOS, 60), "CPU-REPOS")
 vm.sh("umount /sys/class/power_supply /sys/class/backlight; modprobe -r mac80211_hwsim");
 
 # Une appli X11 : son serveur demarre avec elle, elle a nos boutons, et on l'etire par le bord.
+X11 = "apt-get update -qq; apt-get install -y -qq --no-install-recommends x11-apps 2>&1 | tail -1"
+
+
 def feu(nom):
     """Le bouton rouge de la seule fenetre ouverte."""
     vm.capture(nom); i = Image.open(SORTIE / f"{nom}.png").convert("RGB")
@@ -131,7 +134,7 @@ def feu(nom):
 
 
 SERVEUR = "pgrep -c Xwayland; for p in $(pgrep Xwayland) $(pgrep -f xwayland-satellit[e]); do awk '/^Pss:/{print \"PSS\", $2/1024, \"Mo\"}' /proc/$p/smaps_rollup; done"
-vm.sh("apt-get install -y -qq --no-install-recommends x11-apps 2>&1 | tail -1", 120); note("X11, sans appli", vm.sh(SERVEUR))
+vm.sh(X11, 200); note("X11, sans appli", vm.sh(SERVEUR))
 vm.lancer("xcalc -geometry 420x520"); time.sleep(8); rouge_ = feu("x0-calc"); exige("une appli X11 a nos boutons", f"rouge {rouge_}" + vm.sh(SERVEUR), "rouge (")
 if rouge_:
     x, y = rouge_[0] + 3, rouge_[1] + 5
@@ -307,7 +310,56 @@ haut = [Image.open(SORTIE / f"c9-{n}.png").convert("L").crop((600, 540, 1320, 60
 exige("le champ ne bouge pas quand la liste defile", f"pareil {haut[0] == haut[1]}", "pareil True")
 doigt(560, 800); time.sleep(2); exige("une appli du bas s'ouvre au doigt", vm.sh("ls /tmp/zebre* && echo OU''VERTE"), "OUVERTE")
 icone(9.25); time.sleep(1.5); doigt(100, 500); time.sleep(1); vm.capture("c9-ferme"); vm.sh("rm /usr/local/share/applications/zebre*")
-doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
+# Replie en tablette : le clavier a l'ecran monte quand on touche un champ, et l'image tourne avec le PC. La charniere et le capteur sont faux (charniere.py).
+def pose(nom, texte):
+    for i in range(0, len(texte.encode()), 1500):
+        vm.sh(f"echo '{base64.b64encode(texte.encode()[i:i + 1500]).decode()}' | base64 -d {'>>' if i else '>'} {nom}")
+
+
+CHAMP = """import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk
+def ouvre(a):
+    f = Gtk.ApplicationWindow(application=a, title="Champ", default_width=700, default_height=560)
+    b, e = Gtk.Box(orientation=1), Gtk.Entry(valign=2, vexpand=True, margin_start=40, margin_end=40, margin_bottom=20)
+    e.connect("changed", lambda e: open("/tmp/mots", "w").write(e.get_text())); e.connect("activate", lambda e: open("/tmp/mots", "a").write(" VALIDE"))
+    b.append(Gtk.Label(label="En haut", margin_top=20)); b.append(e); f.set_child(b); f.present(); e.grab_focus()
+a = Gtk.Application(application_id="org.teraoctet.Champ"); a.connect("activate", ouvre); a.run()
+"""
+RANGEES = ["1234567890<", "azertyuiopé", "qsdfghjklmè", "^wxcvbnàç'^"]
+
+
+def touche(t, *longtemps):
+    """Le milieu d'une touche, sur le 12 pouces couche : 1180 points de large, 60 par rangee."""
+    j = next((j for j, r in enumerate(RANGEES) if t in r), 4)
+    x = RANGEES[j].index(t) + .5 if j < 4 else {"№": .75, "⌄": 2, "␣": 6, "⏎": 10.25}[t]
+    x, y = 178 + x * 1180 / 11, 680 + 60 * j
+    doigt(x, y, (x + 1, y) if longtemps else None)
+
+
+dit = lambda mots, n=6: vm.sh(f"journalctl -b --no-pager -o cat -t teraoctet-bureau | grep -E '{mots}' | tail -{n}")
+CLAVIER = "clavier (ouvert|rang)"
+pose("/tmp/charniere.py", open("tests/charniere.py").read()); pose("/tmp/champ.py", CHAMP)
+note("la charniere", vm.sh(X11, 200) + vm.sh("systemctl stop iio-sensor-proxy; modprobe uinput; systemd-run -q -u charniere python3 /tmp/charniere.py; sleep 4; journalctl -u charniere --no-pager -o cat | tail -5; libinput list-devices | grep -A2 -i charni"))
+vm.lancer("python3 /tmp/champ.py"); time.sleep(8); vm.capture("t0-champ")
+i = Image.open(SORTIE / "t0-champ.png").convert("RGB")
+bas = max(y for y in range(300, 1050) if min(i.getpixel((960, y))) > 235) / E  # le bas de la fenetre ; le champ est juste au-dessus
+doigt(768, bas - 40); time.sleep(1); exige("en portable, pas de clavier", "MONTE" if "clavier ouvert" in dit(CLAVIER) else "RIEN", "RIEN")
+vm.sh("echo replie > /tmp/charniere"); time.sleep(1.5); vm.capture("t1-replie")
+doigt(768, bas - 40); time.sleep(1.5); vm.capture("t2-clavier"); exige("le clavier monte", dit("tablette|" + CLAVIER), "clavier ouvert")
+touche("^"); touche("t"); touche("é"); touche("␣"); touche("e", True); touche("o"); touche("k"); touche("<"); time.sleep(.5); vm.capture("t3-ecrit"); touche("⏎"); time.sleep(.5)
+exige("ce qu'on y tape", vm.sh("cat /tmp/mots"), "Té êo VALIDE")
+touche("⌄"); time.sleep(1); vm.capture("t4-range"); exige("il se range", dit(CLAVIER, 1), "clavier rang")
+# Une appli X11 ne dit pas quand on ecrit : le petit clavier de la barre, et de vraies touches.
+vm.lancer("xcalc"); time.sleep(8); doigt(1406, 17); time.sleep(1); touche("7"); touche("4"); time.sleep(.5); vm.capture("t5-x11"); touche("⌄"); time.sleep(1)
+vm.sh("echo left-up > /tmp/charniere"); time.sleep(3); vm.capture("r1-gauche"); Image.open(SORTIE / "r1-gauche.png").rotate(-90, expand=True).save(SORTIE / "r1-droit.png")
+exige("l'image tourne", dit("tourn"), "left-up")
+doigt(17, 960 - 930); time.sleep(1.5); vm.capture("r2-gauche"); Image.open(SORTIE / "r2-gauche.png").rotate(-90, expand=True).save(SORTIE / "r2-droit.png")
+exige("le doigt suit l'image", f"panneau {min(Image.open(SORTIE / 'r2-droit.png').convert('RGB').getpixel((1130, 65))) > 235}", "panneau True")
+vm.sh("echo bottom-up > /tmp/charniere"); time.sleep(3); vm.capture("r3-envers")
+vm.sh("echo ouvert > /tmp/charniere"); time.sleep(3); vm.capture("r4-ouvert")
+note("de nouveau ouvert", dit("portable|tourn|clavier", 12) + vm.sh("journalctl -u charniere --no-pager -o cat | tail -5; pkill xcalc; pkill -f champ.py")); time.sleep(2)
+doigt(500, 500); time.sleep(1); doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 reconnecte()
 # La veille, une vraie : l'ecran est cache avant, et le mot de passe est demande apres. La carte graphique de la machine virtuelle ne se rallume pas : on lit le journal.

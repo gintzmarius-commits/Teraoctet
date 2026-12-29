@@ -2,6 +2,8 @@
 mod anim;
 mod applis;
 mod bus;
+mod champ;
+mod clavier;
 mod deplace;
 mod dessin;
 mod dock;
@@ -17,6 +19,7 @@ mod repos;
 mod seul;
 mod taille;
 mod tiroir;
+mod tourne;
 mod verrou;
 mod x11;
 
@@ -78,8 +81,7 @@ impl Peintre {
         let dt = self.avant.map_or(1.0 / 60.0, |a| (maintenant - a).as_secs_f64().min(0.034));
         let ecran = taille.to_f64().to_logical(bureau.agrandi).to_i32_round();
         if bureau.fond.is_none() || bureau.ecran != ecran {
-            bureau.ecran = ecran;
-            bureau.dock.mesure(ecran);
+            bureau.change_ecran(ecran);
             bureau.fond = self.pinceau.fond(carte, FOND, (ecran.w.max(1) as u32, ecran.h.max(1) as u32));
         }
         if !std::mem::replace(&mut self.applis, true) {
@@ -95,6 +97,7 @@ impl Peintre {
         bureau.tiroir_prepare(&self.pinceau, carte);
         bureau.rapides.prepare(&self.pinceau, carte, ecran);
         bureau.repos_prepare(&self.pinceau, carte);
+        bureau.clavier_prepare(&self.pinceau, carte);
         bureau.verrou_prepare(&self.pinceau, carte, &crate::maintenant());
         self.avant = bouge.then_some(maintenant);
         (bureau.morceaux(carte, &self.pinceau), bouge)

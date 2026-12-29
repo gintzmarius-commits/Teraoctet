@@ -1,7 +1,7 @@
 //! La souris et le clavier. Repris de smallvil, l'exemple de Smithay (licence MIT, LICENCE-SMITHAY.txt).
 use smithay::{
     backend::{
-        input::{AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, TouchEvent},
+        input::{Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, Switch, SwitchState, SwitchToggleEvent, TouchEvent},
         session::Session,
     },
     input::{
@@ -52,6 +52,7 @@ impl Bureau {
         self.sale |= self.fleche.is_some();
         self.au_doigt = false;
         self.rapides_glisse(pos);
+        self.clavier_glisse(None, pos);
         self.tiroir_survole(pos);
         let souris = self.seat.get_pointer().unwrap();
         let menu = self.repos.menu_ouvert();
@@ -100,7 +101,7 @@ impl Bureau {
             }
             return true;
         }
-        let dessous = self.space.element_under(pos).and_then(|(w, _)| self.fens.iter().position(|f| &f.window == w));
+        let dessous = self.space.element_under(self.chez_fenetres(pos)).and_then(|(w, _)| self.fens.iter().position(|f| &f.window == w));
         let i = self.bord(pos).map(|b| b.0).or(dessous);
         self.donne_la_main(i);
         false
@@ -129,6 +130,12 @@ impl Bureau {
 
     pub fn evenement<I: InputBackend>(&mut self, evenement: InputEvent<I>) {
         if self.quelqu_un(&evenement) {
+            return;
+        }
+        if let InputEvent::SwitchToggle { event } = &evenement {
+            if event.switch() == Some(Switch::TabletMode) {
+                self.en_tablette(event.state() == SwitchState::On);
+            }
             return;
         }
         if self.verrouille() {
@@ -199,12 +206,14 @@ impl Bureau {
                 let pos = (p.x.clamp(0.0, self.ecran.w as f64 - 1.0), p.y.clamp(0.0, self.ecran.h as f64 - 1.0));
                 self.souris_va(pos.into(), event.time_msec());
             }
-            InputEvent::PointerMotionAbsolute { event } => self.souris_va(event.position_transformed(self.ecran), event.time_msec()),
+            InputEvent::PointerMotionAbsolute { event } => self.souris_va(self.sur_ecran(&event), event.time_msec()),
             InputEvent::PointerButton { event } => {
                 self.super_seul = false;
                 let souris = self.seat.get_pointer().unwrap();
                 let pos = souris.current_location();
                 let pour_nous = match event.state() {
+                    ButtonState::Pressed if !souris.is_grabbed() && self.clavier_pose(None, pos) => true,
+                    ButtonState::Released if self.clavier_leve(None) => true,
                     ButtonState::Pressed => !souris.is_grabbed() && self.appuie(pos),
                     ButtonState::Released => self.relache(pos),
                 };
@@ -249,8 +258,8 @@ impl Bureau {
                 souris.axis(self, trame);
                 souris.frame(self);
             }
-            InputEvent::TouchDown { event } => self.doigt_pose(event.slot(), event.position_transformed(self.ecran), event.time_msec()),
-            InputEvent::TouchMotion { event } => self.doigt_glisse(event.slot(), event.position_transformed(self.ecran), event.time_msec()),
+            InputEvent::TouchDown { event } => self.doigt_pose(event.slot(), self.sur_ecran(&event), event.time_msec()),
+            InputEvent::TouchMotion { event } => self.doigt_glisse(event.slot(), self.sur_ecran(&event), event.time_msec()),
             InputEvent::TouchUp { event } => self.doigt_leve(event.slot(), event.time_msec()),
             InputEvent::TouchFrame { .. } => {
                 if let Some(ecran) = self.seat.get_touch() {
@@ -258,6 +267,7 @@ impl Bureau {
                 }
             }
             InputEvent::TouchCancel { .. } => {
+                self.clavier_lache();
                 if self.doigt.take().is_some() {
                     self.relache((-1.0, -1.0).into()); // Hors de tout : rien ne s'ouvre.
                 }

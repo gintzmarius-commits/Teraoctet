@@ -1,6 +1,6 @@
 //! Étape B : le bureau démarre seul, sans GNOME dessous. Il parle lui-même à l'écran (DRM), à la souris et au clavier (libinput),
 //! avec les droits que lui prête la session (libseat). D'après anvil, l'exemple complet de Smithay (licence MIT, LICENCE-SMITHAY.txt).
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::{Cell, RefCell}, rc::Rc, time::Duration};
 
 use smithay::{
     backend::{
@@ -28,7 +28,7 @@ use smithay::{
             EventLoop, Interest, LoopHandle, Mode as Surveille, PostAction,
         },
         drm::control::{connector, crtc, Device, ModeTypeFlags},
-        input::{DeviceCapability, Libinput},
+        input::{event::switch::Switch, DeviceCapability, Libinput},
         rustix::fs::OFlags,
         wayland_server::Display,
     },
@@ -50,6 +50,8 @@ struct Ecran {
     carte: Rc<RefCell<GlesRenderer>>,
     peintre: Peintre,
     sortie: Output,
+    /// Le sens dans lequel l'image est posée sur la dalle.
+    sens: Transform,
     /// Une image vient de partir : la suivante attend que l'écran l'ait montrée.
     attend: bool,
     actif: bool,
@@ -58,7 +60,13 @@ struct Ecran {
 impl Ecran {
     /// Dit si une image est vraiment partie vers l'écran.
     fn dessine(&mut self, bureau: &mut Bureau) -> bool {
-        let taille = self.sortie.current_mode().expect("mode").size;
+        let dalle = self.sortie.current_mode().expect("mode").size;
+        let sens = bureau.tourne.fait;
+        if std::mem::replace(&mut self.sens, sens) != sens {
+            self.compo.set_output_mode_source(OutputModeSource::Static { size: dalle, scale: 1.0.into(), transform: sens });
+            self.sortie.change_current_state(None, Some(sens), None, None);
+        }
+        let taille = sens.transform_size(dalle);
         let mut carte = self.carte.borrow_mut();
         let (morceaux, bouge) = self.peintre.image(bureau, &mut carte, taille);
         let change = self.compo.render_frame(&mut *carte, &morceaux, [0.05, 0.1, 0.25, 1.0], FrameFlags::DEFAULT).map(|r| !r.is_empty).map_err(|e| e.to_string());
@@ -153,7 +161,7 @@ pub fn lance() -> Result<(), Erreur> {
         move |tampon| carte.borrow_mut().import_dmabuf(tampon, None).is_ok()
     }));
     bureau.session = Some(session.clone());
-    let ecran = Rc::new(RefCell::new(Ecran { drm, compo, carte, peintre, sortie, attend: false, actif: true }));
+    let ecran = Rc::new(RefCell::new(Ecran { drm, compo, carte, peintre, sortie, sens: Transform::Normal, attend: false, actif: true }));
 
     let poignee: LoopHandle<Bureau> = boucle.handle();
     poignee.insert_source(images, {
@@ -172,7 +180,9 @@ pub fn lance() -> Result<(), Erreur> {
 
     let mut entrees = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.into());
     entrees.udev_assign_seat(&siege).map_err(|()| "souris et clavier introuvables")?;
-    poignee.insert_source(LibinputInputBackend::new(entrees.clone()), |mut evenement, _, bureau| {
+    // Les claviers, les charnières qui disent « replié » et les écrans tactiles branchés.
+    let vus = Rc::new(Cell::new([0i32; 3]));
+    poignee.insert_source(LibinputInputBackend::new(entrees.clone()), move |mut evenement, _, bureau| {
         if let InputEvent::DeviceAdded { device } = &mut evenement {
             // Pavé tactile : toucher pour cliquer, et la page suit les doigts.
             if device.config_tap_finger_count() > 0 {
@@ -182,6 +192,29 @@ pub fn lance() -> Result<(), Erreur> {
             if device.has_capability(DeviceCapability::Touch) && bureau.seat.get_touch().is_none() {
                 bureau.seat.add_touch();
             }
+        }
+        // Replié ou non ? Un PC qui se retourne le dit (entree.rs). Une vraie tablette : tactile, et sans clavier.
+        let (compte, n) = match &evenement {
+            InputEvent::DeviceAdded { device } => (Some(device), 1),
+            InputEvent::DeviceRemoved { device } => (Some(device), -1),
+            _ => (None, 0),
+        };
+        if let Some(d) = compte {
+            let mut v = vus.get();
+            // La lettre A : un bouton de volume n'est pas un clavier.
+            v[0] += n * (d.has_capability(DeviceCapability::Keyboard) && d.keyboard_has_key(30) == Ok(true)) as i32;
+            v[1] += n * (d.has_capability(DeviceCapability::Switch) && d.switch_has_switch(Switch::TabletMode) == Ok(true)) as i32;
+            v[2] += n * d.has_capability(DeviceCapability::Touch) as i32;
+            vus.set(v);
+            // Au réveil, ils reviennent un par un : on attend d'avoir tout vu.
+            let vus = vus.clone();
+            let _ = bureau.boucle.insert_source(Timer::from_duration(Duration::from_secs(1)), move |_, _, bureau: &mut Bureau| {
+                let [claviers, charnieres, tactiles] = vus.get();
+                if charnieres == 0 {
+                    bureau.en_tablette(claviers == 0 && tactiles > 0);
+                }
+                TimeoutAction::Drop
+            });
         }
         bureau.evenement(evenement);
     })?;

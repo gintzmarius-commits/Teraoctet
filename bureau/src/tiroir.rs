@@ -62,7 +62,7 @@ struct Plan {
 }
 
 fn echelle(ecran: Size<i32, Logical>) -> f64 {
-    (ecran.h as f64 / 1080.0).clamp(0.86, 1.0)
+    (ecran.w.min(ecran.h) as f64 / 1080.0).clamp(0.86, 1.0)
 }
 
 fn large(ecran: Size<i32, Logical>) -> f64 {
@@ -199,7 +199,7 @@ impl Bureau {
     }
 
     fn plan_tiroir(&self) -> Plan {
-        Plan::new(self.ecran, self.dock.haut())
+        Plan::new(self.ecran, self.dock.haut().min(self.clavier_haut()))
     }
 
     pub fn tiroir_ouvre(&mut self, oui: bool) {
@@ -209,6 +209,7 @@ impl Bureau {
         self.sale = true;
         self.tiroir.vue.va(oui as u8 as f64, if oui { OUVRE } else { ACCUEIL });
         if !oui {
+            self.clavier_ouvre(false);
             let dessus = self.dessus();
             return self.donne_la_main(dessus);
         }
@@ -243,6 +244,9 @@ impl Bureau {
             if self.dock.sous(pos).flatten().is_some_and(|k| k != APPLIS) {
                 return false;
             }
+        }
+        if self.au_doigt && plan.champ().contains(pos) {
+            self.clavier_ouvre(true);
         }
         let case = plan.sous(pos, self.tiroir.defile.v, self.tiroir.montrees.len()).filter(|_| self.tiroir.ouvert());
         self.tiroir.appui = Some(Appui { case, y: pos.y, glisse: false });

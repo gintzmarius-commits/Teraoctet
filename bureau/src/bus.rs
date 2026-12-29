@@ -16,6 +16,7 @@ extern "C" {
     fn sd_bus_open_system(bus: *mut *mut c_void) -> c_int;
     fn sd_bus_match_signal(bus: *mut c_void, slot: *mut *mut c_void, de: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
     fn sd_bus_call_method(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, reponse: *mut *mut c_void, types: Texte, ...) -> c_int;
+    fn sd_bus_call_method_async(bus: *mut c_void, slot: *mut *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void, types: Texte, ...) -> c_int;
     fn sd_bus_message_is_signal(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
     fn sd_bus_get_property_string(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, valeur: *mut *mut c_char) -> c_int;
     fn sd_bus_message_get_bus(m: *mut c_void) -> *mut c_void;
@@ -256,18 +257,24 @@ unsafe fn avale(bus: *mut c_void) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Ce que dit logind.
+/// Ce que disent logind et le capteur de position.
 pub enum Nouvelle {
     Endort,
     Reveille,
     Verrouille,
     Deverrouille,
+    /// Le capteur sent qu'on a tourné l'écran : « normal », « left-up »…
+    Penche(String),
 }
 
 const LOGIND: &CStr = c"org.freedesktop.login1";
 const CHEMIN_LOGIND: &CStr = c"/org/freedesktop/login1";
 const GERANT: &CStr = c"org.freedesktop.login1.Manager";
 const SEANCE: &CStr = c"org.freedesktop.login1.Session";
+/// iio-sensor-proxy. Son interface porte le même nom que lui.
+const CAPTEUR: &CStr = c"net.hadess.SensorProxy";
+const CHEMIN_CAPTEUR: &CStr = c"/net/hadess/SensorProxy";
+const PROPRIETES: &CStr = c"org.freedesktop.DBus.Properties";
 
 pub struct Systeme {
     bus: *mut c_void,
@@ -290,7 +297,15 @@ unsafe extern "C" fn nouvelle(m: *mut c_void, boite: *mut c_void, _: *mut c_void
         boite.push(Nouvelle::Verrouille);
     } else if est(SEANCE, c"Unlock") {
         boite.push(Nouvelle::Deverrouille);
+    } else if est(PROPRIETES, c"PropertiesChanged") {
+        boite.push(Nouvelle::Penche(String::new()));
     }
+    0
+}
+
+/// Le capteur s'est mis au travail, ou il n'y en a pas : on lira le sens de toute façon.
+unsafe extern "C" fn capteur_pret(_: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
+    (*boite.cast::<Vec<Nouvelle>>()).push(Nouvelle::Penche(String::new()));
     0
 }
 
@@ -308,8 +323,9 @@ impl Systeme {
         unsafe {
             let mut s = Systeme { bus: null_mut(), boite: Box::into_raw(Box::default()), retient: None, _bouton: None };
             ok(sd_bus_open_system(&mut s.bus))?;
-            for (chemin, interface, nom) in [(CHEMIN_LOGIND, GERANT, c"PrepareForSleep"), (&*seance, SEANCE, c"Lock"), (&*seance, SEANCE, c"Unlock")] {
-                ok(sd_bus_match_signal(s.bus, null_mut(), LOGIND.as_ptr(), chemin.as_ptr(), interface.as_ptr(), nom.as_ptr(), nouvelle, s.boite.cast()))?;
+            let annonces = [(LOGIND, CHEMIN_LOGIND, GERANT, c"PrepareForSleep"), (LOGIND, &*seance, SEANCE, c"Lock"), (LOGIND, &*seance, SEANCE, c"Unlock"), (CAPTEUR, CHEMIN_CAPTEUR, PROPRIETES, c"PropertiesChanged")];
+            for (de, chemin, interface, nom) in annonces {
+                ok(sd_bus_match_signal(s.bus, null_mut(), de.as_ptr(), chemin.as_ptr(), interface.as_ptr(), nom.as_ptr(), nouvelle, s.boite.cast()))?;
             }
             s.retiens();
             s._bouton = s.inhibe(c"handle-power-key", c"Le bouton suit Paramètres", c"block");
@@ -339,13 +355,28 @@ impl Systeme {
 
     /// Un programme empêche le PC de se croire inactif.
     pub fn retenu(&self) -> bool {
+        self.lu(LOGIND, CHEMIN_LOGIND, GERANT, c"BlockInhibited").split(':').any(|m| m == "idle")
+    }
+
+    /// Une de leurs valeurs. Vide : personne ne répond.
+    fn lu(&self, de: &CStr, chemin: &CStr, interface: &CStr, nom: &CStr) -> String {
         // SAFETY : la réponse est un texte à nous, qu'on rend tout de suite.
         unsafe {
             let mut t: *mut c_char = null_mut();
-            let r = sd_bus_get_property_string(self.bus, LOGIND.as_ptr(), CHEMIN_LOGIND.as_ptr(), GERANT.as_ptr(), c"BlockInhibited".as_ptr(), null_mut(), &mut t);
-            let oui = r >= 0 && !t.is_null() && CStr::from_ptr(t).to_string_lossy().split(':').any(|m| m == "idle");
+            let r = sd_bus_get_property_string(self.bus, de.as_ptr(), chemin.as_ptr(), interface.as_ptr(), nom.as_ptr(), null_mut(), &mut t);
+            let mots = if r < 0 { String::new() } else { mots(t, 1000) };
             libc::free(t.cast());
-            oui
+            mots
+        }
+    }
+
+    /// Le capteur de position ne travaille que quand le PC est replié.
+    pub fn capteur(&self, oui: bool) {
+        let quoi = if oui { c"ClaimAccelerometer" } else { c"ReleaseAccelerometer" };
+        // SAFETY : aucun argument ; « boite » vit aussi longtemps que le bus.
+        let r = ok(unsafe { sd_bus_call_method_async(self.bus, null_mut(), CAPTEUR.as_ptr(), CHEMIN_CAPTEUR.as_ptr(), CAPTEUR.as_ptr(), quoi.as_ptr(), capteur_pret, self.boite.cast(), null()) });
+        if let Err(e) = r {
+            eprintln!("capteur : {e}");
         }
     }
 
@@ -364,10 +395,22 @@ impl Systeme {
     }
 
     pub fn lis(&mut self) -> std::io::Result<Vec<Nouvelle>> {
-        // SAFETY : « nouvelle » a fini de se servir de « boite ».
-        unsafe {
-            avale(self.bus)?;
-            Ok(std::mem::take(&mut *self.boite))
+        let mut tout = Vec::new();
+        loop {
+            // SAFETY : « nouvelle » a fini de se servir de « boite ».
+            let recu = unsafe {
+                avale(self.bus)?;
+                std::mem::take(&mut *self.boite)
+            };
+            let avant = recu.len();
+            let mut reste: Vec<_> = recu.into_iter().filter(|n| !matches!(n, Nouvelle::Penche(_))).collect();
+            let penche = reste.len() < avant;
+            tout.append(&mut reste);
+            if !penche {
+                return Ok(tout);
+            }
+            // Pendant qu'on lit le sens, autre chose a pu arriver : encore un tour.
+            tout.push(Nouvelle::Penche(self.lu(CAPTEUR, CHEMIN_CAPTEUR, CAPTEUR, c"AccelerometerOrientation")));
         }
     }
 }

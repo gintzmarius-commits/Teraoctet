@@ -217,7 +217,7 @@ impl Dock {
         let n = ordre.len();
         let long = 2.0 * COTE + n as f64 * (IC + ECART) + SEP;
         // Sur un petit écran, il rétrécit plus vite que l'écran ; et il ne dépasse jamais. Même calcul que `range` dans dock.js.
-        let voulue = (1.0 - 1.5 * (1.0 - self.ecran.h as f64 / 1080.0)).clamp(0.72, 1.0) * self.reglage;
+        let voulue = (1.0 - 1.5 * (1.0 - self.ecran.w.min(self.ecran.h) as f64 / 1080.0)).clamp(0.72, 1.0) * self.reglage;
         let u = voulue.min((self.ecran.w as f64 - 2.0 * MARGE) / long);
         let neuf = u != self.u;
         if !neuf && ordre == self.ordre {

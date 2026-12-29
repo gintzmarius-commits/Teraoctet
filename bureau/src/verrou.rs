@@ -4,7 +4,7 @@ use std::{fmt::Write as _, time::Duration};
 
 use smithay::{
     backend::{
-        input::{AbsolutePositionEvent, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent, PointerMotionEvent, TouchEvent},
+        input::{ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent, PointerMotionEvent, TouchEvent},
         renderer::gles::GlesRenderer,
         session::Session,
     },
@@ -63,9 +63,9 @@ fn jour(t: &libc::tm) -> String {
 }
 
 impl Verrou {
-    /// Où est le champ, une fois arrivé.
-    fn zone(&self, ecran: Size<i32, Logical>) -> Cadre {
-        cadre((ecran.w as f64 - CHAMP.0) / 2.0, (ecran.h as f64 * 0.64).round(), CHAMP.0, CHAMP.1)
+    /// Où est le champ, une fois arrivé : toujours au-dessus du clavier à l'écran.
+    fn zone(&self, ecran: Size<i32, Logical>, clavier: f64) -> Cadre {
+        cadre((ecran.w as f64 - CHAMP.0) / 2.0, (ecran.h as f64 * 0.64).min(clavier - 110.0).round(), CHAMP.0, CHAMP.1)
     }
 
     fn dessine(&mut self, p: &Pinceau, r: &mut GlesRenderer, t: &libc::tm) {
@@ -107,6 +107,7 @@ impl Bureau {
             return;
         }
         self.tiroir_ouvre(false);
+        self.clavier_ouvre(false);
         self.dock.survole(None);
         self.numero_verrou = self.numero_verrou.wrapping_add(1);
         let mut vue = Ressort::new(self.verrou.take().map_or(0.0, |v| v.vue.v));
@@ -142,6 +143,7 @@ impl Bureau {
         (v.etat, v.mots) = (Etat::Ouvert, String::new());
         v.vue.va(0.0, OUVRE);
         println!("écran ouvert");
+        self.clavier_ouvre(false);
         let dessus = self.dessus();
         self.donne_la_main(dessus);
     }
@@ -154,6 +156,9 @@ impl Bureau {
         }
         v.etat = Etat::Demande;
         v.demande.va(1.0, UI);
+        if self.au_doigt {
+            self.clavier_ouvre(true);
+        }
     }
 
     fn verifie(&mut self) {
@@ -186,10 +191,11 @@ impl Bureau {
     pub fn verrou_evenement<I: InputBackend>(&mut self, evenement: InputEvent<I>) {
         let souris = self.seat.get_pointer().unwrap();
         let bouge = |bureau: &mut Bureau, p: Point<f64, Logical>, time: u32| {
-            let location = (p.x.clamp(0.0, bureau.ecran.w as f64 - 1.0), p.y.clamp(0.0, bureau.ecran.h as f64 - 1.0)).into();
+            let location = Point::from((p.x.clamp(0.0, bureau.ecran.w as f64 - 1.0), p.y.clamp(0.0, bureau.ecran.h as f64 - 1.0)));
             souris.motion(bureau, None, &MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time });
             souris.frame(bureau);
             bureau.au_doigt = false;
+            bureau.clavier_glisse(None, location);
         };
         match evenement {
             InputEvent::Keyboard { event } => {
@@ -204,22 +210,33 @@ impl Bureau {
                 }
             }
             InputEvent::PointerMotion { event } => bouge(self, souris.current_location() + event.delta(), event.time_msec()),
-            InputEvent::PointerMotionAbsolute { event } => bouge(self, event.position_transformed(self.ecran), event.time_msec()),
+            InputEvent::PointerMotionAbsolute { event } => bouge(self, self.sur_ecran(&event), event.time_msec()),
             InputEvent::PointerButton { event } => match event.state() {
+                ButtonState::Pressed if self.clavier_pose(None, souris.current_location()) => {}
+                ButtonState::Released if self.clavier_leve(None) => {}
                 ButtonState::Pressed => self.verrou_pose(souris.current_location()),
                 ButtonState::Released => self.verrou_leve(),
             },
             InputEvent::TouchDown { event } => {
                 self.au_doigt = true;
-                self.verrou_pose(event.position_transformed(self.ecran));
+                let pos = self.sur_ecran(&event);
+                if !self.clavier_pose(Some(event.slot()), pos) {
+                    self.verrou_pose(pos);
+                }
             }
+            InputEvent::TouchMotion { event } => {
+                let pos = self.sur_ecran(&event);
+                self.clavier_glisse(Some(event.slot()), pos);
+            }
+            InputEvent::TouchUp { event } if self.clavier_leve(Some(event.slot())) => {}
             InputEvent::TouchUp { .. } => self.verrou_leve(),
+            InputEvent::TouchCancel { .. } => self.clavier_lache(),
             _ => {}
         }
         self.sale = true;
     }
 
-    fn verrou_touche(&mut self, sym: Keysym, tenue: bool) {
+    pub fn verrou_touche(&mut self, sym: Keysym, tenue: bool) {
         let brut = sym.raw();
         if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&brut) {
             // Une autre personne peut ouvrir sa propre session.
@@ -266,13 +283,15 @@ impl Bureau {
 
     /// Un clic, un doigt posé ou glissé vers le haut : tout fait venir le champ. Sur la flèche : on vérifie.
     fn verrou_leve(&mut self) {
-        let ecran = self.ecran;
+        let (ecran, clavier) = (self.ecran, self.clavier_haut());
         let Some((pos, v)) = self.verrou.as_mut().and_then(|v| Some((v.appui.take()?, v))) else { return };
-        let z = v.zone(ecran);
+        let z = v.zone(ecran, clavier);
         if v.etat == Etat::Repos {
             self.demande();
         } else if z.contains(pos) && pos.x > z.loc.x + z.size.w - 48.0 {
             self.verifie();
+        } else if z.contains(pos) && self.au_doigt {
+            self.clavier_ouvre(true);
         }
     }
 
@@ -311,6 +330,7 @@ impl Bureau {
             Nouvelle::Verrouille if verrou_permis() => self.ferme_a_cle(false),
             Nouvelle::Verrouille => {}
             Nouvelle::Deverrouille => self.ouvre_a_cle(),
+            Nouvelle::Penche(mots) => self.penche(&mots),
         }
         self.sale = true;
     }
@@ -341,7 +361,7 @@ impl Bureau {
             m.push(p.image(h, (milieu - h.taille.w / 2.0, self.ecran.h as f64 * 0.15 + monte).into(), h.taille, alpha));
         }
         if let Some(c) = v.champ.as_ref().filter(|_| demande > 0.004) {
-            let mut z = v.zone(self.ecran);
+            let mut z = v.zone(self.ecran, self.clavier_haut());
             z.loc += Point::from((v.secoue.v, 24.0 * (1.0 - demande) + monte));
             m.push(p.image(c, z.loc, c.taille, alpha * demande));
             m.push(p.tuile(z, &Tuile { haut: [1.0; 4], bas: [1.0; 4], rayon: 24.0, marge: 38.0, ombre: 0.24, lisere: 0.0 }, alpha * demande));
