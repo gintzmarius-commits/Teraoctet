@@ -128,6 +128,8 @@ def installe(fichier, cle, nom, minutes=8):
             vm.touches("ret")
         if "EST-LA" in vm.sh(f"ls /var/lib/teraoctet/externe/applis/{cle}.json /home/user/.local/share/teraoctet/externe/applis/{cle}.json 2>/dev/null | grep -q . && echo EST''-LA", 15):
             break
+        if "PERDU" in vm.sh(f"journalctl -b --no-pager -o cat --since @{int(t0) - 2} | grep -q '^boutique : zone externe' && echo PER''DU", 15):
+            break
         if k == 6:
             vm.capture(f"{nom}-4-en-cours")
         time.sleep(5)

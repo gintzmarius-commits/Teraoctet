@@ -439,7 +439,8 @@ def range_apres(cle, etat, debut):
 def interieur(*commande, avec=(), lance=subprocess.run, **k):
     """Une commande dans le Debian a part. Les scripts d'un .deb y sont « root », mais sans pouvoir sur le vrai PC : ni disques, ni reglages, ni services."""
     droits = [x for d in ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETGID", "SETUID", "KILL") for x in ("--cap-add", "CAP_" + d)]
-    return lance(["bwrap", "--bind", RACINE, "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/run", "--tmpfs", "/tmp", "--ro-bind-try", "/run/NetworkManager", "/run/NetworkManager", *avec,
+    # 1777 : apt telecharge avec un compte a lui, qui doit pouvoir ecrire dans /tmp.
+    return lance(["bwrap", "--bind", RACINE, "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/run", "--perms", "1777", "--tmpfs", "/tmp", "--ro-bind-try", "/run/NetworkManager", "/run/NetworkManager", *avec,
                   "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try", "--die-with-parent", "--cap-drop", "ALL", *droits, "--clearenv",
                   "--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "--setenv", "HOME", "/root", "--setenv", "LANG", "C.UTF-8", "--setenv", "DEBIAN_FRONTEND", "noninteractive", "--chdir", "/", "--", *commande], **k)
 
