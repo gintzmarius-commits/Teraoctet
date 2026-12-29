@@ -14,7 +14,7 @@ use smithay::{
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
     input::{keyboard::XkbConfig, pointer::{CursorImageStatus, CursorImageSurfaceData}, Seat, SeatState},
     reexports::{
-        calloop::{generic::Generic, EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction},
+        calloop::{generic::Generic, EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken},
         wayland_protocols::xdg::shell::server::xdg_toplevel::State,
         wayland_server::{
             backend::{ClientData, ClientId, DisconnectReason},
@@ -45,6 +45,7 @@ use crate::{
     doigt::Doigt,
     reglages::Rapides,
     repos::Repos,
+    taille::ResizeEdge,
     tiroir::Tiroir,
     verrou::Verrou,
 };
@@ -59,6 +60,9 @@ pub enum Etat {
     Posee,
     Cachee,
 }
+
+/// La bande, autour d'une fenêtre, qui sert à l'étirer.
+const BANDE: f64 = 8.0;
 
 /// Le cadre visible d'une fenêtre en mouvement. `t` : 0 = l'icône, 1 = la fenêtre.
 pub struct Vol {
@@ -144,6 +148,9 @@ pub struct Bureau {
     pub copie: Option<i32>,
     pub dock: Dock,
     pub tiroir: Tiroir,
+    /// L'écran des applis X11 (x11.rs), « :0 ».
+    pub x11: Option<String>,
+    pub jeton_x11: Option<RegistrationToken>,
     /// La touche Super est enfoncée, et rien d'autre depuis : la relâcher ouvre toutes les applis.
     pub super_seul: bool,
     pub fond: Option<Dessin>,
@@ -157,6 +164,9 @@ pub struct Bureau {
     pub session: Option<LibSeatSession>,
     /// Notre flèche. Sans elle, c'est l'autre bureau qui dessine la souris.
     pub fleche: Option<Dessin>,
+    /// La flèche à deux bouts, tournée tous les huitièmes de tour, et celle qu'on voit au bord d'une fenêtre.
+    pub etireurs: Vec<Dessin>,
+    pub etire: Option<usize>,
     /// « Quitter l'essai », en haut au milieu, et s'il est en train d'être cliqué.
     pub sortie: Option<Dessin>,
     pub sortie_appuyee: bool,
@@ -218,6 +228,8 @@ impl Bureau {
             copie: None,
             dock: Dock::new(),
             tiroir: Tiroir::new(),
+            x11: None,
+            jeton_x11: None,
             super_seul: false,
             fond: None,
             heure: None,
@@ -226,6 +238,8 @@ impl Bureau {
             sale: true,
             session: None,
             fleche: None,
+            etireurs: Vec::new(),
+            etire: None,
             sortie: None,
             sortie_appuyee: false,
             doigt: None,
@@ -292,6 +306,23 @@ impl Bureau {
     pub fn sous(&self, p: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         let (w, coin) = self.space.element_under(p)?;
         w.surface_under(p - coin.to_f64(), WindowSurfaceType::ALL).map(|(s, q)| (s, (q + coin).to_f64()))
+    }
+
+    /// Une appli sans ombre (X11, le plus souvent) n'a rien pour attraper ses bords : une bande autour d'elle est à nous.
+    pub fn bord(&self, p: Point<f64, Logical>) -> Option<(usize, ResizeEdge)> {
+        let dessous = self.space.element_under(p).map(|(w, _)| w);
+        for w in self.space.elements().rev().take_while(|w| Some(*w) != dessous) {
+            let i = self.de(w)?;
+            let (f, g) = (&self.fens[i], w.geometry());
+            if f.agrandie || f.plein || f.vol.is_some() || w.bbox().size.w > g.size.w + 4 {
+                continue;
+            }
+            let bords = bords(p - self.space.element_location(w)?.to_f64(), g.size.to_f64());
+            if !bords.is_empty() {
+                return Some((i, bords));
+            }
+        }
+        None
     }
 
     // --- Ouvrir, réduire, agrandir ---
@@ -535,7 +566,7 @@ impl Bureau {
 
     pub fn lance(&self, commande: &str) {
         // « & » : c'est le système qui devient responsable de l'appli, pas nous.
-        let r = std::process::Command::new("sh").arg("-c").arg(format!("{commande} &")).env("WAYLAND_DISPLAY", &self.prise).env_remove("DISPLAY").status();
+        let r = std::process::Command::new("sh").arg("-c").arg(format!("{commande} &")).env("WAYLAND_DISPLAY", &self.prise).env("DISPLAY", self.x11.as_deref().unwrap_or_default()).status();
         if let Err(e) = r {
             eprintln!("{commande} : {e}");
         }
@@ -650,6 +681,10 @@ impl Bureau {
                 let dessin = render_elements_from_surface_tree::<_, WaylandSurfaceRenderElement<GlesRenderer>>(r, s, (0, 0), 1.0, 1.0, Kind::Cursor);
                 m.extend(dessin.into_iter().map(|e| pinceau.pose(e, p - pointe.to_f64(), Scale::from(1.0))));
             }
+            _ if self.etire.is_some_and(|k| k < self.etireurs.len()) => {
+                let e = &self.etireurs[self.etire.unwrap()];
+                m.push(pinceau.image(e, (p.x.round() - 12.0, p.y.round() - 12.0).into(), e.taille, 1.0));
+            }
             _ => m.push(pinceau.image(fleche, (p.x.round() - 2.0, p.y.round() - 2.0).into(), fleche.taille, 1.0)),
         }
     }
@@ -680,6 +715,21 @@ impl Bureau {
     }
 }
 
+/// Les bords qu'on attrape à ce point, compté depuis le coin de la fenêtre. Rien dedans, ni trop loin dehors.
+fn bords(p: Point<f64, Logical>, t: Size<f64, Logical>) -> ResizeEdge {
+    let (dx, dy) = (p.x < 0.0 || p.x > t.w, p.y < 0.0 || p.y > t.h);
+    let mut b = ResizeEdge::empty();
+    if (dx || dy) && p.x >= -BANDE && p.x <= t.w + BANDE && p.y >= -BANDE && p.y <= t.h + BANDE {
+        // Près d'un coin, on tire les deux côtés.
+        let (cx, cy) = (if dy { 16.0 } else { 0.0 }, if dx { 16.0 } else { 0.0 });
+        b.set(ResizeEdge::LEFT, p.x < cx);
+        b.set(ResizeEdge::RIGHT, p.x > t.w - cx);
+        b.set(ResizeEdge::TOP, p.y < cy);
+        b.set(ResizeEdge::BOTTOM, p.y > t.h - cy);
+    }
+    b
+}
+
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
@@ -688,4 +738,18 @@ pub struct ClientState {
 impl ClientData for ClientState {
     fn initialized(&self, _: ClientId) {}
     fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    #[test]
+    fn on_attrape_les_bords_et_les_coins() {
+        let b = |x: f64, y: f64| bords((x, y).into(), (400.0, 300.0).into());
+        assert_eq!((b(200.0, 150.0), b(-9.0, 150.0), b(200.0, 309.0)), (ResizeEdge::empty(), ResizeEdge::empty(), ResizeEdge::empty()));
+        assert_eq!((b(-4.0, 150.0), b(404.0, 150.0)), (ResizeEdge::LEFT, ResizeEdge::RIGHT));
+        assert_eq!((b(200.0, -4.0), b(200.0, 304.0)), (ResizeEdge::TOP, ResizeEdge::BOTTOM));
+        assert_eq!((b(-4.0, 10.0), b(390.0, 304.0), b(404.0, 304.0)), (ResizeEdge::TOP_LEFT, ResizeEdge::BOTTOM_RIGHT, ResizeEdge::BOTTOM_RIGHT));
+    }
 }

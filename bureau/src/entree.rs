@@ -6,12 +6,19 @@ use smithay::{
     },
     input::{
         keyboard::{keysyms, FilterResult, Keysym},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+        pointer::{AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent},
     },
-    utils::{Logical, Point, SERIAL_COUNTER},
+    utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
 };
 
-use crate::{etat::Bureau, reglages::Quoi};
+use crate::{
+    etat::Bureau,
+    reglages::Quoi,
+    taille::{ResizeEdge, ResizeSurfaceGrab},
+};
+
+/// Le bouton gauche de la souris (BTN_LEFT).
+const GAUCHE: u32 = 0x110;
 
 /// Les touches qui ne vont jamais à l'appli.
 enum Raccourci {
@@ -54,6 +61,15 @@ impl Bureau {
         if sous.is_none() && !souris.is_grabbed() {
             self.curseur = smithay::input::pointer::CursorImageStatus::default_named();
         }
+        if !souris.is_grabbed() {
+            let bords = if dock.is_some() || menu || self.tiroir.ouvert() || self.rapides_sous(pos) { None } else { self.bord(pos) };
+            self.etire = bords.map(|(_, b)| match (b.intersects(ResizeEdge::LEFT | ResizeEdge::RIGHT), b.intersects(ResizeEdge::TOP | ResizeEdge::BOTTOM)) {
+                (true, false) => 0,
+                (false, true) => 2,
+                _ if b == ResizeEdge::TOP_LEFT || b == ResizeEdge::BOTTOM_RIGHT => 1,
+                _ => 3,
+            });
+        }
         souris.motion(self, sous, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
         souris.frame(self);
     }
@@ -84,7 +100,8 @@ impl Bureau {
             }
             return true;
         }
-        let i = self.space.element_under(pos).map(|(w, _)| w.clone()).and_then(|w| self.fens.iter().position(|f| f.window == w));
+        let dessous = self.space.element_under(pos).and_then(|(w, _)| self.fens.iter().position(|f| &f.window == w));
+        let i = self.bord(pos).map(|b| b.0).or(dessous);
         self.donne_la_main(i);
         false
     }
@@ -193,6 +210,12 @@ impl Bureau {
                 };
                 if pour_nous {
                     return;
+                }
+                if let Some((i, bords)) = self.bord(pos).filter(|_| event.state() == ButtonState::Pressed && !souris.is_grabbed() && event.button_code() == GAUCHE) {
+                    let window = self.fens[i].window.clone();
+                    let zone = Rectangle::new(self.space.element_location(&window).unwrap_or_default(), window.geometry().size);
+                    let debut = GrabStartData { focus: None, button: GAUCHE, location: pos };
+                    souris.set_grab(self, ResizeSurfaceGrab::start(debut, window, bords, zone), serial, Focus::Clear);
                 }
                 souris.button(self, &ButtonEvent { button: event.button_code(), state: event.state(), serial, time: event.time_msec() });
                 souris.frame(self);

@@ -47,6 +47,9 @@ xdg-desktop-portal-gnome
 xdg-desktop-portal-gtk
 # Le bureau de la 5.0, au choix a l'ecran de connexion
 libseat1
+# Ses applis X11, dont celles de Windows (bureau/src/x11.rs)
+xwayland
+libxcb-cursor0
 
 # Apercu (barre d'espace), miniatures, correcteur d'orthographe
 gnome-sushi

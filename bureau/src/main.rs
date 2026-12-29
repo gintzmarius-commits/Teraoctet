@@ -18,6 +18,7 @@ mod seul;
 mod taille;
 mod tiroir;
 mod verrou;
+mod x11;
 
 use std::{cell::RefCell, rc::Rc, time::{Duration, Instant}};
 
@@ -130,6 +131,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut boucle: EventLoop<Bureau> = EventLoop::try_new()?;
     let mut bureau = Bureau::new(&mut boucle, Display::new()?);
+    bureau.attends_x11();
 
     let (mut ecran, evenements) = winit::init::<GlesRenderer>()?;
     if std::env::args().any(|a| a == "--plein-ecran") {

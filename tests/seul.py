@@ -22,11 +22,11 @@ def exige(titre, texte, mot):
 
 
 GREFFE = "greffe" in sys.argv  # l'ISO est plus vieille que le bureau : on le pose dedans
-POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py usr/libexec/teraoctet-ecran etc/pam.d/teraoctet-verrou"
+POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite etc/pam.d/teraoctet-verrou"
 if GREFFE:
-    subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
+    subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
 DISQUE = ["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else []
-POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 2>&1 | tail -2"
+POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 xwayland libxcb-cursor0 2>&1 | tail -2"
 SON = ["-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"]
 vm = VM("seul", ram="8G", options=DISQUE + SON)
 vm.pret(); time.sleep(60)
@@ -122,6 +122,26 @@ exige("cliquer ouvre l'appli", vm.sh("pgrep -af photos.py"), "photos"); vm.clic(
 note("ce que les applis ont entendu", vm.sh("cat /tmp/ecoute; pkill gdbus"))
 exige("repos, apres les reglages rapides", vm.sh(REPOS, 60), "CPU-REPOS")
 vm.sh("umount /sys/class/power_supply /sys/class/backlight; modprobe -r mac80211_hwsim");
+
+# Une appli X11 : son serveur demarre avec elle, elle a nos boutons, et on l'etire par le bord.
+def feu(nom):
+    """Le bouton rouge de la seule fenetre ouverte."""
+    vm.capture(nom); i = Image.open(SORTIE / f"{nom}.png").convert("RGB")
+    return next(((x, y) for y in range(40, 980, 3) for x in range(0, 1900, 3) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), (255, 95, 87))) < 6), None)
+
+
+SERVEUR = "pgrep -c Xwayland; for p in $(pgrep Xwayland) $(pgrep -f xwayland-satellit[e]); do awk '/^Pss:/{print \"PSS\", $2/1024, \"Mo\"}' /proc/$p/smaps_rollup; done"
+vm.sh("apt-get install -y -qq --no-install-recommends x11-apps 2>&1 | tail -1", 120); note("X11, sans appli", vm.sh(SERVEUR))
+vm.lancer("xcalc -geometry 420x520"); time.sleep(8); rouge_ = feu("x0-calc"); exige("une appli X11 a nos boutons", f"rouge {rouge_}" + vm.sh(SERVEUR), "rouge (")
+if rouge_:
+    x, y = rouge_[0] + 3, rouge_[1] + 5
+    vm.souris(x + 397, y + 200); time.sleep(.5); vm.capture("x1-bord"); bouton(True)
+    for d in range(0, 201, 10):
+        vm.souris(x + 397 + d, y + 200); time.sleep(.02)
+    bouton(False); time.sleep(1); large = min(Image.open(SORTIE / "x1-bord.png").convert("RGB").getpixel((x + 560, y))) > 235; vm.capture("x1-etiree")
+    exige("on l'etire par le bord", f"avant {large}, apres {min(Image.open(SORTIE / 'x1-etiree.png').convert('RGB').getpixel((x + 560, y))) > 235}", "avant False, apres True")
+    vm.clic(x + 46, y); time.sleep(2); vm.capture("x2-agrandie"); vm.clic(27, 56); time.sleep(2)
+exige("son bouton rouge la ferme", vm.sh("pgrep -x xcalc || echo FER''MEE"), "FERMEE")
 
 X = {n: 627 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique", "photos", "notes", "calculatrice", "console", "parametres"))} | {"applis": 1228}
 clic = lambda n: (vm.clic(X[n], 1024), vm.souris(300, 600))

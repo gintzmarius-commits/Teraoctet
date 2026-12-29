@@ -10,3 +10,4 @@ Cle-Teraoctet/
 # Le bureau de la 5.0
 bureau/target/
 config/includes.chroot/usr/bin/teraoctet-bureau
+config/includes.chroot/usr/libexec/xwayland-satellite

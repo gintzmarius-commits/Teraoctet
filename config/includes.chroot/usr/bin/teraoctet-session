@@ -3,4 +3,4 @@
 busctl call org.freedesktop.Accounts "/org/freedesktop/Accounts/User$(id -u)" org.freedesktop.Accounts.User SetSession s gnome
 systemd-cat -t teraoctet-bureau /usr/bin/teraoctet-bureau --seul
 systemctl --user stop teraoctet.target
-systemctl --user unset-environment WAYLAND_DISPLAY
+systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY

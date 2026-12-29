@@ -144,6 +144,8 @@ pub fn lance() -> Result<(), Erreur> {
 
     let peintre = Peintre::new(&mut bureau, &mut carte)?;
     bureau.fleche = peintre.pinceau.svg(&mut carte, FLECHE, (24, 28));
+    let deux_bouts = |tour| format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><g transform="rotate({tour} 12 12)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#fff" stroke-width="4.500"/><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#10182a" stroke-width="2"/></g></svg>"##);
+    bureau.etireurs = [0, 45, 90, 135].into_iter().filter_map(|t| peintre.pinceau.svg(&mut carte, deux_bouts(t).as_bytes(), (24, 24))).collect();
     bureau.sortie = peintre.pinceau.texte(&mut carte, "Quitter l'essai", 13);
     let carte = Rc::new(RefCell::new(carte));
     bureau.importe = Some(Box::new({
@@ -231,8 +233,10 @@ pub fn lance() -> Result<(), Erreur> {
     }
 
     // Le reste de la session (portails, mots de passe) doit savoir où afficher ses fenêtres.
+    bureau.attends_x11();
     std::env::set_var("WAYLAND_DISPLAY", &bureau.prise);
-    let _ = std::process::Command::new("dbus-update-activation-environment").args(["--systemd", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"]).status();
+    std::env::set_var("DISPLAY", bureau.x11.as_deref().unwrap_or_default());
+    let _ = std::process::Command::new("dbus-update-activation-environment").args(["--systemd", "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"]).status();
     let _ = std::process::Command::new("systemctl").args(["--user", "start", "teraoctet.target"]).status();
 
     bureau.surveille();
