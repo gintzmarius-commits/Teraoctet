@@ -7,6 +7,7 @@ mod doigt;
 mod entree;
 mod etat;
 mod protocole;
+mod reglages;
 mod seul;
 mod taille;
 
@@ -75,6 +76,7 @@ impl Peintre {
         }
         bureau.sale = false;
         let bouge = bureau.avance(dt);
+        bureau.rapides.prepare(&self.pinceau, carte, ecran);
         self.avant = bouge.then_some(maintenant);
         (bureau.morceaux(carte, &self.pinceau), bouge)
     }

@@ -48,6 +48,7 @@ impl Bureau {
                 self.dock.rappele = true;
                 self.sale = true;
             }
+            self.rapides_glisse(pos);
             return;
         }
         let Some(ecran) = self.seat.get_touch() else { return };

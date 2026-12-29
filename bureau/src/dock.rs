@@ -25,7 +25,7 @@ pub struct Appli {
     pub appui: Ressort,
 }
 
-const fn c(v: u32) -> [f32; 4] {
+pub const fn c(v: u32) -> [f32; 4] {
     [(v >> 16 & 255) as f32 / 255.0, (v >> 8 & 255) as f32 / 255.0, (v & 255) as f32 / 255.0, 1.0]
 }
 

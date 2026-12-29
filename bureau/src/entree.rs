@@ -11,14 +11,20 @@ use smithay::{
     utils::{Logical, Point, SERIAL_COUNTER},
 };
 
-use crate::etat::Bureau;
+use crate::{etat::Bureau, reglages::Quoi};
 
-/// Les raccourcis qui ne vont jamais à l'appli, quand le bureau est seul à l'écran.
+/// Les touches qui ne vont jamais à l'appli.
 enum Raccourci {
     /// Ctrl+Alt+F1 à F12 : une autre session.
     Session(i32),
     /// Ctrl+Alt+Suppr : retour à l'écran de connexion.
     Quitte,
+    /// Le volume ou la luminosité, d'un cran, et tant que la touche est tenue.
+    Pas(Quoi, f64),
+    Muet,
+    Lache,
+    /// Échap, quand les réglages rapides sont ouverts.
+    Referme,
 }
 
 impl Bureau {
@@ -32,7 +38,8 @@ impl Bureau {
         }
         self.sale |= self.fleche.is_some();
         self.au_doigt = false;
-        let sous = if dock { None } else { self.sous(pos) };
+        self.rapides_glisse(pos);
+        let sous = if dock || self.rapides_sous(pos) { None } else { self.sous(pos) };
         let souris = self.seat.get_pointer().unwrap();
         if sous.is_none() && !souris.is_grabbed() {
             self.curseur = smithay::input::pointer::CursorImageStatus::default_named();
@@ -44,6 +51,9 @@ impl Bureau {
     /// Un clic ou un doigt se pose. Dit si c'est sur le bureau lui-même ; sinon, l'appli dessous passe devant.
     pub fn appuie(&mut self, pos: Point<f64, Logical>) -> bool {
         self.sale = true;
+        if self.rapides_appuie(pos) {
+            return true;
+        }
         if self.zone_sortie().is_some_and(|z| z.contains(pos)) {
             self.sortie_appuyee = true;
             return true;
@@ -63,6 +73,9 @@ impl Bureau {
     /// Le clic ou le doigt se lève. Dit si le bureau l'attendait.
     pub fn relache(&mut self, pos: Point<f64, Logical>) -> bool {
         self.sale = true;
+        if self.rapides_relache(pos) {
+            return true;
+        }
         if std::mem::take(&mut self.sortie_appuyee) {
             if self.zone_sortie().is_some_and(|z| z.contains(pos)) {
                 self.loop_signal.stop();
@@ -84,15 +97,32 @@ impl Bureau {
             InputEvent::Keyboard { event } => {
                 let clavier = self.seat.get_keyboard().unwrap();
                 let (seul, appui) = (self.session.is_some(), event.state() == KeyState::Pressed);
-                let raccourci = clavier.input(self, event.key_code(), event.state(), serial, event.time_msec(), |_, touches, touche| {
+                let raccourci = clavier.input(self, event.key_code(), event.state(), serial, event.time_msec(), |bureau, touches, touche| {
                     let sym = touche.modified_sym().raw();
+                    let a_nous = match sym {
+                        keysyms::KEY_XF86AudioRaiseVolume => Some(Raccourci::Pas(Quoi::Son, 0.05)),
+                        keysyms::KEY_XF86AudioLowerVolume => Some(Raccourci::Pas(Quoi::Son, -0.05)),
+                        keysyms::KEY_XF86AudioMute => Some(Raccourci::Muet),
+                        keysyms::KEY_XF86MonBrightnessUp => Some(Raccourci::Pas(Quoi::Lumiere, 0.05)),
+                        keysyms::KEY_XF86MonBrightnessDown => Some(Raccourci::Pas(Quoi::Lumiere, -0.05)),
+                        keysyms::KEY_Escape if bureau.rapides.ouvert() => Some(Raccourci::Referme),
+                        _ => None,
+                    };
+                    if let Some(r) = a_nous {
+                        return FilterResult::Intercept(if appui { r } else { Raccourci::Lache });
+                    }
                     match sym {
                         keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 if seul && appui => FilterResult::Intercept(Raccourci::Session((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)),
                         keysyms::KEY_Delete if seul && appui && touches.ctrl && touches.alt => FilterResult::Intercept(Raccourci::Quitte),
                         _ => FilterResult::Forward,
                     }
                 });
+                self.sale |= raccourci.is_some();
                 match raccourci {
+                    Some(Raccourci::Pas(quoi, pas)) => self.rapides.touche(quoi, pas),
+                    Some(Raccourci::Muet) => self.rapides.coupe(),
+                    Some(Raccourci::Lache) => self.rapides.lache(),
+                    Some(Raccourci::Referme) => self.rapides.ouvre(false),
                     Some(Raccourci::Session(n)) => {
                         if let Err(e) = self.session.as_mut().unwrap().change_vt(n) {
                             eprintln!("session {n} : {e}");

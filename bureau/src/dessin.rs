@@ -114,6 +114,11 @@ void main() {
 }
 "#;
 
+/// Un texte sans danger dans un SVG.
+pub fn xml(mots: &str) -> String {
+    mots.replace('&', "&amp;").replace('<', "&lt;")
+}
+
 /// Une image déjà sur la carte graphique.
 pub struct Dessin {
     tampon: TextureBuffer<GlesTexture>,
@@ -220,7 +225,7 @@ impl Pinceau {
     }
 
     pub fn texte(&self, r: &mut GlesRenderer, mots: &str, corps: u32) -> Option<Dessin> {
-        let mots = mots.replace('&', "&amp;").replace('<', "&lt;");
+        let mots = xml(mots);
         let svg = |l: u32| format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{}"><text x="{}" y="{corps}" text-anchor="middle" font-size="{corps}" font-weight="600" fill="#fff">{mots}</text></svg>"##, corps * 3 / 2, l / 2);
         // Un premier passage, sans rien dessiner, pour connaître la largeur du texte.
         let l = usvg::Tree::from_data(svg(100).as_bytes(), &self.options).ok()?.root().abs_bounding_box().width().ceil() as u32 + 4;

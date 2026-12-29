@@ -27,7 +27,8 @@ if GREFFE:
     subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
 DISQUE = ["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else []
 POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 2>&1 | tail -2"
-vm = VM("seul", ram="8G", options=DISQUE)
+SON = ["-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"]
+vm = VM("seul", ram="8G", options=DISQUE + SON)
 vm.pret(); time.sleep(60)
 RAM = "sync; echo 3 > /proc/sys/vm/drop_caches; sleep 2; free -m | awk '/^Mem/{print \"UTILISEE\", $3, \"Mo\"}'; for p in $(pgrep -u user -x gnome-shell) $(pgrep -u user -x teraoctet-burea); do awk -v n=$(cat /proc/$p/comm) '/^Pss:/{p=$2} END{printf \"RAM %s %.0f Mo\\n\", n, p/1024}' /proc/$p/smaps_rollup; done"
 ram = lambda titre: note(titre, "\n".join(re.findall(r"(?:RAM \S+ \d+ Mo|UTILISEE \d+ Mo)", vm.sh(RAM, 60))))
@@ -47,6 +48,35 @@ exige("bureau seul", vm.sh("pgrep -a teraoctet; loginctl; pgrep -u user -x gnome
 ram("notre bureau, seul")
 REPOS = "P=$(pgrep -u user -x teraoctet-burea); a=$(awk '{print $14+$15}' /proc/$P/stat); sleep 30; b=$(awk '{print $14+$15}' /proc/$P/stat); echo CPU-REPOS $((b - a)) centiemes de seconde en 30 s"
 exige("repos, sans fenetre", vm.sh(REPOS, 60), "CPU-REPOS")
+
+# Les reglages rapides, avec un vrai faux Wi-Fi, une fausse batterie et un faux eclairage.
+FAUX = ("modprobe mac80211_hwsim radios=2; sleep 5; nmcli -t dev wifi hotspot ifname wlan0 ssid Livebox password tresordunord; for i in 1 2 3 4; do sleep 6; nmcli dev wifi rescan ifname wlan1; sleep 3; nmcli -t dev wifi connect Livebox password tresordunord ifname wlan1 && break; done; "
+        "mkdir -p /tmp/bat/BAT0 /tmp/lum/faux; cd /tmp/bat/BAT0; echo Battery > type; echo 82 > capacity; echo Discharging > status; cd /tmp/lum/faux; echo 60 > brightness; echo 100 > max_brightness; "
+        "mount --bind /tmp/bat /sys/class/power_supply; mount --bind /tmp/lum /sys/class/backlight; cd /; udevadm trigger -s net; sleep 2")
+VOLUME = "wpctl get-volume @DEFAULT_AUDIO_SINK@"
+exige("faux materiel", vm.sh(FAUX, 120), "successfully activated")
+time.sleep(2); vm.capture("d0-capsule")
+vm.clic(1870, 16); vm.film("d1-ouvre", 20, 4); vm.souris(1200, 700); time.sleep(1); vm.capture("d1-panneau")
+vm.clic(1740, 214); time.sleep(1)
+exige("volume a la souris", vm.user(VOLUME), "Volume: 0.5")
+vm.clic(1566, 214); time.sleep(1); vm.capture("d2-muet")
+exige("couper le son", vm.user(VOLUME), "[MUTED]")
+vm.touches("volumeup"); time.sleep(1)
+exige("la touche + remet le son", vm.user(VOLUME), "Volume: 0.55")
+vm.clic(1586, 90); time.sleep(4); vm.capture("d3-wifi-coupe")
+exige("couper le Wi-Fi", vm.sh("nmcli radio wifi"), "disabled")
+vm.clic(1586, 90); time.sleep(12); vm.capture("d3-wifi-revenu")
+exige("remettre le Wi-Fi", vm.sh("nmcli radio wifi"), "enabled")
+vm.touches("esc"); time.sleep(1); vm.capture("d4-ferme")
+vm.touches("volumedown"); time.sleep(.6); vm.capture("d5-indicateur"); time.sleep(2.5); vm.capture("d5-indicateur-parti")
+exige("la touche -", vm.user(VOLUME), "Volume: 0.50")
+vm.sh("echo 9 > /tmp/bat/BAT0/capacity; udevadm trigger -s net"); vm.user("gsettings set org.gnome.desktop.interface color-scheme prefer-dark")
+time.sleep(1); vm.clic(1870, 16); time.sleep(2); vm.capture("d6-sombre")
+vm.user("gsettings set org.gnome.desktop.interface color-scheme default"); time.sleep(3)
+vm.clic(1840, 90); time.sleep(9); vm.capture("d7-parametres"); vm.clic(47, 61); time.sleep(1)
+exige("repos, apres les reglages rapides", vm.sh(REPOS, 60), "CPU-REPOS")
+vm.sh("umount /sys/class/power_supply /sys/class/backlight; modprobe -r mac80211_hwsim");
+
 X = {n: 732 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique", "photos", "notes", "calculatrice", "console", "parametres"))}
 clic = lambda n: (vm.clic(X[n], 1024), vm.souris(300, 600))
 clic("calculatrice"); time.sleep(15); vm.capture("b1-calculatrice")
@@ -64,7 +94,7 @@ note("qui travaille", vm.sh("top -b -d 10 -n 2 -w 120 | awk '/^top/{n++} n==2' |
 vm.touches("ctrl", "alt", "f5"); time.sleep(4); vm.capture("b5-ailleurs")
 note("retour", vm.sh("N=$(ps -o tty= -p $(pgrep -u user -x teraoctet-burea) | tr -dc 0-9); echo ecran $N; chvt $N")); time.sleep(4); vm.capture("b5-revenu"); clic("notes"); time.sleep(3); vm.capture("b5-revenu-clic")
 note("journal du bureau", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -60; echo; journalctl -b --no-pager -o short-monotonic _UID=1000 -p warning | tail -50"))
-vm.clic(1840, 16); time.sleep(15); vm.capture("b6-sorti")
+vm.clic(960, 16); time.sleep(15); vm.capture("b6-sorti")
 exige("sortie", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI; cat /var/lib/AccountsService/users/user"), "PARTI")
 vm.touches("ret"); time.sleep(25); vm.capture("b7-gnome")
 exige("GNOME revenu", vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo REVE''NU"), "REVENU")
@@ -111,7 +141,9 @@ bas = Image.open(SORTIE / "c7-fichiers.png").convert("L").crop((900, 700, 901, 1
 i = next(i for i, v in enumerate(bas) if v < 235)  # la demi-ligne du bord laisse voir ce qu'il y a dessous
 exige("pas de trait sombre au bas d'une fenetre", f"bord {bas[i]}, dessous {bas[i + 1]}, melange {bas[i] > 123 + .3 * bas[i + 1]}", "melange True")
 note("journal du 12 pouces", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -40"))
-doigt(1476, 16); time.sleep(12); vm.capture("c8-sorti")
+doigt(1490, 16); time.sleep(1.5); vm.capture("c8-rapides")
+doigt(1300, 150, (1450, 150)); time.sleep(1); vm.capture("c8-curseur"); doigt(500, 500); time.sleep(1)
+doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 vm.fin()
 if rates:

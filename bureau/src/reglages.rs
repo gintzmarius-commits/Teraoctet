@@ -1,0 +1,727 @@
+//! Les réglages rapides : la capsule en haut à droite, le panneau qui en sort, et l'indicateur des touches de volume et de luminosité.
+//! Un seul fil parle au système. Il dort tant qu'on ne lui demande rien et que le noyau n'annonce rien.
+use std::{
+    fmt::Write as _,
+    io::Write as _,
+    os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::mpsc::{self, RecvTimeoutError},
+    time::Duration,
+};
+
+use smithay::{
+    backend::renderer::gles::GlesRenderer,
+    reexports::calloop::{channel, generic::{Generic, NoIoDrop}, Interest, LoopHandle, Mode, PostAction},
+    utils::{Logical, Point, Rectangle, Size},
+};
+
+use crate::{
+    anim::{lisse, Ressort, ACCUEIL, OUVRE, UI},
+    dessin::{xml, Dessin, Morceau, Pinceau, Tuile},
+    dock::c,
+    etat::Bureau,
+};
+
+type Cadre = Rectangle<f64, Logical>;
+
+// Les mêmes mesures que le panneau actuel (feuille.css).
+const LARGE: f64 = 372.0;
+const BORD: f64 = 18.0;
+const TUILE: f64 = 60.0;
+const ECART: f64 = 10.0;
+const BARRE: f64 = 44.0;
+/// L'icône d'un curseur, et l'espace qui la suit.
+const SIGNE: f64 = 32.0;
+const BLEU: u32 = 0x1b66f5;
+/// En dessous, l'écran serait noir.
+const LUEUR: f64 = 0.05;
+
+// Les traits de icones.py, sur 24 de côté.
+const WIFI: &str = "M3 9.5a13 13 0 0 1 18 0M6.2 13a8.5 8.5 0 0 1 11.6 0M9.5 16.5a4 4 0 0 1 5 0";
+const FIL: &str = "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17";
+const BLUETOOTH: &str = "M7 8l10 8-5 4V4l5 4L7 16";
+const REGLAGES: &str = "M4 7.500h9M17.500 7.500H20M4 16.500h2.500M11 16.500h9M15.250 5.250a2.250 2.250 0 1 0 0 4.500 2.250 2.250 0 0 0 0-4.500zM8.750 14.250a2.250 2.250 0 1 0 0 4.500 2.250 2.250 0 0 0 0-4.500z";
+const SOLEIL: &str = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1 1M17.400 17.400l1 1M18.400 5.600l-1 1M6.600 17.400l-1 1";
+const SON: &str = "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11";
+const MUET: &str = "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5";
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Quoi {
+    Son,
+    Lumiere,
+}
+
+/// Ce que le fil sait du PC. `None` : ce PC n'en a pas.
+#[derive(Clone, PartialEq, Debug, Default)]
+struct Valeurs {
+    wifi: Option<bool>,
+    /// Relié par le Wi-Fi, par un câble, et le nom du réseau.
+    sans_fil: bool,
+    fil: bool,
+    nom: String,
+    bluetooth: Option<bool>,
+    son: Option<f64>,
+    muet: bool,
+    lumiere: Option<f64>,
+    /// Le pourcentage, et si le PC est branché.
+    batterie: Option<(u8, bool)>,
+    sombre: bool,
+}
+
+enum Ordre {
+    /// Le noyau annonce un changement.
+    Lis,
+    Ouvert(bool),
+    Wifi(bool),
+    Bluetooth(bool),
+    Regle(Quoi, f64),
+    Pas(Quoi, f64),
+    Muet,
+}
+
+impl Ordre {
+    /// Un curseur envoie une valeur par mouvement : seule la dernière compte.
+    fn remplace(&self, autre: &Self) -> bool {
+        matches!((self, autre), (Ordre::Lis, Ordre::Lis)) || matches!((self, autre), (Ordre::Regle(a, _), Ordre::Regle(b, _)) if a == b)
+    }
+}
+
+// --- Le fil ---
+
+fn lu(chemin: impl AsRef<Path>) -> String {
+    std::fs::read_to_string(chemin).unwrap_or_default().trim().to_string()
+}
+
+fn dossiers(chemin: &str) -> impl Iterator<Item = PathBuf> {
+    std::fs::read_dir(chemin).into_iter().flatten().flatten().map(|d| d.path())
+}
+
+fn dit(commande: &str, mots: &[&str]) -> String {
+    match Command::new(commande).args(mots).env("LC_ALL", "C").output() {
+        Ok(r) => String::from_utf8_lossy(&r.stdout).into_owned(),
+        Err(e) => {
+            eprintln!("{commande} : {e}");
+            String::new()
+        }
+    }
+}
+
+/// Le nom du Wi-Fi relié, dans la réponse de nmcli : « wifi:connected:Ma\:Box ».
+fn reseau(texte: &str) -> String {
+    texte
+        .lines()
+        .filter_map(|l| {
+            let mut m = l.splitn(3, ':');
+            let (genre, etat, nom) = (m.next()?, m.next()?, m.next()?);
+            (genre == "wifi" && etat.starts_with("connected")).then(|| nom.replace("\\:", ":").replace("\\\\", "\\"))
+        })
+        .next()
+        .unwrap_or_default()
+}
+
+/// « Volume: 0.40 [MUTED] »
+fn volume(texte: &str) -> (Option<f64>, bool) {
+    (texte.split_whitespace().nth(1).and_then(|v| v.parse().ok()), texte.contains("[MUTED]"))
+}
+
+/// L'éclairage de l'écran : son nom, sa valeur et son maximum.
+fn eclairage() -> Option<(String, f64, f64)> {
+    let d = dossiers("/sys/class/backlight").next()?;
+    let max = lu(d.join("max_brightness")).parse().ok().filter(|m| *m > 0.0)?;
+    Some((d.file_name()?.to_str()?.to_string(), lu(d.join("brightness")).parse().ok()?, max))
+}
+
+impl Valeurs {
+    /// Ce que le noyau sait : quelques petits fichiers à lire.
+    fn noyau(&mut self) {
+        let ondes = |genre: &str| dossiers("/sys/class/rfkill").filter(|d| lu(d.join("type")) == genre).map(|d| lu(d.join("soft")) == "0" && lu(d.join("hard")) == "0").reduce(|a, b| a || b);
+        self.wifi = ondes("wlan");
+        self.bluetooth = ondes("bluetooth");
+        let relie = |ondes: bool| dossiers("/sys/class/net").any(|d| d.join("device").exists() && d.join("phy80211").exists() == ondes && lu(d.join("operstate")) == "up");
+        self.sans_fil = relie(true);
+        self.fil = relie(false);
+        self.lumiere = eclairage().map(|(_, v, max)| v / max);
+        self.batterie = dossiers("/sys/class/power_supply")
+            .find(|d| lu(d.join("type")) == "Battery" && lu(d.join("scope")) != "Device")
+            .and_then(|d| Some((lu(d.join("capacity")).parse().ok()?, lu(d.join("status")) != "Discharging")));
+    }
+
+    fn services(&mut self) {
+        self.nom = reseau(&dit("nmcli", &["-t", "-f", "TYPE,STATE,CONNECTION", "device"]));
+        self.sombre = dit("gsettings", &["get", "org.gnome.desktop.interface", "color-scheme"]).contains("dark");
+        self.ecoute();
+    }
+
+    fn ecoute(&mut self) {
+        (self.son, self.muet) = volume(&dit("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]));
+    }
+
+    fn regle(&mut self, quoi: Quoi, v: f64) {
+        match quoi {
+            Quoi::Son => {
+                if self.muet {
+                    dit("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
+                }
+                dit("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{:.3}", v.clamp(0.0, 1.0))]);
+                self.ecoute();
+            }
+            Quoi::Lumiere => {
+                let Some((nom, _, max)) = eclairage() else { return };
+                let v = (v.clamp(LUEUR, 1.0) * max).round();
+                dit("busctl", &["call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", "SetBrightness", "ssu", "backlight", &nom, &format!("{v}")]);
+                self.lumiere = eclairage().map(|(_, v, max)| v / max);
+            }
+        }
+    }
+}
+
+fn travaille(ordres: mpsc::Receiver<Ordre>, retour: channel::Sender<Valeurs>) {
+    let (mut v, mut ouvert) = (Valeurs::default(), false);
+    v.noyau();
+    v.services();
+    while retour.send(v.clone()).is_ok() {
+        // Panneau ouvert, le nom du réseau et le volume peuvent changer sous nos yeux.
+        let premier = if ouvert { ordres.recv_timeout(Duration::from_secs(2)) } else { ordres.recv().map_err(|_| RecvTimeoutError::Disconnected) };
+        let premier = match premier {
+            Ok(o) => o,
+            Err(RecvTimeoutError::Timeout) => Ordre::Ouvert(true),
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        let file: Vec<Ordre> = std::iter::once(premier).chain(ordres.try_iter()).collect();
+        for (i, o) in file.iter().enumerate() {
+            if file[i + 1..].iter().any(|n| n.remplace(o)) {
+                continue;
+            }
+            match *o {
+                Ordre::Lis => v.noyau(),
+                Ordre::Ouvert(oui) => {
+                    ouvert = oui;
+                    if oui {
+                        v.noyau();
+                        v.services();
+                    }
+                }
+                Ordre::Wifi(oui) => {
+                    dit("nmcli", &["radio", "wifi", if oui { "on" } else { "off" }]);
+                    v.noyau();
+                }
+                Ordre::Bluetooth(oui) => {
+                    // struct rfkill_event : toutes les puces (op 3) Bluetooth (type 2), coupées ou non.
+                    if let Err(e) = std::fs::OpenOptions::new().write(true).open("/dev/rfkill").and_then(|mut f| f.write_all(&[0, 0, 0, 0, 2, 3, !oui as u8, 0])) {
+                        eprintln!("Bluetooth : {e}");
+                    }
+                    v.noyau();
+                }
+                Ordre::Regle(quoi, x) => v.regle(quoi, x),
+                Ordre::Pas(quoi, pas) => {
+                    if quoi == Quoi::Son {
+                        v.ecoute();
+                    }
+                    if let Some(x) = match quoi { Quoi::Son => v.son, Quoi::Lumiere => v.lumiere } {
+                        v.regle(quoi, x + pas);
+                    }
+                }
+                Ordre::Muet => {
+                    dit("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+                    v.ecoute();
+                }
+            }
+        }
+    }
+}
+
+/// Le noyau prévient quand un câble, le Wi-Fi, la batterie ou la luminosité changent.
+fn annonces(famille: i32, groupes: u32) -> std::io::Result<OwnedFd> {
+    // SAFETY : un descripteur tout neuf, à nous seuls, et une adresse de la bonne taille.
+    unsafe {
+        let fd = libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK, famille);
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let fd = OwnedFd::from_raw_fd(fd);
+        let mut a: libc::sockaddr_nl = std::mem::zeroed();
+        a.nl_family = libc::AF_NETLINK as u16;
+        a.nl_groups = groupes;
+        if libc::bind(fd.as_raw_fd(), std::ptr::from_ref(&a).cast(), std::mem::size_of::<libc::sockaddr_nl>() as u32) < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(fd)
+    }
+}
+
+// --- Ce qu'on voit ---
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Genre {
+    Reseau,
+    Bluetooth,
+    Parametres,
+}
+
+/// Ce que la souris ou le doigt tient.
+#[derive(Clone, Copy, PartialEq)]
+enum Appui {
+    Rien,
+    Muet,
+    Curseur(Quoi),
+    /// Une tuile, et si c'est son rond : lui allume ou éteint, le reste ouvre la page.
+    Tuile(Genre, bool),
+}
+
+struct Plan {
+    panneau: Cadre,
+    tuiles: Vec<(Genre, Cadre)>,
+    /// L'icône et la barre, ensemble.
+    curseurs: Vec<(Quoi, Cadre)>,
+}
+
+struct Couleurs {
+    blanc: u32,
+    encre: u32,
+    encre2: u32,
+    creux: u32,
+    creux2: u32,
+    puce: u32,
+}
+
+pub struct Rapides {
+    v: Valeurs,
+    ordres: mpsc::Sender<Ordre>,
+    ouvre: Ressort,
+    appui: Option<Appui>,
+    /// L'indicateur : ce qu'il montre, s'il est là, et les secondes qu'il lui reste.
+    montre: Quoi,
+    vu: Ressort,
+    reste: f64,
+    /// La touche tenue : ce qu'elle règle, de combien, et le temps avant le prochain cran.
+    tenue: Option<(Quoi, f64, f64)>,
+    signes: Option<Dessin>,
+    panneau: Option<Dessin>,
+    soleil: Option<Dessin>,
+    son: Option<Dessin>,
+}
+
+fn cadre(x: f64, y: f64, l: f64, h: f64) -> Cadre {
+    Rectangle::new((x, y).into(), (l, h).into())
+}
+
+fn trait_(d: &str, x: f64, y: f64, cote: f64, couleur: &str, opacite: f64) -> String {
+    format!(r#"<path transform="translate({x} {y}) scale({})" d="{d}" fill="none" stroke="{couleur}" stroke-opacity="{opacite}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"#, cote / 24.0)
+}
+
+fn coupe(mots: &str, n: usize) -> String {
+    if mots.chars().count() > n { mots.chars().take(n - 1).chain(['…']).collect() } else { mots.into() }
+}
+
+impl Rapides {
+    pub fn new(boucle: &LoopHandle<Bureau>) -> Self {
+        let (ordres, recus) = mpsc::channel();
+        let (retour, retours) = channel::channel();
+        std::thread::spawn(move || travaille(recus, retour));
+        boucle
+            .insert_source(retours, |evenement, _, bureau| {
+                if let channel::Event::Msg(v) = evenement {
+                    bureau.sale |= bureau.rapides.recois(v);
+                }
+            })
+            .expect("réglages rapides");
+        // Les adresses et les câbles (RTMGRP_LINK), puis tous les appareils.
+        for (famille, groupes) in [(libc::NETLINK_ROUTE, 1), (libc::NETLINK_KOBJECT_UEVENT, 1)] {
+            let source = annonces(famille, groupes).map_err(|e| e.to_string()).and_then(|fd| {
+                let recoit = |_, fd: &mut NoIoDrop<OwnedFd>, bureau: &mut Bureau| {
+                    let mut t = [0u8; 8192];
+                    // SAFETY : recv n'écrit que dans ce tampon, dont on donne la taille.
+                    while unsafe { libc::recv(fd.as_fd().as_raw_fd(), t.as_mut_ptr().cast(), t.len(), 0) } > 0 {}
+                    bureau.rapides.dis(Ordre::Lis);
+                    Ok(PostAction::Continue)
+                };
+                boucle.insert_source(Generic::new(fd, Interest::READ, Mode::Level), recoit).map_err(|e| e.to_string())
+            });
+            if let Err(e) = source {
+                eprintln!("annonces du noyau : {e}");
+            }
+        }
+        Self {
+            v: Valeurs::default(),
+            ordres,
+            ouvre: Ressort::new(0.0),
+            appui: None,
+            montre: Quoi::Son,
+            vu: Ressort::new(0.0),
+            reste: 0.0,
+            tenue: None,
+            signes: None,
+            panneau: None,
+            soleil: None,
+            son: None,
+        }
+    }
+
+    fn dis(&self, o: Ordre) {
+        let _ = self.ordres.send(o);
+    }
+
+    fn recois(&mut self, mut v: Valeurs) -> bool {
+        // Pendant qu'on tient un curseur, c'est le doigt qui a raison.
+        match self.appui {
+            Some(Appui::Curseur(Quoi::Son)) => (v.son, v.muet) = (self.v.son, self.v.muet),
+            Some(Appui::Curseur(Quoi::Lumiere)) => v.lumiere = self.v.lumiere,
+            _ => {}
+        }
+        if v == self.v {
+            return false;
+        }
+        self.v = v;
+        self.oublie();
+        true
+    }
+
+    fn oublie(&mut self) {
+        (self.signes, self.panneau, self.soleil, self.son) = (None, None, None, None);
+    }
+
+    pub fn ouvert(&self) -> bool {
+        self.ouvre.but == 1.0
+    }
+
+    pub fn ouvre(&mut self, oui: bool) {
+        self.ouvre.va(oui as u8 as f64, if oui { OUVRE } else { ACCUEIL });
+        self.dis(Ordre::Ouvert(oui));
+        self.reste = 0.0;
+    }
+
+    fn valeur(&self, quoi: Quoi) -> Option<f64> {
+        match quoi {
+            Quoi::Son => self.v.son,
+            Quoi::Lumiere => self.v.lumiere,
+        }
+    }
+
+    /// Une touche de volume ou de luminosité est enfoncée.
+    pub fn touche(&mut self, quoi: Quoi, pas: f64) {
+        self.tenue = Some((quoi, pas, 0.45));
+        self.dis(Ordre::Pas(quoi, pas));
+        self.indique(quoi);
+    }
+
+    pub fn coupe(&mut self) {
+        self.dis(Ordre::Muet);
+        self.indique(Quoi::Son);
+    }
+
+    pub fn lache(&mut self) {
+        self.tenue = None;
+    }
+
+    fn indique(&mut self, quoi: Quoi) {
+        if self.valeur(quoi).is_some() && !self.ouvert() {
+            self.montre = quoi;
+            self.reste = 1.4;
+        }
+    }
+
+    pub fn avance(&mut self, dt: f64) -> bool {
+        if let Some((quoi, pas, reste)) = self.tenue.as_mut() {
+            *reste -= dt;
+            if *reste <= 0.0 {
+                *reste = 0.07;
+                let (quoi, pas) = (*quoi, *pas);
+                self.dis(Ordre::Pas(quoi, pas));
+                self.indique(quoi);
+            }
+        }
+        let vu = self.reste > 0.0;
+        self.reste -= dt;
+        if self.vu.but != vu as u8 as f64 {
+            self.vu.va(vu as u8 as f64, UI);
+        }
+        self.tenue.is_some() | vu | self.vu.avance(dt, 0.004) | self.ouvre.avance(dt, 0.002)
+    }
+
+    fn couleurs(&self) -> Couleurs {
+        // Les mêmes que preparer.sh.
+        if self.v.sombre {
+            Couleurs { blanc: 0x1d1d20, encre: 0xf2f4f8, encre2: 0xa3abba, creux: 0x29292e, creux2: 0x36363c, puce: 0x3d3d45 }
+        } else {
+            Couleurs { blanc: 0xffffff, encre: 0x10182a, encre2: 0x566178, creux: 0xf3f5f9, creux2: 0xe7ebf3, puce: 0xdde3ee }
+        }
+    }
+
+    fn plan(&self, ecran: Size<i32, Logical>) -> Plan {
+        let (x, y, dedans) = (ecran.w as f64 - 10.0 - LARGE, 42.0, LARGE - 2.0 * BORD);
+        let v = &self.v;
+        let genres: Vec<Genre> = [(Genre::Reseau, v.wifi.is_some() || v.fil), (Genre::Bluetooth, v.bluetooth.is_some()), (Genre::Parametres, true)].into_iter().filter(|g| g.1).map(|g| g.0).collect();
+        let n = genres.len();
+        let demi = (dedans - ECART) / 2.0;
+        let place = |(i, g): (usize, Genre)| {
+            // La dernière, seule sur sa ligne, la prend toute.
+            let l = if i + 1 == n && n % 2 == 1 { dedans } else { demi };
+            (g, cadre(x + BORD + (i % 2) as f64 * (demi + ECART), y + BORD + (i / 2) as f64 * (TUILE + ECART), l, TUILE))
+        };
+        let tuiles: Vec<_> = genres.into_iter().enumerate().map(place).collect();
+        let mut bas = y + BORD + n.div_ceil(2) as f64 * (TUILE + ECART) - ECART;
+        let mut curseurs = Vec::new();
+        for quoi in [Quoi::Lumiere, Quoi::Son] {
+            if self.valeur(quoi).is_some() {
+                curseurs.push((quoi, cadre(x + BORD, bas + 14.0, dedans, BARRE)));
+                bas += 14.0 + BARRE;
+            }
+        }
+        Plan { panneau: cadre(x, y, LARGE, bas + BORD - y), tuiles, curseurs }
+    }
+
+    fn svg_signes(&self) -> (String, u32) {
+        let (mut s, mut x) = (String::new(), 0.0);
+        let v = &self.v;
+        if v.wifi.is_some() || v.fil {
+            let relie = v.sans_fil || v.fil;
+            s += &trait_(if v.fil && !v.sans_fil { FIL } else { WIFI }, x, 3.0, 18.0, "#fff", if relie { 1.0 } else { 0.45 });
+            x += 26.0;
+        }
+        if v.muet {
+            s += &trait_(MUET, x, 3.0, 18.0, "#fff", 1.0);
+            x += 26.0;
+        }
+        if let Some((plein, branche)) = v.batterie {
+            let couleur = if branche { "#8dffb0" } else if plein <= 15 { "#ff8a80" } else { "#fff" };
+            let mots = format!("{plein} %");
+            let _ = write!(
+                s,
+                r##"<g transform="translate({x} 5.500)"><rect x=".9" y="1.400" width="19" height="10.200" rx="3.400" fill="none" stroke="#fff" stroke-width="1.500"/><path d="M22.400 5v3" stroke="#fff" stroke-width="1.700" stroke-linecap="round"/><rect x="3" y="3.500" width="{:.1}" height="6" rx="1.600" fill="{couleur}"/></g><text x="{}" y="16.700" font-size="13" font-weight="600" fill="#fff">{mots}</text>"##,
+                14.8 * (plein.min(100) as f64 / 100.0).max(0.12),
+                x + 28.0,
+            );
+            x += 28.0 + 7.8 * (mots.len() - 2) as f64 + 15.0 + 8.0;
+        }
+        let l = x.ceil() as u32;
+        (format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="24">{s}</svg>"#), l)
+    }
+
+    fn svg_panneau(&self, plan: &Plan) -> String {
+        let (k, v) = (self.couleurs(), &self.v);
+        let hex = |c: u32| format!("#{c:06x}");
+        let mut s = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}">"#, plan.panneau.size.w, plan.panneau.size.h);
+        for (genre, z) in &plan.tuiles {
+            let coin = z.loc - plan.panneau.loc;
+            let (icone, titre, detail, actif) = match genre {
+                Genre::Reseau if v.wifi.is_none() => (FIL, "Filaire", "Connecté".to_string(), true),
+                Genre::Reseau => {
+                    let detail = if v.wifi == Some(false) {
+                        "Désactivé".to_string()
+                    } else if v.sans_fil && !v.nom.is_empty() {
+                        v.nom.clone()
+                    } else {
+                        "Non connecté".to_string()
+                    };
+                    (WIFI, "Wi-Fi", detail, v.wifi == Some(true))
+                }
+                Genre::Bluetooth => (BLUETOOTH, "Bluetooth", (if v.bluetooth == Some(true) { "Activé" } else { "Désactivé" }).to_string(), v.bluetooth == Some(true)),
+                Genre::Parametres => (REGLAGES, "Paramètres", String::new(), false),
+            };
+            let appuyee = matches!(self.appui, Some(Appui::Tuile(g, _)) if g == *genre);
+            let _ = write!(
+                s,
+                r#"<rect x="{}" y="{}" width="{}" height="{TUILE}" rx="30" fill="{}"/><circle cx="{}" cy="{}" r="21" fill="{}"/>"#,
+                coin.x,
+                coin.y,
+                z.size.w,
+                hex(if appuyee { k.creux2 } else { k.creux }),
+                coin.x + 30.0,
+                coin.y + 30.0,
+                hex(if actif { BLEU } else { k.puce }),
+            );
+            let encre = hex(if actif { 0xffffff } else { k.encre });
+            s += &trait_(icone, coin.x + 20.0, coin.y + 20.0, 20.0, &encre, 1.0);
+            let ligne = |s: &mut String, y: f64, corps: u32, graisse: u32, couleur: u32, mots: &str| {
+                let _ = write!(s, r#"<text x="{}" y="{}" font-size="{corps}" font-weight="{graisse}" fill="{}">{}</text>"#, coin.x + 62.0, coin.y + y, hex(couleur), xml(mots));
+            };
+            ligne(&mut s, if detail.is_empty() { 35.0 } else { 27.0 }, 15, 600, k.encre, titre);
+            if !detail.is_empty() {
+                ligne(&mut s, 43.0, 12, 400, k.encre2, &coupe(&detail, if z.size.w > 200.0 { 40 } else { 15 }));
+            }
+        }
+        s + "</svg>"
+    }
+
+    /// Redessine ce qui a changé, juste avant l'image.
+    pub fn prepare(&mut self, p: &Pinceau, r: &mut GlesRenderer, ecran: Size<i32, Logical>) {
+        if self.signes.is_none() {
+            let (svg, l) = self.svg_signes();
+            self.signes = if l > 0 { p.svg(r, svg.as_bytes(), (l, 24)) } else { None };
+        }
+        if (self.ouvre.v > 0.0 || self.ouvert()) && self.panneau.is_none() {
+            let plan = self.plan(ecran);
+            self.panneau = p.svg(r, self.svg_panneau(&plan).as_bytes(), (plan.panneau.size.w as u32, plan.panneau.size.h as u32));
+        }
+        if self.son.is_none() {
+            let encre = format!("#{:06x}", self.couleurs().encre2);
+            let icone = |d| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">{}</svg>"#, trait_(d, 0.0, 0.0, 20.0, &encre, 1.0));
+            self.soleil = p.svg(r, icone(SOLEIL).as_bytes(), (20, 20));
+            self.son = p.svg(r, icone(if self.v.muet { MUET } else { SON }).as_bytes(), (20, 20));
+        }
+    }
+
+    /// Un curseur, dans son cadre. `t` pose chaque morceau à sa place dans l'animation, à l'échelle `e`.
+    fn curseur(&self, p: &Pinceau, quoi: Quoi, z: Cadre, t: &dyn Fn(Cadre) -> Cadre, e: f64, alpha: f64, m: &mut Vec<Morceau>) {
+        let k = self.couleurs();
+        let l = z.size.w - SIGNE;
+        let plein = BARRE + (l - BARRE) * self.valeur(quoi).unwrap_or(0.0).clamp(0.0, 1.0);
+        let x = z.loc.x + SIGNE;
+        let couleur = if quoi == Quoi::Son && self.v.muet { 0x8d99ad } else { BLEU };
+        for (c_, r, place) in [(0xffffff, 14.0, cadre(x + plein - 36.0, z.loc.y + 8.0, 28.0, 28.0)), (couleur, 22.0, cadre(x, z.loc.y, plein, BARRE)), (k.puce, 22.0, cadre(x, z.loc.y, l, BARRE))] {
+            m.push(p.tuile(t(place), &Tuile::unie(c(c_), (r * e) as f32), alpha));
+        }
+        if let Some(i) = if quoi == Quoi::Son { &self.son } else { &self.soleil } {
+            let place = t(cadre(z.loc.x, z.loc.y + 12.0, 20.0, 20.0));
+            m.push(p.image(i, place.loc, place.size, alpha));
+        }
+    }
+
+    fn fond(&self, p: &Pinceau, z: Cadre, rayon: f64, alpha: f64, m: &mut Vec<Morceau>) {
+        let blanc = c(self.couleurs().blanc);
+        m.push(p.tuile(z, &Tuile { haut: blanc, bas: blanc, rayon: rayon as f32, marge: 40.0, ombre: 0.26, lisere: 0.0 }, alpha));
+    }
+}
+
+impl Bureau {
+    /// La capsule : les signes, puis l'heure. Cachée sous une appli en plein écran.
+    fn capsule(&self) -> Option<Cadre> {
+        let heure = self.heure.as_ref()?.taille.w;
+        let signes = self.rapides.signes.as_ref().map_or(0.0, |s| s.taille.w);
+        let l = 12.0 + signes + heure + 12.0;
+        (!self.en_plein_ecran()).then(|| cadre(self.ecran.w as f64 - 8.0 - l, 4.0, l, 26.0))
+    }
+
+    /// L'endroit est à nous : l'appli dessous ne voit pas la souris.
+    pub fn rapides_sous(&self, pos: Point<f64, Logical>) -> bool {
+        self.rapides.appui.is_some() || self.capsule().is_some_and(|z| z.contains(pos)) || self.rapides.ouvert() && self.rapides.plan(self.ecran).panneau.contains(pos)
+    }
+
+    pub fn rapides_appuie(&mut self, pos: Point<f64, Logical>) -> bool {
+        let (dessus, ouvert) = (self.capsule().is_some_and(|z| z.contains(pos)), self.rapides.ouvert());
+        if !dessus && !ouvert {
+            return false;
+        }
+        let plan = self.rapides.plan(self.ecran);
+        let mut appui = Appui::Rien;
+        if dessus || !plan.panneau.contains(pos) {
+            self.rapides.ouvre(!ouvert);
+        } else if let Some((quoi, z)) = plan.curseurs.iter().find(|(_, z)| z.contains(pos)) {
+            appui = if pos.x > z.loc.x + SIGNE - 6.0 { Appui::Curseur(*quoi) } else if *quoi == Quoi::Son { Appui::Muet } else { Appui::Rien };
+        } else if let Some((genre, z)) = plan.tuiles.iter().find(|(_, z)| z.contains(pos)) {
+            appui = Appui::Tuile(*genre, pos.x < z.loc.x + 56.0);
+            self.rapides.panneau = None;
+        }
+        self.rapides.appui = Some(appui);
+        self.rapides_glisse(pos);
+        true
+    }
+
+    /// Le curseur suit la souris ou le doigt.
+    pub fn rapides_glisse(&mut self, pos: Point<f64, Logical>) {
+        let Some(Appui::Curseur(quoi)) = self.rapides.appui else { return };
+        let Some((_, z)) = self.rapides.plan(self.ecran).curseurs.into_iter().find(|(q, _)| *q == quoi) else { return };
+        let v = ((pos.x - z.loc.x - SIGNE - BARRE / 2.0) / (z.size.w - SIGNE - BARRE)).clamp(0.0, 1.0);
+        match quoi {
+            Quoi::Son => {
+                (self.rapides.v.son, self.rapides.v.muet) = (Some(v), false);
+                self.rapides.dis(Ordre::Regle(quoi, v));
+            }
+            Quoi::Lumiere => {
+                self.rapides.v.lumiere = Some(v.max(LUEUR));
+                self.rapides.dis(Ordre::Regle(quoi, v));
+            }
+        }
+        self.sale = true;
+    }
+
+    pub fn rapides_relache(&mut self, pos: Point<f64, Logical>) -> bool {
+        let Some(appui) = self.rapides.appui.take() else { return false };
+        let r = &mut self.rapides;
+        match appui {
+            Appui::Rien | Appui::Curseur(_) => {}
+            Appui::Muet => r.dis(Ordre::Muet),
+            Appui::Tuile(genre, rond) => {
+                r.panneau = None;
+                if !r.plan(self.ecran).tuiles.iter().any(|(g, z)| *g == genre && z.contains(pos)) {
+                    return true;
+                }
+                // Le rond change de couleur tout de suite ; le fil corrigera si la puce refuse.
+                match (genre, r.v.wifi, r.v.bluetooth) {
+                    (Genre::Reseau, Some(oui), _) if rond => {
+                        r.v.wifi = Some(!oui);
+                        r.dis(Ordre::Wifi(!oui));
+                    }
+                    (Genre::Bluetooth, _, Some(oui)) if rond => {
+                        r.v.bluetooth = Some(!oui);
+                        r.dis(Ordre::Bluetooth(!oui));
+                    }
+                    _ => {
+                        r.ouvre(false);
+                        match genre {
+                            Genre::Reseau => self.parametres("reseau"),
+                            Genre::Bluetooth => self.lance("gnome-control-center bluetooth"),
+                            Genre::Parametres => self.parametres(""),
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// L'indicateur, le panneau, puis la capsule : tout passe devant les fenêtres.
+    pub fn rapides_morceaux(&self, p: &Pinceau, m: &mut Vec<Morceau>) {
+        let r = &self.rapides;
+        if r.vu.v > 0.01 {
+            let v = r.vu.v;
+            let z = cadre((self.ecran.w as f64 - 320.0) / 2.0, 46.0 - 20.0 * (1.0 - v), 320.0, 60.0);
+            let alpha = v.clamp(0.0, 1.0);
+            r.curseur(p, r.montre, cadre(z.loc.x + 20.0, z.loc.y + 8.0, 292.0, BARRE), &|c| c, 1.0, alpha, m);
+            r.fond(p, z, 30.0, alpha, m);
+        }
+        if let Some(i) = r.panneau.as_ref().filter(|_| r.ouvre.v > 0.004) {
+            // Il sort de la capsule, et il y retourne.
+            let (plan, v) = (r.plan(self.ecran), r.ouvre.v);
+            let (z, e, alpha) = (plan.panneau, 0.7 + 0.3 * v, lisse(v, 0.0, 0.55));
+            let depart = Point::from((z.loc.x + z.size.w * 0.88, z.loc.y));
+            let t = |q: Cadre| cadre(depart.x + (q.loc.x - depart.x) * e, depart.y + (q.loc.y - depart.y) * e - 26.0 * (1.0 - v), q.size.w * e, q.size.h * e);
+            for (quoi, q) in &plan.curseurs {
+                r.curseur(p, *quoi, *q, &t, e, alpha, m);
+            }
+            m.push(p.image(i, t(z).loc, t(z).size, alpha));
+            r.fond(p, t(z), 32.0 * e, alpha, m);
+        }
+        if let (Some(z), Some(h)) = (self.capsule(), &self.heure) {
+            if let Some(s) = &r.signes {
+                m.push(p.image(s, (z.loc.x + 12.0, z.loc.y + 1.0).into(), s.taille, 1.0));
+            }
+            m.push(p.image(h, (z.loc.x + z.size.w - 12.0 - h.taille.w, z.loc.y + (z.size.h - h.taille.h) / 2.0).into(), h.taille, 1.0));
+            if r.ouvre.v > 0.01 {
+                m.push(p.tuile(z, &Tuile::unie([1.0; 4], 13.0), 0.24 * r.ouvre.v.min(1.0)));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    #[test]
+    fn on_lit_nmcli_et_wpctl() {
+        assert_eq!(reseau("ethernet:connected:Filaire\nwifi:disconnected:\nwifi:connected:Ma\\:Box\n"), "Ma:Box");
+        assert_eq!(reseau("wifi:unavailable:\n"), "");
+        assert_eq!(volume("Volume: 0.40 [MUTED]\n"), (Some(0.4), true));
+        assert_eq!(volume(""), (None, false));
+    }
+
+    #[test]
+    fn seule_la_derniere_valeur_d_un_curseur_compte() {
+        assert!(Ordre::Regle(Quoi::Son, 0.2).remplace(&Ordre::Regle(Quoi::Son, 0.1)));
+        assert!(!Ordre::Regle(Quoi::Son, 0.2).remplace(&Ordre::Regle(Quoi::Lumiere, 0.1)));
+        assert!(!Ordre::Pas(Quoi::Son, 0.05).remplace(&Ordre::Pas(Quoi::Son, 0.05)));
+        assert_eq!(coupe("un réseau au nom très long", 9), "un résea…");
+    }
+}

@@ -41,6 +41,7 @@ use crate::{
     dessin::{Dessin, Morceau, Pinceau, Tuile},
     dock::{Dock, FUITE},
     doigt::Doigt,
+    reglages::Rapides,
 };
 
 pub const BARRE: i32 = 34;
@@ -132,6 +133,7 @@ pub struct Bureau {
     pub dock: Dock,
     pub fond: Option<Dessin>,
     pub heure: Option<Dessin>,
+    pub rapides: Rapides,
     /// Quelque chose a changé à l'écran. Sinon, on ne redessine rien.
     pub sale: bool,
 
@@ -139,7 +141,7 @@ pub struct Bureau {
     pub session: Option<LibSeatSession>,
     /// Notre flèche. Sans elle, c'est l'autre bureau qui dessine la souris.
     pub fleche: Option<Dessin>,
-    /// « Quitter l'essai », en haut à droite, et s'il est en train d'être cliqué.
+    /// « Quitter l'essai », en haut au milieu, et s'il est en train d'être cliqué.
     pub sortie: Option<Dessin>,
     pub sortie_appuyee: bool,
     /// Le doigt posé sur le bureau lui-même, et si le dernier geste vient d'un doigt : la flèche se cache.
@@ -180,6 +182,7 @@ impl Bureau {
             dock: Dock::new(),
             fond: None,
             heure: None,
+            rapides: Rapides::new(&boucle.handle()),
             sale: true,
             session: None,
             fleche: None,
@@ -410,6 +413,18 @@ impl Bureau {
         }
     }
 
+    /// Une page de Paramètres. S'il est déjà ouvert, sa fenêtre passe devant.
+    pub fn parametres(&mut self, page: &str) {
+        self.lance(&format!("teraoctet-parametres {page}"));
+        let k = self.dock.trouve("org.teraoctet.Parametres");
+        let Some(i) = self.fens.iter().rposition(|f| f.icone == k && f.etat != Etat::Attend) else { return };
+        if self.fens[i].etat == Etat::Cachee || self.fens[i].vol.as_ref().is_some_and(Vol::rentre) {
+            self.ressort(i);
+        } else {
+            self.donne_la_main(Some(i));
+        }
+    }
+
     pub fn lance(&self, commande: &str) {
         // « & » : c'est le système qui devient responsable de l'appli, pas nous.
         let r = std::process::Command::new("sh").arg("-c").arg(format!("{commande} &")).env("WAYLAND_DISPLAY", &self.prise).env_remove("DISPLAY").status();
@@ -482,23 +497,18 @@ impl Bureau {
             }
             bouge |= a.appui.avance(dt, 0.002);
         }
-        bouge
+        bouge | self.rapides.avance(dt)
     }
 
     /// Tout ce qu'il y a à l'écran, de haut en bas.
     pub fn morceaux(&self, r: &mut GlesRenderer, p: &Pinceau) -> Vec<Morceau> {
         let mut m = Vec::new();
         self.souris(r, p, &mut m);
-        let plein = self.dessus().is_some_and(|i| self.fens[i].plein && self.fens[i].vol.is_none());
+        self.rapides_morceaux(p, &mut m);
         // Les fenêtres en vol passent devant le dock : elles entrent dans leur icône.
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
             if f.vol.as_ref().is_some_and(|v| v.t.but == 0.0 || v.t.v < 0.999) {
                 self.vol(r, p, f, &mut m);
-            }
-        }
-        if !plein {
-            if let Some(h) = &self.heure {
-                m.push(p.image(h, ((self.ecran.w as f64 - h.taille.w) / 2.0, 7.0).into(), h.taille, 1.0));
             }
         }
         if let (Some(z), Some(s)) = (self.zone_sortie(), &self.sortie) {
@@ -547,8 +557,11 @@ impl Bureau {
     /// Où est « Quitter l'essai ». Caché sous une appli en plein écran.
     pub fn zone_sortie(&self) -> Option<Rectangle<f64, Logical>> {
         let t = self.sortie.as_ref()?.taille;
-        let plein = self.dessus().is_some_and(|i| self.fens[i].plein && self.fens[i].vol.is_none());
-        (!plein).then(|| Rectangle::new((self.ecran.w as f64 - t.w - 32.0, 4.0).into(), (t.w + 24.0, 24.0).into()))
+        (!self.en_plein_ecran()).then(|| Rectangle::new(((self.ecran.w as f64 - t.w - 24.0) / 2.0, 4.0).into(), (t.w + 24.0, 24.0).into()))
+    }
+
+    pub fn en_plein_ecran(&self) -> bool {
+        self.dessus().is_some_and(|i| self.fens[i].plein && self.fens[i].vol.is_none())
     }
 
     /// La souris : le dessin que l'appli demande, ou notre flèche.
