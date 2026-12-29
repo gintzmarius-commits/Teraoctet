@@ -32,12 +32,13 @@ impl Tourne {
             self.voile.va(1.0, (0.18, 1.0));
         }
         let bouge = self.voile.avance(dt, 0.004);
-        if self.voulu != self.fait && self.voile.v > 0.98 {
-            (self.fait, self.reste) = (self.voulu, POSE);
-        } else if self.reste > 0.0 {
+        if self.voulu == self.fait {
             self.reste -= dt;
-        } else if self.voulu == self.fait {
-            self.voile.va(0.0, ACCUEIL);
+            if self.reste <= 0.0 {
+                self.voile.va(0.0, ACCUEIL);
+            }
+        } else if self.voile.v > 0.98 {
+            (self.fait, self.reste) = (self.voulu, POSE);
         }
         bouge || self.reste > 0.0 || self.voulu != self.fait || self.voile.v != self.voile.but
     }

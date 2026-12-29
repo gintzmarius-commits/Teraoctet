@@ -19,7 +19,7 @@ use crate::{
     bus::{Annonce, Bus, Demande},
     dessin::{largeur, xml, Dessin, Pinceau},
     etat::Bureau,
-    reglages::{cadre, hex, trait_, verrou_permis, Cadre, Couleurs, BLEU, LARGE},
+    reglages::{cadre, hex, trait_, verrou_permis, Cadre, Couleurs, LARGE},
 };
 
 const CLOCHE: &str = "M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4";
