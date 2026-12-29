@@ -308,6 +308,7 @@ export class Dock {
     constructor({tiroir}) {
         this.par = new Map();
         this.lances = new Set();
+        this.retours = new Map();
         this.ordre = [];
         this.panneau = false;
         this.montre = false;
@@ -331,7 +332,7 @@ export class Dock {
             this.corps.add_child(a);
         this.bulle = new St.Label({style_class: 'teraoctet-bulle', opacity: 0, visible: false});
 
-        Main.layoutManager.addChrome(this.acteur, {affectsInputRegion: false, affectsStruts: false, trackFullscreen: true});
+        Main.layoutManager.addChrome(this.acteur, {affectsInputRegion: false, affectsStruts: false, trackFullscreen: false});
         Main.layoutManager.trackChrome(this.verre, {affectsInputRegion: true, trackFullscreen: false});
         // Fine bande au bas de l'écran : la souris y rappelle le dock.
         this.seuil = new St.Widget({reactive: true, visible: false});
@@ -689,7 +690,7 @@ export class Dock {
         this.bloque = Main.sessionMode.isLocked || Main.sessionMode.currentMode !== 'user';
         const fs = this._fenetres(), dessus = fs.at(-1);
         const e = this.ecran, robot = !!dessus && android(dessus), trop = !!dessus && cadre(dessus).height > this.haut - e.y - Main.panel.height;
-        const plein = robot ? trop : !!dessus && (dessus.maximized_vertically && dessus.maximized_horizontally || dessus.is_fullscreen());
+        const plein = robot ? trop : Main.layoutManager.primaryMonitor.inFullscreen || !!dessus && (dessus.maximized_vertically && dessus.maximized_horizontally || dessus.is_fullscreen());
         // Android bouge ses fenêtres sans prévenir le bureau : tant que l'une d'elles est devant, on regarde nous-mêmes.
         if (robot)
             this._guet ||= GLib.timeout_add(GLib.PRIORITY_LOW, 700, () => {
@@ -700,8 +701,9 @@ export class Dock {
         // Petit écran : une fenêtre trop haute pour tenir au-dessus du dock compte comme un plein écran,
         // sinon il couvre ses boutons.
         this.plein = plein || e.height < 1000 * this.S && trop;
-        const cache = this.plein && !this.montre && !this.panneau;
-        this.anY.va({y: cache ? FUITE * this.S : 0}, vie().ui);
+        const cache = this.plein && !this.montre && !this.panneau && !this.retours.size;
+        // Pour accueillir une fenêtre, il doit être là avant elle.
+        this.anY.va({y: cache ? FUITE * this.S : 0}, this.retours.size ? [.26, 1] : vie().ui);
         this.anY.dessin(this.anY.s);
         this.seuil.visible = cache && !this.bloque;
         this._surveille(this.plein && this.montre);
@@ -746,6 +748,25 @@ export class Dock {
         p.set_pivot_point(.5, .5);
         p.scale_x = borne(s.op.v, 0, 1);
         p.opacity = 255 * borne(s.op.v, 0, 1);
+    }
+
+    // Une fenêtre rentre dans son icône : le dock sort pour l'accueillir, même devant un plein écran.
+    accueille(vol) {
+        if (this.retours.get(vol))
+            GLib.source_remove(this.retours.get(vol));
+        this.retours.set(vol, 0);
+        this.maj();
+    }
+
+    // Elle est posée : il reste un instant, puis se cache s'il y a toujours un plein écran.
+    raccompagne(vol) {
+        if (this.retours.get(vol) !== 0)
+            return;
+        this.retours.set(vol, GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {
+            this.retours.delete(vol);
+            this.maj();
+            return GLib.SOURCE_REMOVE;
+        }));
     }
 
     _rappelle() {
@@ -795,6 +816,11 @@ export class Dock {
             GLib.source_remove(this._sortie);
         if (this._guet)
             GLib.source_remove(this._guet);
+        for (const id of this.retours.values()) {
+            if (id)
+                GLib.source_remove(id);
+        }
+        this.retours.clear();
         for (const i of this._tous())
             i.detruit();
         for (const a of [this.anL, this.anY, this.anP])

@@ -12,6 +12,10 @@ QScrollArea > QWidget > QWidget { background-color: #FFFFFF; }
 #ChoicePage Calamares--Widgets--ClickableLabel:hover { background-color: #E7EBF3; }
 QToolTip { background: #FFFFFF; color: #10182A; border: 1px solid #E9EDF3; border-radius: 12px; padding: 6px 12px; }
 QDialog, QMessageBox { background-color: #FFFFFF; }
+QDialogButtonBox { dialogbuttonbox-buttons-have-icons: 0; }
+QTextBrowser, QPlainTextEdit { background-color: #F3F5F9; border: none; border-radius: 16px; padding: 12px; }
+#ErrorDialog { min-width: 560px; }
+#headingLabel { font-size: 20px; }
 
 QPushButton { background-color: #E6EFFF; color: #0D4FCE; border: none; border-radius: 19px; min-height: 38px; padding: 0 20px; font-weight: 600; }
 QPushButton:hover { background-color: #D8E6FF; }

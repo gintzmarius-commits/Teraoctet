@@ -58,6 +58,13 @@ update-desktop-database -q /usr/share/applications || true
 sed -i 's/^branding:.*/branding: teraoctet/; s/^\( *- \)\(welcome\|locale\|keyboard\|users\|summary\|finished\)$/\1\2q/' /etc/calamares/settings.conf
 grep -q '^branding: teraoctet' /etc/calamares/settings.conf
 test "$(grep -c '^ *- [a-z]*q$' /etc/calamares/settings.conf)" = 9
+# Un controle avant la copie, et un apres.
+grep -q teraoctet-disque /etc/calamares/settings.conf || sed -i 's/^\( *- \)mount$/\1teraoctet-disque\n&/; s/^\( *- \)unpackfs$/&\n\1teraoctet-disque/' /etc/calamares/settings.conf
+test "$(grep -c teraoctet-disque /etc/calamares/settings.conf)" = 2
+python3 $T/icones-installeur.py
+# Ses messages d'erreur n'ont pas de fenetre parente : le style doit venir de la commande.
+sed -i 's|^pkexec calamares$|pkexec calamares -stylesheet=/etc/calamares/branding/teraoctet/stylesheet.qss|' /usr/bin/calamares-install-debian
+grep -q -- -stylesheet= /usr/bin/calamares-install-debian
 
 python3 $T/claviers.py
 # Ce lanceur pose une icone inutile dans un dossier "Desktop", en double de "Bureau".

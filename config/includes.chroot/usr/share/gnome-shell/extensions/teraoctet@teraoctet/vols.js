@@ -480,6 +480,7 @@ class Vol {
     }
 
     _sort(neuve, depuis) {
+        this.vols.dock.raccompagne(this);
         const p = vie().close, B = this.but(), a = this.icone.an, S = this.S;
         const I = this.I = {...depuis ?? this.icone.rect(), r: this.arrondi()};
         const trajet = depuis || this.vide || this.colle ? 'place' : reglages.settings.get_string('trajet');
@@ -571,6 +572,7 @@ class Vol {
     }
 
     _rentre() {
+        this.vols.dock.accueille(this);
         const p = vie().close, a = this.icone.an, S = this.S;
         const I = this.I = {...this.icone.rect(), r: this.arrondi()};
         const net = this.an.s.w.v > this.W * .9 && !this.vide;
@@ -671,6 +673,7 @@ class Vol {
 
     finit() {
         this.vols.oublie(this);
+        this.vols.dock.raccompagne(this);
         this.an.arrete();
         this.voile?.arrete();
         this.guet = null;

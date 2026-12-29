@@ -1,0 +1,6 @@
+# Lance deux fois : avant la copie (la partition convient-elle ?), puis apres (tout est-il arrive ?).
+---
+type:      "job"
+name:      "teraoctet-disque"
+interface: "python"
+script:    "main.py"
