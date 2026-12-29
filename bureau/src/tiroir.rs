@@ -8,7 +8,7 @@ use smithay::{
 };
 
 use crate::{
-    anim::{Ressort, ACCUEIL, OUVRE, UI},
+    anim::{self, Ressort, ACCUEIL, OUVRE, UI},
     applis::{simple, Nouvelles},
     dessin::{largeur, xml, Dessin, Morceau, Pinceau, Tuile},
     dock::{c, Dock, APPLIS},
@@ -192,6 +192,13 @@ impl Bureau {
         // Les icônes du panneau attendent qu'on l'ouvre : rien à redessiner pour elles.
         self.sale |= n.liste.is_some() || self.tiroir.vue.v > 0.0;
         let liste = n.liste.is_some();
+        if let Some(l) = &n.liste {
+            anim::caractere(l.aspect.caractere);
+            if l.aspect.fond != self.image {
+                (self.image, self.fond, self.affichage.revoir) = (l.aspect.fond.clone(), None, true);
+                self.autres.iter_mut().for_each(|a| a.echelle = 0.0); // À refaire aussi.
+            }
+        }
         self.dock.recoit(n);
         if liste && self.tiroir.ouvert() {
             self.tiroir.change(&self.dock);
@@ -488,7 +495,7 @@ mod essais {
     fn on_cherche_par_le_nom_d_abord() {
         let fiches = [("a", "Notes", "notes ecrire"), ("b", "Écran", "ecran image"), ("c", "Bloc-notes", "bloc-notes"), ("d", "Photos", "photos ecran")].map(|(id, nom, texte)| Fiche { id: id.into(), nom: nom.into(), texte: texte.into(), montree: true, ..Default::default() });
         let mut d = Dock::new();
-        d.recoit(Nouvelles { liste: Some(Liste { fiches: fiches.into(), favoris: vec![], theme: "Teraoctet".into(), taille: 1.0 }), images: vec![] });
+        d.recoit(Nouvelles { liste: Some(Liste { fiches: fiches.into(), favoris: vec![], theme: "Teraoctet".into(), aspect: Default::default() }), images: vec![] });
         let noms = |q: &str| trouvees(&d, q).into_iter().map(|k| d.applis[k].fiche.nom.as_str()).collect::<Vec<_>>();
         assert_eq!(noms(" no"), ["Notes", "Bloc-notes"]);
         assert_eq!(noms("ÉCR"), ["Écran", "Notes", "Photos"]);

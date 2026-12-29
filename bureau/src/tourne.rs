@@ -63,7 +63,7 @@ fn sens(mots: &str) -> Option<Transform> {
 
 /// Le milieu d'une fenêtre reste au même endroit de l'écran, et elle tient dedans.
 fn place(p: Point<i32, Logical>, t: Size<i32, Logical>, avant: Size<i32, Logical>, ecran: Size<i32, Logical>) -> Point<i32, Logical> {
-    let axe = |p: i32, t: i32, avant: i32, ecran: i32, haut: i32| ((p + t / 2) * ecran / avant.max(1) - t / 2).min(ecran - t).max(haut);
+    let axe = |p: i32, t: i32, avant: i32, ecran: i32, haut: i32| (((p + t / 2) as f64 * ecran as f64 / avant.max(1) as f64).round() as i32 - t / 2).min(ecran - t).max(haut);
     (axe(p.x, t.w, avant.w, ecran.w, 0), axe(p.y, t.h, avant.h, ecran.h, BARRE)).into()
 }
 

@@ -7,7 +7,7 @@ use std::{
     fs,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::ffi::OsStrExt,
+        unix::ffi::{OsStrExt, OsStringExt},
     },
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -21,11 +21,13 @@ use smithay::reexports::calloop::{
 };
 
 use crate::{
+    anim,
     dessin::{dessine, largeur, options, xml, Pixels},
     dock::c,
     etat::Bureau,
     notifs::tient,
     reglages::{cadre, dit, dossier_dconf, Cadre},
+    FOND,
 };
 
 const ICONES: &str = "/usr/share/icons";
@@ -65,9 +67,85 @@ pub struct Image {
 pub struct Liste {
     pub fiches: Vec<Fiche>,
     pub favoris: Vec<String>,
-    /// La forme des icônes, et la taille du dock.
+    /// La forme des icônes.
     pub theme: String,
+    pub aspect: Aspect,
+}
+
+/// Ce qui montre l'appli en cours, et celles qui sont ouvertes.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Temoin {
+    /// Une barre glisse sous l'appli en cours, un point sous les autres.
+    Barre,
+    Point,
+    /// Une plaque derrière l'appli en cours.
+    Socle,
+}
+
+/// Ce qu'on choisit dans Paramètres pour le fond d'écran, le dock et les mouvements.
+#[derive(Clone, PartialEq)]
+pub struct Aspect {
+    pub fond: String,
     pub taille: f64,
+    /// Ce que le dock ajoute de blanc à ce qu'il y a derrière lui.
+    pub verre: f32,
+    pub temoin: Temoin,
+    pub caractere: u8,
+}
+
+impl Default for Aspect {
+    fn default() -> Self {
+        Self { fond: FOND.into(), taille: 1.0, verre: 0.11, temoin: Temoin::Barre, caractere: anim::FLUIDE }
+    }
+}
+
+impl Aspect {
+    /// `regles` : la réponse de « gsettings list-recursively org.teraoctet ».
+    fn lis(regles: &str, fond: String, anime: bool) -> Self {
+        let lu = |cle: &str| regles.lines().filter_map(|l| l.trim().split_once(' ')?.1.split_once(' ')).find(|(c, _)| *c == cle).map_or("", |(_, v)| v.trim_matches('\''));
+        Self {
+            fond,
+            taille: match lu("dock") {
+                "petit" => 0.85,
+                "grand" => 1.2,
+                _ => 1.0,
+            },
+            verre: match lu("verre") {
+                "verre" => 0.2,
+                "givre" => 0.45,
+                _ => 0.11,
+            },
+            temoin: match lu("temoin") {
+                "point" => Temoin::Point,
+                "socle" => Temoin::Socle,
+                _ => Temoin::Barre,
+            },
+            caractere: match lu("caractere") {
+                _ if !anime => anim::COUPE,
+                "calme" => anim::CALME,
+                "rebond" => anim::REBOND,
+                _ => anim::FLUIDE,
+            },
+        }
+    }
+}
+
+/// « 'file:///home/toi/Images/La%20mer.jpg' » : le chemin du fichier.
+fn chemin(uri: &str) -> Option<PathBuf> {
+    let mut reste = uri.trim().trim_matches('\'').strip_prefix("file://")?.bytes();
+    let mut lu = Vec::new();
+    while let Some(o) = reste.next() {
+        let code = |r: &mut std::str::Bytes| u8::from_str_radix(&format!("{}{}", r.next()? as char, r.next()? as char), 16).ok();
+        lu.push(if o == b'%' { code(&mut reste)? } else { o });
+    }
+    Some(PathBuf::from(std::ffi::OsString::from_vec(lu)))
+}
+
+/// Le fond d'écran choisi, clair ou sombre. Une image partie, sur une clé USB par exemple : le nôtre.
+pub fn fond_choisi() -> String {
+    let sombre = dit("gsettings", &["get", "org.gnome.desktop.interface", "color-scheme"]).contains("dark");
+    let uri = dit("gsettings", &["get", "org.gnome.desktop.background", if sombre { "picture-uri-dark" } else { "picture-uri" }]);
+    chemin(&uri).filter(|c| c.is_file()).and_then(|c| c.into_os_string().into_string().ok()).unwrap_or_else(|| FOND.into())
 }
 
 #[derive(Default)]
@@ -297,20 +375,16 @@ fn etiquette(nom: &str, corps: u32, large: f64, encre: &str, e: f64, o: &Options
 
 // --- Le fil ---
 
-/// Les applis du dock, la forme des icônes et la taille du dock, choisies dans Paramètres.
-fn regle() -> (Vec<String>, String, f64) {
+/// Les applis du dock, la forme des icônes et l'aspect du bureau, choisis dans Paramètres.
+fn regle() -> (Vec<String>, String, Aspect) {
     let lu = |s, cle| dit("gsettings", &["get", s, cle]);
     let favoris = lu("org.gnome.shell", "favorite-apps").split('\'').skip(1).step_by(2).filter_map(|f| f.strip_suffix(".desktop")).map(String::from).collect();
     let mut theme = lu("org.gnome.desktop.interface", "icon-theme").trim().trim_matches('\'').to_string();
     if !Path::new(ICONES).join(&theme).join("scalable/apps/teraoctet-carreau.svg").exists() {
         theme = "Teraoctet".into();
     }
-    let taille = match lu("org.teraoctet", "dock").trim().trim_matches('\'') {
-        "petit" => 0.85,
-        "grand" => 1.2,
-        _ => 1.0,
-    };
-    (favoris, theme, taille)
+    let anime = lu("org.gnome.desktop.interface", "enable-animations").trim() != "false";
+    (favoris, theme, Aspect::lis(&dit("gsettings", &["list-recursively", "org.teraoctet"]), fond_choisi(), anime))
 }
 
 /// « ['a.desktop', 'b.desktop'] » : celles qu'on garde, puis celles d'avant qu'on ne connaît pas (une clé USB retirée, par exemple).
@@ -378,13 +452,13 @@ fn travaille(dis: &Sender<Nouvelles>, o: &Options, e: f64, corps: u32, large: f6
             regarde(g);
         }
         let fiches = lis();
-        let (mut favoris, theme, taille) = regle();
+        let (mut favoris, theme, aspect) = regle();
         favoris.retain(|f| fiches.iter().any(|x| &x.id == f));
         let du_dock = favoris.iter().filter_map(|f| fiches.iter().find(|x| &x.id == f));
         let mut a_faire: Vec<(String, String, String)> = SPECIALES.iter().map(|s| (s.0.into(), s.0.into(), String::new())).collect();
         a_faire.extend(du_dock.chain(fiches.iter().filter(|f| f.montree)).map(|f| (f.id.clone(), f.icone.clone(), f.nom.clone())));
         let premieres = SPECIALES.len() + favoris.len();
-        let liste = Liste { fiches, favoris, theme: theme.clone(), taille };
+        let liste = Liste { fiches, favoris, theme: theme.clone(), aspect };
         let mut n = Nouvelles::default();
         if avant.as_ref() != Some(&liste) {
             n.liste = Some(liste.clone());
@@ -455,6 +529,16 @@ mod essais {
         assert_eq!(f.commande, r"cd '/opt/l'\''appli' && kgx -- rien-du-tout");
         assert!(!f.montree, "son programme n'existe pas");
         assert_eq!(programme("\"/opt/Mon Appli/x\" --a"), "/opt/Mon Appli/x");
+    }
+
+    #[test]
+    fn on_suit_les_reglages() {
+        let a = Aspect::lis("org.teraoctet dock 'petit'\norg.teraoctet coins 22\norg.teraoctet verre 'givre'\norg.teraoctet temoin 'socle'\norg.teraoctet caractere 'rebond'\n", "x".into(), true);
+        assert_eq!((a.taille, a.verre, a.temoin == Temoin::Socle, a.caractere), (0.85, 0.45, true, anim::REBOND));
+        assert!(Aspect::lis("", FOND.into(), true) == Aspect::default());
+        assert_eq!(Aspect::lis("org.teraoctet caractere 'calme'", "x".into(), false).caractere, anim::COUPE);
+        assert_eq!(chemin("'file:///home/toi/La%20mer%20%C3%A9t%C3%A9.jpg'\n"), Some("/home/toi/La mer été.jpg".into()));
+        assert_eq!((chemin("''"), chemin("'file:///a%2'")), (None, None));
     }
 
     #[test]

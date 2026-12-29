@@ -51,6 +51,7 @@ use smithay::{
 
 use etat::Bureau;
 
+/// Notre fond d'écran, quand on n'en a pas choisi d'autre.
 const FOND: &str = "/usr/share/backgrounds/teraoctet/aube.jpg";
 
 fn maintenant() -> libc::tm {
@@ -97,9 +98,12 @@ impl Peintre {
         // Après un repos, la première image repart de zéro : pas de saut.
         let dt = self.avant.map_or(1.0 / 60.0, |a| (maintenant - a).as_secs_f64().min(0.034));
         let ecran = taille.to_f64().to_logical(bureau.agrandi).to_i32_round();
-        if bureau.fond.is_none() || bureau.ecran != ecran {
+        if bureau.ecran != ecran {
             bureau.change_ecran(ecran);
-            bureau.fond = self.pinceau.fond(carte, FOND, (ecran.w.max(1) as u32, ecran.h.max(1) as u32));
+            bureau.fond = None;
+        }
+        if bureau.fond.is_none() {
+            bureau.fond = self.pinceau.fond(carte, &bureau.image, (ecran.w.max(1) as u32, ecran.h.max(1) as u32));
         }
         if self.applis.is_none() {
             let (corps, large) = tiroir::nom(ecran);

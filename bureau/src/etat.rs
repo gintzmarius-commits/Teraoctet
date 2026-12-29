@@ -200,6 +200,8 @@ pub struct Bureau {
     pub jeton_x11: Option<RegistrationToken>,
     /// La touche Super est enfoncée, et rien d'autre depuis : la relâcher ouvre toutes les applis.
     pub super_seul: bool,
+    /// Le fond d'écran : son fichier, et son dessin.
+    pub image: String,
     pub fond: Option<Dessin>,
     pub heure: Option<Dessin>,
     pub rapides: Rapides,
@@ -296,6 +298,7 @@ impl Bureau {
             x11: None,
             jeton_x11: None,
             super_seul: false,
+            image: crate::applis::fond_choisi(),
             fond: None,
             heure: None,
             rapides: Rapides::new(&boucle.handle()),

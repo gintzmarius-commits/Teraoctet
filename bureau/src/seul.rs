@@ -210,7 +210,7 @@ impl Machine {
             Role::Autre => {
                 e.pinceau = self.peintre.pinceau.pour(p.echelle);
                 if bureau.autres.iter().any(|a| a.sortie == e.sortie && (a.zone.size, a.echelle) != (taille, p.echelle)) {
-                    let fond = e.pinceau.fond(&mut carte, crate::FOND, (taille.w as u32, taille.h as u32));
+                    let fond = e.pinceau.fond(&mut carte, &bureau.image, (taille.w as u32, taille.h as u32));
                     bureau.change_autre(&e.sortie, taille, p.echelle, fond);
                 }
             }

@@ -6,7 +6,7 @@ use smithay::{
 
 use crate::{
     anim::{Ressort, ACCUEIL, UI},
-    applis::{self, avec_ombre, icone, Fiche, Image, Nouvelles, SPECIALES},
+    applis::{self, avec_ombre, icone, Aspect, Fiche, Image, Nouvelles, Temoin, SPECIALES},
     dessin::{largeur, xml, Dessin, Morceau, Pinceau, Tuile},
     reglages::{cadre, hex, Cadre, Couleurs},
 };
@@ -89,7 +89,7 @@ pub struct Dock {
     theme: String,
     ecran: Size<i32, Logical>,
     /// La taille choisie dans Paramètres, puis celle qu'il a vraiment.
-    reglage: f64,
+    aspect: Aspect,
     u: f64,
     large: Ressort,
     /// 0 = sorti, FUITE = caché sous l'écran.
@@ -116,7 +116,7 @@ impl Dock {
             pret: false,
             theme: "Teraoctet".into(),
             ecran: (0, 0).into(),
-            reglage: 1.0,
+            aspect: Aspect::default(),
             u: 0.0,
             large: Ressort::new(0.0),
             y: Ressort::new(FUITE),
@@ -145,7 +145,7 @@ impl Dock {
             }
         }
         self.favoris = l.favoris.iter().filter_map(|id| self.applis.iter().position(|a| &a.fiche.id == id)).collect();
-        (self.theme, self.reglage, self.pret) = (l.theme, l.taille, true);
+        (self.theme, self.aspect, self.pret) = (l.theme, l.aspect, true);
     }
 
     /// L'appli qui se présente sous ce nom.
@@ -238,7 +238,7 @@ impl Dock {
         let n = ordre.len();
         let long = 2.0 * COTE + n as f64 * (IC + ECART) + SEP;
         // Sur un petit écran, il rétrécit plus vite que l'écran ; et il ne dépasse jamais. Même calcul que `range` dans dock.js.
-        let voulue = (1.0 - 1.5 * (1.0 - self.ecran.w.min(self.ecran.h) as f64 / 1080.0)).clamp(0.72, 1.0) * self.reglage;
+        let voulue = (1.0 - 1.5 * (1.0 - self.ecran.w.min(self.ecran.h) as f64 / 1080.0)).clamp(0.72, 1.0) * self.aspect.taille;
         let u = voulue.min((self.ecran.w as f64 - 2.0 * MARGE) / long);
         let neuf = u != self.u;
         if !neuf && ordre == self.ordre {
@@ -334,7 +334,8 @@ impl Dock {
             }
             self.barre.0.va(x, UI);
         }
-        self.barre.1.va(active.is_some() as u8 as f64, UI);
+        self.barre.1.va((active.is_some() && self.aspect.temoin != Temoin::Point) as u8 as f64, UI);
+        let temoin = self.aspect.temoin;
         let mut bouge = self.barre.0.avance(dt, 0.3) | self.barre.1.avance(dt, 0.004) | self.large.avance(dt, 0.3) | self.bulle.1.avance(dt, 0.004);
         for (k, a) in self.applis.iter_mut().enumerate().filter(|(_, a)| a.en.v != 0.0 || a.en.but != 0.0) {
             let (ouverte, en_vol) = (ouverte(k), en_vol(k));
@@ -351,7 +352,13 @@ impl Dock {
                 }
                 bouge = true;
             }
-            for (r, but) in [(&mut a.temoin, ((ouverte || a.attend > 0.0) && active != Some(k)) as u8 as f64), (&mut a.presente, !en_vol as u8 as f64)] {
+            let point = match temoin {
+                _ if !ouverte && a.attend == 0.0 => 0.0,
+                Temoin::Barre => (active != Some(k)) as u8 as f64,
+                Temoin::Point => if active == Some(k) { 1.4 } else { 0.8 },
+                Temoin::Socle => 1.0,
+            };
+            for (r, but) in [(&mut a.temoin, point), (&mut a.presente, !en_vol as u8 as f64)] {
                 if r.but != but {
                     r.va(but, UI);
                 }
@@ -386,14 +393,14 @@ impl Dock {
             m.push(p.tuile(b, &Tuile { haut: blanc, bas: blanc, rayon: 15.0, marge: 24.0, ombre: 0.2, lisere: 0.0 }, vue));
         }
         let (x, vue) = (&self.barre.0, self.barre.1.v.clamp(0.0, 1.0));
-        if vue > 0.01 {
+        if vue > 0.01 && self.aspect.temoin == Temoin::Barre {
             let l = (20.0 + (x.vitesse.abs() * 0.035).min(34.0)) * vue * u;
             m.push(p.tuile(cadre(z.loc.x + x.v - l / 2.0, z.loc.y + 70.0 * u, l, 6.0 * u), &TEMOIN, vue));
         }
         for (k, a) in self.applis.iter().enumerate().filter(|(_, a)| a.en.v > 0.01) {
             let i = self.icone_en(l, a.x.v, self.y.v);
             if a.temoin.v > 0.01 {
-                let d = 6.0 * u * a.temoin.v.min(1.0) * a.en.v.min(1.0);
+                let d = 6.0 * u * a.temoin.v.min(1.4) * a.en.v.min(1.0);
                 m.push(p.tuile(cadre(i.loc.x + (ic - d) / 2.0, i.loc.y + ic + 8.0 * u - d / 2.0, d, d), &TEMOIN, a.temoin.v.min(1.0)));
             }
             if a.presente.v > 0.01 {
@@ -402,10 +409,15 @@ impl Dock {
                 m.extend(self.icone(p, k, cadre(i.loc.x + d, i.loc.y + d - LEVE * a.survol.v, cote, cote), None, a.presente.v.clamp(0.0, 1.0)));
             }
         }
+        if vue > 0.01 && self.aspect.temoin == Temoin::Socle {
+            let l = 66.0 * u * vue;
+            m.push(p.tuile(cadre(z.loc.x + x.v - l / 2.0, z.loc.y + 5.0 * u, l, 66.0 * u), &Tuile { lisere: 0.36, ..Tuile::unie([1.0, 1.0, 1.0, 0.32], (23.0 * u) as f32) }, vue));
+        }
         // Le trait qui sépare les applis du reste.
         let x = z.loc.x + self.applis[APPLIS].x.v - (SEP + ECART - 2.0) * u;
         m.push(p.tuile(cadre(x, z.loc.y + (HAUT + 6.0) * u, (1.5 * u).max(1.0), (IC - 12.0) * u), &Tuile::unie([1.0; 4], 0.0), 0.42));
-        m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, 0.2], bas: [1.0, 1.0, 1.0, 0.11], rayon: 30.0 * u as f32, marge: 38.0, ombre: 0.22, lisere: 0.45 }, 1.0));
+        let verre = self.aspect.verre;
+        m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, verre + 0.09], bas: [1.0, 1.0, 1.0, verre], rayon: 30.0 * u as f32, marge: 38.0, ombre: 0.22, lisere: 0.45 }, 1.0));
     }
 }
 
@@ -416,7 +428,7 @@ mod essais {
 
     fn liste(ids: &[&str], favoris: &[&str]) -> Nouvelles {
         let fiches = ids.iter().map(|id| Fiche { id: id.to_string(), nom: id.to_string(), montree: true, ..Default::default() }).collect();
-        Nouvelles { liste: Some(Liste { fiches, favoris: favoris.iter().map(|f| f.to_string()).collect(), theme: "Teraoctet".into(), taille: 1.0 }), images: Vec::new() }
+        Nouvelles { liste: Some(Liste { fiches, favoris: favoris.iter().map(|f| f.to_string()).collect(), theme: "Teraoctet".into(), aspect: Aspect::default() }), images: Vec::new() }
     }
 
     #[test]

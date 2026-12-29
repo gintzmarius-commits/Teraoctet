@@ -250,8 +250,13 @@ impl Pinceau {
 
     /// Le fond remplit l'écran sans être déformé.
     pub fn fond(&self, r: &mut GlesRenderer, chemin: &str, (l, h): (u32, u32)) -> Option<Dessin> {
-        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}"><image href="{}" width="{l}" height="{h}" preserveAspectRatio="xMidYMid slice"/></svg>"#, xml(chemin));
-        self.svg(r, svg.as_bytes(), (l, h))
+        let svg = |chemin| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}"><image href="{}" width="{l}" height="{h}" preserveAspectRatio="xMidYMid slice"/></svg>"#, xml(chemin));
+        let mut choisi = svg(chemin);
+        // Une image qu'on ne sait pas lire : la nôtre.
+        if !usvg::Tree::from_data(choisi.as_bytes(), &self.options).is_ok_and(|a| !a.root().children().is_empty()) {
+            choisi = svg(crate::FOND);
+        }
+        self.svg(r, choisi.as_bytes(), (l, h))
     }
 
     pub fn texte(&self, r: &mut GlesRenderer, mots: &str, corps: u32, encre: u32) -> Option<Dessin> {

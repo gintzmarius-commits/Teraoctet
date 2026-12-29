@@ -199,6 +199,17 @@ exige("repos, toutes les fenetres", vm.sh(REPOS, 60), "CPU-REPOS"); vm.touches("
 i = Image.open(SORTIE / "j7-fini.png").convert("RGB"); vert = next(((x, y) for y in range(40, 980, 2) for x in range(100, 1800, 2) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), (40, 201, 64))) < 6), (0, 0)); note("le bouton vert", str(vert))
 vm.clic(vert[0] + 3, vert[1] + 3); time.sleep(2.5); vm.souris(300, 600); time.sleep(.5); vm.capture("j8-agrandie"); exige("agrandie, la barre devient blanche", f"barre {min(point('j8-agrandie', 600, 5)) > 235}", "barre True")
 vm.sh("pkill -f gnome-text-edito[r]; pkill -x kgx"); time.sleep(3); vm.capture("j9-vide"); exige("plus rien d'agrandi, elle redevient transparente", f"barre {min(point('j9-vide', 600, 5)) > 235}", "barre False")
+# Le fond d'ecran, le dock et les mouvements, choisis dans Parametres.
+tera = lambda cle, v: (vm.user(f"gsettings set org.teraoctet {cle} {v}"), time.sleep(2))
+FOND = "gsettings set org.gnome.desktop.background picture-uri file:///usr/share/backgrounds/teraoctet/"
+avant = [sum(point("j9-vide", *p)) for p in ((60, 500), (598, 1040))]
+vm.user(FOND + "nuit.jpg"); time.sleep(4); exige("le fond d'ecran choisi", f"change {abs(sum(point('p0-nuit', 60, 500)) - avant[0]) > 60}", "change True"); vm.user(FOND + "aube.jpg"); time.sleep(4)
+tera("verre", "givre"); exige("un dock plus givre", f"plus clair {sum(point('p1-givre', 598, 1040)) > avant[1] + 60}", "plus clair True"); tera("verre", "cristal")
+clic("notes"); time.sleep(8); tera("temoin", "socle"); vm.capture("p2-socle"); tera("temoin", "point"); vm.capture("p2-point"); tera("temoin", "barre"); vm.capture("p2-barre")
+bas = [Image.open(SORTIE / f"p2-{n}.png").convert("RGB").crop((X["notes"] - 40, 990, X["notes"] + 40, 1066)).tobytes() for n in ("socle", "point", "barre")]; exige("trois temoins differents", str(len(set(bas))), "3")
+tera("caractere", "rebond"); clic("notes"); vm.film("p3-rebond", 20, 4); clic("notes"); time.sleep(1.5); vm.user("gsettings set org.gnome.desktop.interface enable-animations false"); time.sleep(2)
+clic("notes"); time.sleep(.3); vm.capture("p4-parti"); time.sleep(1); vm.capture("p4-apres"); exige("sans animations, tout arrive tout de suite", f"pareil {max(v for c in ImageChops.difference(*(Image.open(SORTIE / f'p4-{n}.png').convert('RGB').crop((300, 40, 1600, 900)).resize((130, 86)) for n in ('parti', 'apres'))).getextrema() for v in c) < 12}", "pareil True")
+vm.user("gsettings set org.gnome.desktop.interface enable-animations true"); tera("caractere", "fluide"); vm.sh("pkill -f gnome-text-edito[r]"); time.sleep(2)
 clic("applis"); time.sleep(1.5); vm.clic(766, 618); vm.souris(300, 600); time.sleep(15); vm.capture("b1-calculatrice")
 exige("un clic dans le panneau ouvre l'appli", vm.sh("pgrep -af calculator"), "gnome-calculator")
 clic("notes"); vm.film("b2-ouvre", 24, 12); time.sleep(2)
