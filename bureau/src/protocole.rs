@@ -2,7 +2,7 @@
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::utils::on_commit_buffer_handler},
     delegate_compositor, delegate_data_device, delegate_dmabuf, delegate_fractional_scale, delegate_output, delegate_seat, delegate_shm, delegate_viewporter, delegate_xdg_shell,
-    desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKind, Window},
+    desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKeyboardGrab, PopupKind, Window},
     input::{
         pointer::{CursorImageStatus, Focus, GrabStartData},
         touch,
@@ -177,7 +177,20 @@ impl XdgShellHandler for Bureau {
         surface.send_repositioned(token);
     }
 
-    fn grab(&mut self, _: PopupSurface, _: WlSeat, _: Serial) {}
+    /// Un menu s'ouvre. Il prend le clavier, si l'appli l'avait déjà ; sinon il se referme.
+    fn grab(&mut self, surface: PopupSurface, seat: WlSeat, serial: Serial) {
+        let genre = PopupKind::Xdg(surface.clone());
+        let Some(seat) = Seat::<Bureau>::from_resource(&seat) else { return };
+        let Some(fenetre) = find_popup_root_surface(&genre).ok().filter(|s| self.position(s).is_some()) else { return };
+        let clavier = seat.get_keyboard().expect("clavier");
+        if !clavier.current_focus().is_some_and(|f| f.id().same_client_as(&fenetre.id())) {
+            return surface.send_popup_done();
+        }
+        let Ok(menu) = self.popups.grab_popup(fenetre.clone(), genre, &seat, serial) else { return };
+        clavier.set_focus(self, menu.current_grab(), serial);
+        clavier.set_grab(self, PopupKeyboardGrab::new(&menu), serial);
+        self.menu = Some((fenetre, menu));
+    }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {
         if let Some(i) = self.position(surface.wl_surface()) {

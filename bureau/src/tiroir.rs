@@ -214,6 +214,7 @@ impl Bureau {
             return self.donne_la_main(dessus);
         }
         // L'appli lâche les touches qu'elle tenait : ce qu'on tape est pour le panneau.
+        self.lache_menu();
         let clavier = self.seat.get_keyboard().unwrap();
         clavier.set_focus(self, None, SERIAL_COUNTER.next_serial());
         if self.rapides.ouvert() {

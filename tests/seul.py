@@ -343,10 +343,23 @@ pose("/tmp/charniere.py", open("tests/charniere.py").read()); pose("/tmp/champ.p
 note("la charniere", vm.sh(X11, 200) + vm.sh("systemctl stop iio-sensor-proxy; modprobe uinput; systemd-run -q -u charniere python3 /tmp/charniere.py; sleep 4; journalctl -u charniere --no-pager -o cat | tail -5; libinput list-devices | grep -A2 -i charni"))
 vm.lancer("python3 /tmp/champ.py"); time.sleep(8); vm.capture("t0-champ")
 i = Image.open(SORTIE / "t0-champ.png").convert("RGB")
-bas = max(y for y in range(300, 1050) if min(i.getpixel((960, y))) > 235) / E  # le bas de la fenetre ; le champ est juste au-dessus
-doigt(768, bas - 40); time.sleep(1); exige("en portable, pas de clavier", "MONTE" if "clavier ouvert" in dit(CLAVIER) else "RIEN", "RIEN")
+champ = (next(y for y in range(450, 1150) if i.getpixel((960, y)) != i.getpixel((960, 449))) + 20) / E  # sous le trait du champ
+doigt(768, champ); time.sleep(1); exige("en portable, pas de clavier", "MONTE" if "clavier ouvert" in dit(CLAVIER) else "RIEN", "RIEN")
+# Le menu du clic droit : un clic ou un doigt a cote le ferme, et le clavier revient au champ.
+def change_(a, b):
+    a, b = (Image.open(SORTIE / f"{n}.png").convert("L") for n in (a, b))
+    return ImageChops.difference(a, b).point(lambda v: 255 if v > 12 else 0).histogram()[255] > 9000
+
+
+vm.capture("k0-avant"); vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.capture("k1-menu"); vm.clic(120, 400); time.sleep(1); vm.capture("k2-ferme")
+exige("un clic a cote ferme le menu", f"ouvert {change_('k0-avant', 'k1-menu')}, puis {change_('k0-avant', 'k2-ferme')}", "ouvert True, puis False")
+vm.touches("s"); time.sleep(.5); exige("le clavier revient au champ", vm.sh("echo MOTS=$(cat /tmp/mots)"), "MOTS=s"); vm.touches("backspace")
+vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.capture("k3-menu"); doigt(96, 320); time.sleep(1); vm.capture("k4-ferme")
+exige("un doigt a cote aussi", f"ouvert {change_('k0-avant', 'k3-menu')}, puis {change_('k0-avant', 'k4-ferme')}", "ouvert True, puis False")
+vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.clic(713, 1140); time.sleep(3); vm.souris(960, champ * E); time.sleep(1); vm.capture("k5-dock")
+exige("un clic sur le dock ferme le menu, sans rien ouvrir", f"change {change_('k0-avant', 'k5-dock')}", "change False"); vm.souris(300, 600)
 vm.sh("echo replie > /tmp/charniere"); time.sleep(1.5); vm.capture("t1-replie")
-doigt(768, bas - 40); time.sleep(1.5); vm.capture("t2-clavier"); exige("le clavier monte", dit("tablette|" + CLAVIER), "clavier ouvert")
+doigt(768, champ); time.sleep(1.5); vm.capture("t2-clavier"); exige("le clavier monte", dit("tablette|" + CLAVIER), "clavier ouvert")
 touche("^"); touche("t"); touche("é"); touche("␣"); touche("e", True); touche("o"); touche("k"); touche("<"); time.sleep(.5); vm.capture("t3-ecrit"); touche("⏎"); time.sleep(.5)
 exige("ce qu'on y tape", vm.sh("cat /tmp/mots"), "Té êo VALIDE")
 touche("⌄"); time.sleep(1); vm.capture("t4-range"); exige("il se range", dit(CLAVIER, 1), "clavier rang")

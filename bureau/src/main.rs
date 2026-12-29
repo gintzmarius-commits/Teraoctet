@@ -123,7 +123,7 @@ impl Peintre {
         }
         bureau.space.refresh();
         bureau.suit_les_ecrans();
-        bureau.popups.cleanup();
+        bureau.suit_menu();
         bureau.sale |= bouge;
     }
 }

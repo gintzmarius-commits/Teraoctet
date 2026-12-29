@@ -211,6 +211,11 @@ impl Bureau {
                 let souris = self.seat.get_pointer().unwrap();
                 let pos = souris.current_location();
                 let pour_nous = match event.state() {
+                    ButtonState::Pressed if !souris.is_grabbed() && self.hors_du_menu(pos) => {
+                        self.clic_avale = true;
+                        true
+                    }
+                    ButtonState::Released if std::mem::take(&mut self.clic_avale) => true,
                     ButtonState::Pressed if !souris.is_grabbed() && self.clavier_pose(None, pos) => true,
                     ButtonState::Released if self.clavier_leve(None) => true,
                     ButtonState::Pressed => !souris.is_grabbed() && self.appuie(pos),

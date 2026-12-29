@@ -32,6 +32,10 @@ impl Bureau {
             return;
         }
         if self.doigt.is_none() && !ecran.is_grabbed() {
+            if self.hors_du_menu(pos) {
+                self.doigt = Some(Doigt { slot, depart: pos, ou: pos });
+                return;
+            }
             if self.dock.sous(pos).is_none() {
                 self.dock.rappele = false;
             }

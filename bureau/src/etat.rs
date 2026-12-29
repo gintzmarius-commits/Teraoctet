@@ -11,7 +11,7 @@ use smithay::{
         },
         session::libseat::LibSeatSession,
     },
-    desktop::{PopupManager, Space, Window, WindowSurfaceType},
+    desktop::{PopupGrab, PopupManager, PopupUngrabStrategy, Space, Window, WindowSurfaceType},
     input::{keyboard::XkbConfig, pointer::{CursorImageStatus, CursorImageSurfaceData}, Seat, SeatState},
     reexports::{
         calloop::{generic::Generic, EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken},
@@ -19,7 +19,7 @@ use smithay::{
         wayland_server::{
             backend::{ClientData, ClientId, DisconnectReason},
             protocol::wl_surface::WlSurface,
-            Display, DisplayHandle,
+            Display, DisplayHandle, Resource,
         },
     },
     utils::{IsAlive, Logical, Point, Rectangle, Scale, Size, SERIAL_COUNTER},
@@ -165,6 +165,10 @@ pub struct Bureau {
     pub seat_state: SeatState<Bureau>,
     pub data_device_state: DataDeviceState,
     pub popups: PopupManager,
+    /// Le menu ouvert dans une appli, et sa fenêtre : il a le clavier.
+    pub menu: Option<(WlSurface, PopupGrab<Bureau>)>,
+    /// Un clic qui n'a servi qu'à le fermer.
+    pub clic_avale: bool,
     pub seat: Seat<Self>,
 
     /// L'écran, en points. 1 point = `agrandi` pixels.
@@ -257,6 +261,8 @@ impl Bureau {
             output_manager_state: OutputManagerState::new_with_xdg_output::<Self>(&dh),
             data_device_state: DataDeviceState::new::<Self>(&dh),
             popups: PopupManager::default(),
+            menu: None,
+            clic_avale: false,
             seat_state,
             seat,
             display_handle: dh,
@@ -387,6 +393,9 @@ impl Bureau {
     // --- Ouvrir, réduire, agrandir ---
 
     pub fn donne_la_main(&mut self, i: Option<usize>) {
+        if self.menu.as_ref().is_some_and(|(s, _)| i.is_none() || self.position(s) != i) {
+            self.lache_menu();
+        }
         let window = i.map(|i| self.fens[i].window.clone());
         if let Some(w) = &window {
             self.space.raise_element(w, true);
@@ -401,6 +410,39 @@ impl Bureau {
         let clavier = self.seat.get_keyboard().expect("clavier");
         clavier.set_focus(self, surface, SERIAL_COUNTER.next_serial());
         self.sale = true;
+    }
+
+    /// Le menu ouvert dans une appli se ferme.
+    pub fn lache_menu(&mut self) {
+        if let Some((_, mut menu)) = self.menu.take() {
+            menu.ungrab(PopupUngrabStrategy::All);
+            self.seat.get_keyboard().expect("clavier").unset_grab(self);
+        }
+    }
+
+    /// Un clic ou un doigt hors de l'appli qui a un menu ouvert : il ferme le menu, et ne fait rien d'autre.
+    pub fn hors_du_menu(&mut self, pos: Point<f64, Logical>) -> bool {
+        let Some((fenetre, _)) = &self.menu else { return false };
+        let a_nous = self.dock.sous(pos).is_some() || self.rapides_sous(pos);
+        if !a_nous && self.sous(pos).is_some_and(|(s, _)| s.id().same_client_as(&fenetre.id())) {
+            return false;
+        }
+        self.lache_menu();
+        let dessus = self.dessus();
+        self.donne_la_main(dessus);
+        true
+    }
+
+    /// L'appli a fermé son menu : le clavier revient à la fenêtre du dessus.
+    pub fn suit_menu(&mut self) {
+        self.popups.cleanup();
+        if self.menu.as_ref().is_some_and(|(_, m)| m.has_ended()) {
+            self.lache_menu();
+            if !self.verrouille() && !self.tiroir.ouvert() {
+                let dessus = self.dessus();
+                self.donne_la_main(dessus);
+            }
+        }
     }
 
     /// Le cadre où la fenêtre doit finir.

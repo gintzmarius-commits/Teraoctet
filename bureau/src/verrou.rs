@@ -125,6 +125,7 @@ impl Bureau {
         // Les applis lâchent tout ce qu'elles tenaient.
         let serial = SERIAL_COUNTER.next_serial();
         let (clavier, souris) = (self.seat.get_keyboard().unwrap(), self.seat.get_pointer().unwrap());
+        self.lache_menu();
         clavier.unset_grab(self);
         clavier.set_focus(self, None, serial);
         souris.unset_grab(self, serial, 0);

@@ -27,7 +27,7 @@ if os.path.exists("/tmp/charniere"):
 os.mkfifo("/tmp/charniere")
 
 
-def ordre(prise, _):
+def ordre(prise, *_):
     global sens
     for mot in os.read(prise, 200).decode().split():
         if mot in ("replie", "ouvert"):
