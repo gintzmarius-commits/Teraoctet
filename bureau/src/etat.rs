@@ -121,7 +121,7 @@ pub struct Bureau {
     pub fens: Vec<Fen>,
     pub dock: Dock,
     pub fond: Option<TextureBuffer<GlesTexture>>,
-    pub heure: Option<TextureBuffer<GlesTexture>>,
+    pub heure: Option<(TextureBuffer<GlesTexture>, Size<f64, Logical>)>,
     /// Quelque chose a changé à l'écran. Sinon, on ne redessine rien.
     pub sale: bool,
 }
@@ -421,9 +421,8 @@ impl Bureau {
             }
         }
         if !plein {
-            if let Some(h) = &self.heure {
-                let t: Size<f64, Logical> = (h.texture().size().w as f64, h.texture().size().h as f64).into();
-                m.push(image(h, ((self.ecran.w as f64 - t.w) / 2.0, 7.0).into(), t, 1.0));
+            if let Some((h, t)) = &self.heure {
+                m.push(image(h, ((self.ecran.w as f64 - t.w) / 2.0, 7.0).into(), *t, 1.0));
             }
         }
         if self.dock.y.v < FUITE - 1.0 {

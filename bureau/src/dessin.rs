@@ -96,7 +96,11 @@ impl Pinceau {
             ],
         )?;
         let mut polices = usvg::fontdb::Database::new();
-        polices.load_fonts_dir("/usr/share/fonts/truetype/figtree");
+        for f in std::fs::read_dir("/usr/share/fonts/truetype/figtree").into_iter().flatten().flatten() {
+            if f.path().extension().is_some_and(|e| e == "ttf") {
+                polices.load_font_data(std::fs::read(f.path()).unwrap_or_default());
+            }
+        }
         let options = usvg::Options { fontdb: Arc::new(polices), font_family: "Figtree".into(), resources_dir: Some("/".into()), ..Default::default() };
         Ok(Self { forme, options })
     }
@@ -145,11 +149,11 @@ impl Pinceau {
         self.svg(r, svg.as_bytes(), (l, h))
     }
 
-    pub fn texte(&self, r: &mut GlesRenderer, mots: &str, corps: u32) -> Option<TextureBuffer<GlesTexture>> {
+    pub fn texte(&self, r: &mut GlesRenderer, mots: &str, corps: u32) -> Option<(TextureBuffer<GlesTexture>, Size<f64, Logical>)> {
         let mots = mots.replace('&', "&amp;").replace('<', "&lt;");
         let l = mots.chars().count() as u32 * corps + 8;
         let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{}"><text x="{}" y="{corps}" text-anchor="middle" font-size="{corps}" font-weight="600" fill="#fff">{mots}</text></svg>"##, corps * 3 / 2, l / 2);
-        self.svg(r, svg.as_bytes(), (l, corps * 3 / 2))
+        self.svg(r, svg.as_bytes(), (l, corps * 3 / 2)).map(|t| (t, (l as f64, (corps * 3 / 2) as f64).into()))
     }
 }
 

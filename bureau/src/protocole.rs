@@ -188,7 +188,7 @@ impl XdgShellHandler for Bureau {
 
 /// L'appli a-t-elle le droit de prendre la souris ? Seulement si le clic en cours est chez elle.
 fn prise(seat: &WlSeat, surface: &WlSurface, serial: Serial) -> Option<(Seat<Bureau>, GrabStartData<Bureau>)> {
-    let seat = Seat::from_resource(seat)?;
+    let seat = Seat::<Bureau>::from_resource(seat)?;
     let souris = seat.get_pointer()?;
     if !souris.has_grab(serial) {
         return None;
