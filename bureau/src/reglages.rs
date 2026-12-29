@@ -213,15 +213,20 @@ impl Valeurs {
 }
 
 fn travaille(ordres: mpsc::Receiver<Ordre>, retour: channel::Sender<Valeurs>) {
-    let (mut v, mut ouvert) = (Valeurs::default(), false);
+    let (mut v, mut ouvert, mut attentes) = (Valeurs::default(), false, 0);
     v.noyau();
     v.services();
     while retour.send(v.clone()).is_ok() {
         // Panneau ouvert, le nom du réseau et le volume peuvent changer sous nos yeux.
-        let premier = if ouvert { ordres.recv_timeout(Duration::from_secs(2)) } else { ordres.recv().map_err(|_| RecvTimeoutError::Disconnected) };
+        // À l'ouverture de la session, le son arrive après nous : on le redemande, sinon sa barre surgirait dans le panneau.
+        let premier = if ouvert || v.son.is_none() && attentes < 15 { ordres.recv_timeout(Duration::from_secs(2)) } else { ordres.recv().map_err(|_| RecvTimeoutError::Disconnected) };
         let premier = match premier {
             Ok(o) => o,
-            Err(RecvTimeoutError::Timeout) => Ordre::Ouvert(true),
+            Err(RecvTimeoutError::Timeout) if ouvert => Ordre::Ouvert(true),
+            Err(RecvTimeoutError::Timeout) => {
+                attentes += 1;
+                Ordre::Relis
+            }
             Err(RecvTimeoutError::Disconnected) => return,
         };
         let file: Vec<Ordre> = std::iter::once(premier).chain(ordres.try_iter()).collect();
