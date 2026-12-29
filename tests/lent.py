@@ -57,12 +57,20 @@ def chronometre(vm, nom, disque="vda"):
 
 quoi = sys.argv[4:] or ["cle", "installe", "flathub"]
 
-def cle(nom, iso=ISO, extra=""):
-    vm = VM(nom, extra, ram="8G", iso=iso, cle=LENTE, options=SONDE)
+def cle(nom, iso=ISO, extra="", ram="8G", avant=""):
+    vm = VM(nom, extra, ram=ram, iso=iso, cle=LENTE, options=SONDE)
     t = time.time(); vm.pret(); note(f"{nom} : bureau affiche apres", f"{time.time() - t:.0f} s")
     note(f"{nom} : chronometre pose", vm.sh("tar xf /dev/vda -C /run; python3 /run/chrono.py pose ''; systemctl restart gdm", 90)); time.sleep(20); vm.pret(); time.sleep(20)
+    if avant:
+        note(f"{nom} : avant", vm.sh(avant, 300))
     chronometre(vm, nom); note(f"{nom} : lu sur la cle", vm.sh("awk '{print $3 / 2048, \"Mo en\", $1, \"fois\"}' /sys/block/sda/stat")); vm.fin()
 
+
+# Essayer des applis depuis la cle : elles vont dans la memoire. Un telechargement refuse faute de place y laisse tout ce qu'il a deja pris.
+REMPLIT = "df -h /var/tmp | tail -1; dd if=/dev/urandom of=/var/tmp/plein bs=1M count=$(($(df --output=avail -m /var/tmp | tail -1) - 500)) status=none; df -h /var/tmp | tail -1; free -m"
+if "pleine" in quoi:
+    for ram in ("4G", "8G"):
+        cle(f"pleine-{ram}", ram=ram, extra="systemd.mask=teraoctet-cle.service", avant=REMPLIT)
 
 if "cle" in quoi:
     source = MONTE / "live/filesystem.squashfs"
