@@ -2,6 +2,7 @@
 import glob
 import os
 import re
+import subprocess
 import time
 import urllib.request
 
@@ -53,13 +54,23 @@ def vitesse(ouvre, duree):
 
 
 def graphismes():
-    """La carte qui dessine l'ecran, telle que la session l'a trouvee. Sans elle, tout est lent : autant le voir ici."""
-    try:
-        r = Gio.bus_get_sync(Gio.BusType.SESSION).call_sync("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.freedesktop.DBus.Properties", "Get",
-                                                            GLib.Variant("(ss)", ("org.gnome.SessionManager", "Renderer")), None, Gio.DBusCallFlags.NONE, 2000).unpack()[0]
-    except GLib.Error:
-        return "?"
-    return T("Aucun pilote, le processeur fait tout", "No driver, the processor does it all") if "llvmpipe" in r else re.sub(r"\s*\(.*|Mesa ", "", r) or "?"
+    """La carte qui dessine l'ecran. Sans pilote, le processeur fait tout et le bureau est lent : autant le voir ici."""
+    cartes = [os.path.realpath(c) for c in sorted(glob.glob("/sys/class/drm/renderD*/device"))]
+    if not cartes:
+        return T("Aucun pilote, le processeur fait tout", "No driver, the processor does it all")
+    def nom(c):
+        m = re.search(r"ID_MODEL_FROM_DATABASE=(.*)", subprocess.run(["udevadm", "info", "-q", "property", "-p", c], capture_output=True, text=True).stdout)
+        return re.sub(r".*\[(.*)\].*", r"\1", m[1]) if m else os.path.basename(os.path.realpath(c + "/driver"))
+    return ", ".join(map(nom, cartes))
+
+
+def processeur():
+    """La frequence atteinte apres une demi-seconde d'effort : un PC trop chaud ou bride reste tres bas."""
+    fin = time.monotonic() + .5
+    while time.monotonic() < fin:
+        pass
+    f = [int(open(x).read()) for x in glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq")]
+    return f"{max(f) / 1e6:.1f} GHz".replace(".", "," if FR else ".") if f else "?"
 
 
 def vitesses():
@@ -72,7 +83,7 @@ def vitesses():
             return f"{vitesse(*a):.1f}".replace(".", "," if FR else ".") + T(" Mo/s", " MB/s")
         except (OSError, ValueError):
             return T("pas de réponse", "no answer")
-    return essaie(disque, 5), essaie(lambda: urllib.request.urlopen("https://dl.flathub.org/repo/appstream/x86_64/appstream.xml.gz", timeout=8), 8)
+    return essaie(disque, 5), essaie(lambda: urllib.request.urlopen("https://dl.flathub.org/repo/appstream/x86_64/appstream.xml.gz", timeout=8), 8), processeur()
 
 
 class Fenetre(Adw.ApplicationWindow):
@@ -339,9 +350,9 @@ class Fenetre(Adw.ApplicationWindow):
             en_fond(vitesses, fini)
         def fini(r, e):
             b.set_sensitive(True)
-            l.detail.set_label(f"{source} : {r[0]}   ·   Internet : {r[1]}" if r else str(e))
+            l.detail.set_label(f"{source} : {r[0]}   ·   Internet : {r[1]}   ·   {T('Processeur', 'Processor')} : {r[2]}" if r else str(e))
         b = bouton(T("Mesurer", "Measure"), "obtenir", mesure)
-        l = ligne(T("Vitesse", "Speed"), f"{source} et Internet" if FR else f"{source} and Internet", b)
+        l = ligne(T("Vitesse", "Speed"), T(f"{source}, Internet et processeur", f"{source}, Internet and processor"), b)
         return bloc(l)
 
 

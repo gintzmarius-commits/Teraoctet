@@ -58,7 +58,7 @@ def propos():
     else:
         vm.clic(*bleus[len(bleus) // 2]); time.sleep(1); vm.capture("propos-3-en-cours"); time.sleep(16); vm.capture("propos-4-mesure")
     r = vm.user("sh -c 'cd /usr/share/teraoctet/applis; python3 -c \"import parametres; print(parametres.vitesses())\"'")
-    note("vitesses", r + vm.user("gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager --method org.freedesktop.DBus.Properties.Get org.gnome.SessionManager Renderer"))
+    note("vitesses", r + vm.sh("grep . /etc/NetworkManager/conf.d/teraoctet-wifi.conf; NetworkManager --print-config | grep -A3 '^.connection'"))
     if r.count("Mo/s") + r.count("MB/s") < 2:
         rates.append("mesure des vitesses")
     vm.fin()
