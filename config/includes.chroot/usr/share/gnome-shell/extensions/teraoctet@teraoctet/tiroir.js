@@ -44,8 +44,15 @@ export class Tiroir {
         this.fond.connect('key-press-event', (_a, e) => this._touche(e));
         this.champ.clutter_text.connect('text-changed', () => this._filtre());
         this.champ.clutter_text.connect('activate', () => this.lance(this.montrees[0]));
-        Shell.AppSystem.get_default().connectObject('installed-changed', () => (this.cases = null), this);
-        St.Settings.get().connectObject('notify::gtk-icon-theme', () => (this.cases = null), this);
+        const change = () => {
+            this.cases = null;
+            if (this.ouvert) {  // une appli vient d'arriver pendant qu'on cherche
+                this._remplit();
+                this._filtre();
+            }
+        };
+        Shell.AppSystem.get_default().connectObject('installed-changed', change, this);
+        St.Settings.get().connectObject('notify::gtk-icon-theme', change, this);
     }
 
     bascule() {
