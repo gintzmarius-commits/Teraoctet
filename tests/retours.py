@@ -74,7 +74,15 @@ def disques():
     vm, choix = installeur("disques")
     vm.souris(496, 239); time.sleep(.5); vm.souris(498, 240); time.sleep(1); vm.capture("disques-3-survol")  # les signes des trois boutons, dans une fenetre X11
     vm.clic(521, choix[-1]); time.sleep(3); vm.capture("disques-4-manuel"); vm.touches("alt", "s"); time.sleep(5); vm.capture("disques-5-tableau")
-    vm.clic(575, 558); time.sleep(1); vm.clic(1242, 754); time.sleep(3); vm.capture("disques-6-modifier")  # SAUV, puis « Modifier »
+    vm.clic(575, 558); time.sleep(1); vm.clic(1242, 816); time.sleep(3); vm.capture("disques-6-modifier")  # SAUV, puis « Modifier »
+    # Point de montage « / », en gardant le contenu : le chemin de la photo.
+    vm.touches("alt", "m"); time.sleep(.5); vm.touches("ctrl", "q"); time.sleep(.3); vm.touches("shift", "dot"); time.sleep(1); vm.capture("disques-7-racine")
+    vm.touches("ret"); time.sleep(3); vm.capture("disques-8-tableau")
+    vm.touches("alt", "s"); time.sleep(4); vm.capture("disques-9-avis")
+    for _ in range(2):
+        vm.touches("ret"); time.sleep(2)
+    vm.capture("disques-a-compte"); compte(vm); vm.capture("disques-b-resume")
+    vm.touches("alt", "s"); time.sleep(4); vm.touches("ret"); time.sleep(40); vm.capture("disques-c-refus")
     note("journal de l'installeur", vm.sh("grep -iE 'warn|error|teraoctet' /root/.cache/calamares/session.log | tail -40"))
     vm.fin()
 
@@ -84,14 +92,18 @@ def ecrire(vm, texte):  # lettres placees au meme endroit en AZERTY et en QWERTY
         vm.touches(c); time.sleep(0.15)
 
 
+def compte(vm):
+    for y, t in ((386, "teo"), (455, "tresordunord"), (523, "tresordunord")):  # mot de passe de la VM d'essai
+        vm.clic(960, y); time.sleep(0.5); ecrire(vm, t)
+    time.sleep(3); vm.touches("alt", "s"); time.sleep(5)
+
+
 def usb():
     """Installe pour de vrai sur ce disque USB avec « Effacer le disque », puis demarre dessus."""
     vm, choix = installeur("usb")
     vm.clic(700, choix[-2]); time.sleep(4); vm.capture("usb-4-effacer")
     vm.touches("alt", "s"); time.sleep(5)
-    for y, t in ((386, "teo"), (455, "tresordunord"), (523, "tresordunord")):  # mot de passe de la VM d'essai
-        vm.clic(960, y); time.sleep(0.5); ecrire(vm, t)
-    time.sleep(3); vm.capture("usb-5-compte"); vm.touches("alt", "s"); time.sleep(5); vm.capture("usb-6-resume")
+    compte(vm); vm.capture("usb-6-resume")
     vm.touches("alt", "s"); time.sleep(4); vm.touches("ret"); time.sleep(5)
     for i in range(80):  # Calamares demonte le disque en dernier.
         time.sleep(15)
