@@ -384,6 +384,10 @@ impl Bureau {
                 self.fens[i].avant_cachee = self.space.element_location(&window);
                 self.fens[i].etat = Etat::Cachee;
                 self.space.unmap_elem(&window);
+                // L'icone du dock prend la suite de celle qui volait, au meme endroit : aucun fondu.
+                if let Some(k) = self.fens[i].icone {
+                    self.dock.applis[k].presente = Ressort::new(1.0);
+                }
             }
             self.fens[i].vol = None;
         }
@@ -410,6 +414,10 @@ impl Bureau {
         for (k, a) in self.dock.applis.iter_mut().enumerate() {
             let siennes = || self.fens.iter().filter(|f| f.icone == Some(k) && f.etat != Etat::Attend);
             let (ouverte, en_vol) = (siennes().count() > 0, siennes().any(|f| f.vol.as_ref().is_some_and(|v| v.t.v < 0.98 && (v.rentre() || v.t.v < 0.6))));
+            // Au depart, l'icone qui vole recouvre celle du dock : elle s'efface d'un coup.
+            if en_vol && a.presente.but == 1.0 {
+                a.presente = Ressort::new(0.0);
+            }
             for (r, but) in [(&mut a.temoin, (ouverte && active != Some(k)) as u8 as f64), (&mut a.presente, !en_vol as u8 as f64)] {
                 if r.but != but {
                     r.va(but, UI);
