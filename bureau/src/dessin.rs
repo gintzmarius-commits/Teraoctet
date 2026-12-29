@@ -10,21 +10,70 @@ use smithay::{
             element::{
                 surface::WaylandSurfaceRenderElement,
                 texture::{TextureBuffer, TextureRenderElement},
-                utils::{Relocate, RelocateRenderElement, RescaleRenderElement},
-                Kind,
+                Element, Id, Kind, RenderElement, UnderlyingStorage,
             },
-            gles::{element::PixelShaderElement, GlesError, GlesPixelProgram, GlesRenderer, GlesTexture, Uniform, UniformName, UniformType},
+            utils::{CommitCounter, DamageSet, OpaqueRegions},
+            gles::{element::PixelShaderElement, GlesError, GlesFrame, GlesPixelProgram, GlesRenderer, GlesTexture, Uniform, UniformName, UniformType},
         },
     },
     render_elements,
-    utils::{Logical, Point, Rectangle, Scale, Size, Transform},
+    utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
 render_elements! {
     pub Morceau<=GlesRenderer>;
-    Fenetre=RelocateRenderElement<RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>>,
+    Fenetre=Posee,
     Image=TextureRenderElement<GlesTexture>,
     Forme=PixelShaderElement,
+}
+
+/// Un morceau d'appli posé à sa place et à sa taille, en pixels.
+pub struct Posee {
+    e: WaylandSurfaceRenderElement<GlesRenderer>,
+    coin: Point<i32, Physical>,
+    zoom: Scale<f64>,
+}
+
+impl Element for Posee {
+    fn id(&self) -> &Id {
+        self.e.id()
+    }
+    fn current_commit(&self) -> CommitCounter {
+        self.e.current_commit()
+    }
+    fn src(&self) -> Rectangle<f64, Buffer> {
+        self.e.src()
+    }
+    fn transform(&self) -> Transform {
+        self.e.transform()
+    }
+    fn geometry(&self, s: Scale<f64>) -> Rectangle<i32, Physical> {
+        let g = self.e.geometry(s).to_f64().upscale(self.zoom).to_i32_round();
+        Rectangle::new(g.loc + self.coin, g.size)
+    }
+    fn damage_since(&self, s: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
+        self.e.damage_since(s, commit).into_iter().map(|r| r.to_f64().upscale(self.zoom).to_i32_up()).collect()
+    }
+    // Seulement les pixels entièrement couverts : une demi-ligne dite opaque ferait un trait sombre au bord.
+    fn opaque_regions(&self, s: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        let dedans = |r: Rectangle<i32, Physical>| r.to_f64().upscale(self.zoom).to_i32_down::<i32>();
+        self.e.opaque_regions(s).into_iter().map(dedans).filter(|r| r.size.w > 0 && r.size.h > 0).collect()
+    }
+    fn alpha(&self) -> f32 {
+        self.e.alpha()
+    }
+    fn kind(&self) -> Kind {
+        self.e.kind()
+    }
+}
+
+impl RenderElement<GlesRenderer> for Posee {
+    fn draw(&self, cadre: &mut GlesFrame<'_, '_>, src: Rectangle<f64, Buffer>, dst: Rectangle<i32, Physical>, abime: &[Rectangle<i32, Physical>], opaque: &[Rectangle<i32, Physical>]) -> Result<(), GlesError> {
+        RenderElement::<GlesRenderer>::draw(&self.e, cadre, src, dst, abime, opaque)
+    }
+    fn underlying_storage(&self, r: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
+        self.e.underlying_storage(r)
+    }
 }
 
 /// Un rectangle à coins ronds, dégradé de haut en bas, avec une ombre douce dans la marge.
@@ -186,6 +235,6 @@ impl Pinceau {
     /// Le dessin d'une appli (en points, autour de 0) : étiré, puis posé à sa place.
     pub fn pose(&self, e: WaylandSurfaceRenderElement<GlesRenderer>, coin: Point<f64, Logical>, zoom: Scale<f64>) -> Morceau {
         let zoom = Scale::from((zoom.x * self.e, zoom.y * self.e));
-        RelocateRenderElement::from_element(RescaleRenderElement::from_element(e, (0, 0).into(), zoom), coin.to_physical(self.e).to_i32_round(), Relocate::Relative).into()
+        Posee { e, coin: coin.to_physical(self.e).to_i32_round(), zoom }.into()
     }
 }

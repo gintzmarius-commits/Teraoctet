@@ -192,10 +192,13 @@ impl XdgShellHandler for Bureau {
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {
-        let Some(i) = self.position(surface.wl_surface()) else { return };
+        let (doigt, souris) = (prise_au_doigt(&seat, surface.wl_surface(), serial), prise(&seat, surface.wl_surface(), serial));
+        let Some(main) = doigt.as_ref().map(|d| d.1.location).or(souris.as_ref().map(|s| s.1.location)) else { return };
+        let Some(i) = self.position(surface.wl_surface()).filter(|&i| !self.fens[i].plein) else { return };
+        self.decroche(i, main);
         let window = self.fens[i].window.clone();
         let Some(initial_window_location) = self.space.element_location(&window) else { return };
-        if let Some((ecran, start_data)) = prise_au_doigt(&seat, surface.wl_surface(), serial) {
+        if let Some((ecran, start_data)) = doigt {
             let suit = move |bureau: &mut Bureau, d: Option<Point<f64, Logical>>| {
                 if let Some(d) = d {
                     bureau.space.map_element(window.clone(), (initial_window_location.to_f64() + d).to_i32_round(), true);
@@ -204,7 +207,7 @@ impl XdgShellHandler for Bureau {
             ecran.set_grab(self, Glisse { start_data, suit: Box::new(suit) }, serial);
             return;
         }
-        let Some((seat, start_data)) = prise(&seat, surface.wl_surface(), serial) else { return };
+        let Some((seat, start_data)) = souris else { return };
         let grab = MoveSurfaceGrab { start_data, window, initial_window_location };
         seat.get_pointer().unwrap().set_grab(self, grab, serial, Focus::Clear);
     }

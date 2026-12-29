@@ -366,6 +366,19 @@ impl Bureau {
         self.sale = true;
     }
 
+    /// On tire une fenêtre agrandie par sa barre : elle reprend sa taille, sous la souris ou le doigt.
+    pub fn decroche(&mut self, i: usize, main: Point<f64, Logical>) {
+        if !self.fens[i].agrandie {
+            return;
+        }
+        let libre = self.libre().size;
+        let avant = self.fens[i].avant.get_or_insert(Rectangle::from_size((libre.w * 2 / 3, libre.h * 2 / 3).into()));
+        let part = main.x / libre.w as f64;
+        avant.loc = Point::from((main.x - part * avant.size.w as f64, (main.y - 24.0).max(BARRE as f64))).to_i32_round();
+        let t = self.fens[i].window.toplevel().unwrap().clone();
+        self.change(&t, false, false);
+    }
+
     pub fn ferme(&mut self, s: &WlSurface) {
         let Some(i) = self.position(s) else { return };
         let f = self.fens.remove(i);
@@ -408,11 +421,11 @@ impl Bureau {
     pub fn avance(&mut self, dt: f64) -> bool {
         let mut bouge = false;
         for i in 0..self.fens.len() {
-            // La fenêtre peut changer de taille pendant qu'elle vole : elle suit.
+            // La fenêtre peut changer de taille ou de place pendant qu'elle vole : elle suit.
             if self.fens[i].vol.as_ref().is_some_and(|v| !v.rentre()) && !self.fens[i].agrandie && !self.fens[i].plein {
                 let but = self.but(i);
                 let v = self.fens[i].vol.as_mut().unwrap();
-                (v.l.but, v.h.but) = (but.size.w, but.size.h);
+                (v.x.but, v.y.but, v.l.but, v.h.but) = (but.loc.x, but.loc.y, but.size.w, but.size.h);
             }
             let Some(v) = &mut self.fens[i].vol else { continue };
             if v.avance(dt) {
