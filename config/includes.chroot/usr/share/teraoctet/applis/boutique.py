@@ -245,7 +245,7 @@ class Obtenir(Gtk.Button):
         p = self.fen.en_cours.get(self.ident)
         self.part = p or 0
         la = self.ident in self.fen.installees
-        self.set_label(f"{int(p)} %" if p is not None else T("Remplacer", "Replace") if la and self.ident in self.fen.fichiers else T("Ouvrir", "Open") if la else T("Installer", "Install"))
+        self.set_label(T("Arrêter", "Stop") if self.ident in windows.POSES else f"{int(p)} %" if p is not None else T("Remplacer", "Replace") if la and self.ident in self.fen.fichiers else T("Ouvrir", "Open") if la else T("Installer", "Install"))
         self.queue_draw()
 
     def do_snapshot(self, s):
@@ -416,13 +416,15 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     # --- Installer, ouvrir, enlever ---
     def _ouvrier(self):
         while True:
-            travail, ident, suite = self.file.get()
-            erreur = None
-            try:
-                travail(lambda p, i=ident: GLib.idle_add(self._avance, i, p))
-            except Exception as x:
-                erreur = x
-            GLib.idle_add(self._termine, ident, suite, erreur)
+            self._fait(*self.file.get())
+
+    def _fait(self, travail, ident, suite):
+        erreur = None
+        try:
+            travail(lambda p: GLib.idle_add(self._avance, ident, p))
+        except Exception as x:
+            erreur = x
+        GLib.idle_add(self._termine, ident, suite, erreur)
 
     def _avance(self, ident, p):
         if ident in self.en_cours:
@@ -469,12 +471,26 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             t.run(None)
         self._met(ident, travail, suite)
 
-    def _met(self, ident, travail, suite=None):
+    def _met(self, ident, travail, suite=None, a_part=False):
+        """a_part : un installeur Windows attend l'utilisateur, il ne doit pas faire attendre les autres applis."""
         self.en_cours[ident] = 0
         self._avance(ident, 0)
-        self.file.put((travail, ident, suite))
+        if a_part:
+            threading.Thread(target=self._fait, args=(travail, ident, suite), daemon=True).start()
+        else:
+            self.file.put((travail, ident, suite))
+
+    def arrete(self, i):
+        d = Adw.AlertDialog(heading=T("Arrêter l'installation ?", "Stop the installation?"), body=T("L'installeur Windows sera fermé, et rien ne sera ajouté.", "The Windows installer will be closed, and nothing will be added."))
+        d.add_response("non", T("Continuer", "Continue"))
+        d.add_response("oui", T("Arrêter", "Stop"))
+        d.set_response_appearance("oui", Adw.ResponseAppearance.DESTRUCTIVE)
+        d.connect("response", lambda _d, r: r == "oui" and windows.arrete(i))
+        d.present(self)
 
     def clic(self, i):
+        if i in windows.POSES:
+            self.arrete(i)
         if i in self.en_cours:
             return
         if i in self.fichiers:
@@ -566,10 +582,10 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             def la(e):
                 if not e:
                     windows.est_venu()
-                    self._met(f["cle"], travail, fini)
+                    self._met(f["cle"], travail, fini, True)
             self._transaction(f["cle"], lambda t: t.add_install("flathub", windows.REF, None), la, windows.REF)
         else:
-            self._met(f["cle"], travail, fini)
+            self._met(f["cle"], travail, fini, f["genre"] == "exe")
 
     def tel_quel(self, f, fini):
         """L'installeur n'a pose aucune icone : il a ete annule, ou ce n'etait pas un installeur."""

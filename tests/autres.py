@@ -65,6 +65,9 @@ time.sleep(12); vm.pret(); time.sleep(25)
 
 note("fichiers", vm.sh(f"mkdir -p {T}; tar xf /dev/vdc -C {T}; chown -R user:user {T}; ls -la {T}", 120))
 
+if "MSI" in os.environ:
+    import msi_corps; msi_corps.va(vm, note, T); vm.fin(); sys.exit()
+
 # 1. Reconnaitre, avant d'installer quoi que ce soit.
 CODE = "import sys,glob;sys.path.insert(0,'/usr/share/teraoctet/applis');import externe\nfor f in sorted(glob.glob(sys.argv[1]+'/*')):\n  try: r=externe.examine(f);print(f.split('/')[-1],r['refus'] or 'bon',r['avis'] or 'sans-avis',r['id'],r['version'],len(r['image']))\n  except externe.Souci as e:print(f.split('/')[-1],'SOUCI',e.args[0])"
 exige("examen", vm.user(f"python3 -c \"{CODE}\" {T}"), "7zip-x64.exe bon sans-avis 7-zip", "npp-installer.exe bon sans-avis notepad", "putty.exe bon sans-avis putty", "putty-arm.exe SOUCI processeur", "jeu.exe bon Easy Anti-Cheat", "pilote.exe pilote-windows", "vieux.exe SOUCI ancien",
@@ -129,6 +132,10 @@ if sept:
     if windows("putty.msi", "putty", "d-msi", ["ret", "ret", "alt+i", "attends", "ret"]):  # son installeur ne fait accepter aucune licence
         ouvre("d-msi", "org.winehq.Wine.putty-putty", 20, "putty.exe"); vm.touches("alt", "f4"); time.sleep(8)
         note("ce qui reste ouvert", vm.sh("pgrep -af 'wineserver|bwrap|notepad' | cut -c1-120; ls /run/user/1000/teraoctet-externe")); retire("exe:putty", "d-msi")
+    # Un installeur fige : « Arreter » le ferme, avec tout ce qu'il a ouvert, et la Boutique continue.
+    confie("putty.msi", "d-arret"); time.sleep(40); vm.capture("d-arret-3-installeur")
+    vm.ouvre_avec(f"gio open {T}/putty.msi"); time.sleep(6); vm.clique((174, 201, 252)); time.sleep(2); vm.capture("d-arret-4-question"); vm.clique(ROUGE); time.sleep(15); vm.capture("d-arret-5-arrete")
+    exige("installeur arrete", vm.sh(f"pgrep -af 'wineserver|bwrap|msiexec' || echo RI''EN; ls {DISQUES}"), "RIEN", sans=("putty",))
     confie("putty.exe", "d-putty"); time.sleep(35); vm.capture("d-putty-3-ouvert-directement"); vm.touches("alt", "f4"); time.sleep(12); vm.capture("d-putty-4-rien-ajoute")
     vm.clique(BLEU); attend("d-putty gardee", f"test -s {NOTES}/putty*.json", 2); time.sleep(3); vm.capture("d-putty-5-gardee")
     note("fiches", vm.sh(f"ls {NOTES} /home/user/.local/share/applications /home/user/Bureau; cat {NOTES}/putty*.json"))

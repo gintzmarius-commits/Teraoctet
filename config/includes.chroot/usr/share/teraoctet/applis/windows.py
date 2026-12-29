@@ -248,6 +248,22 @@ def _expose(a, noms, secours):
         externe.ecrit_icone(a, WINE + "." + a["id"] + ("" if len(noms) == 1 else "-" + re.sub(r"[^a-z0-9]+", "-", n.lower()).strip("-")), d, image or secours)
 
 
+POSES = {}  # les installeurs ouverts
+
+
+def arrete(cle):
+    """Un installeur fige, ou dont on ne veut plus : tout ce qu'il a ouvert se ferme avec lui."""
+    p = POSES.pop(cle, None)
+    try:
+        groupe = open(f"/proc/{p.pid}/cgroup").read().strip().rsplit("/", 1)[-1]
+    except (AttributeError, OSError):  # il vient de finir
+        return
+    if groupe.startswith("app-flatpak-"):
+        subprocess.run(["systemctl", "--user", "stop", "--no-block", groupe])
+    else:
+        p.terminate()
+
+
 def pose(f, avance, etape):
     """Prepare un disque C: neuf, laisse l'installeur Windows faire, puis ramasse les icones. Wine est deja la."""
     i = f["id"]
@@ -265,6 +281,8 @@ def pose(f, avance, etape):
     args = ["msiexec", "/i", "Z:" + chemin.replace("/", "\\")] if chemin.lower().endswith(".msi") else [chemin]
     p = subprocess.Popen(commande(i, *args, fichiers=[os.path.dirname(chemin) if not dossier_commun(os.path.dirname(chemin)) else chemin], sh='wine "$@" >/dev/null 2>&1; echo; exec wineserver -w'),
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    POSES[f["cle"]] = p
+    avance(99)
     p.stdout.readline()
     # L'installeur a rendu la main. Un autre programme continue peut-etre son travail : on attend. Ou bien c'est l'appli,
     # ouverte par « Lancer maintenant » : on n'attend pas qu'elle se ferme, seulement que les raccourcis ne bougent plus.
@@ -277,6 +295,9 @@ def pose(f, avance, etape):
             break
         avant = la
         time.sleep(5)
+    if not POSES.pop(f["cle"], None):
+        oublie(i)
+        raise RuntimeError("cancelled")
     noms = trouve(i)
     if not noms and len(args) > 1:  # un .msi n'est jamais l'appli elle-meme : il n'y a rien a garder
         oublie(i)
@@ -320,7 +341,7 @@ def retire(ident):
     os.unlink(f"{CHEZ}/applis/{ident}.json")
     subprocess.run(["update-desktop-database", "-q", externe.LANCEURS["exe"]])
     subprocess.run(["gio", "trash", disque(ident)], check=True)
-    if os.path.exists(NOTRE) and not any(a["genre"] == "exe" for a in externe.installees().values()):
+    if os.path.exists(NOTRE) and not POSES and not any(a["genre"] == "exe" for a in externe.installees().values()):
         if not subprocess.run(["flatpak", "uninstall", "--system", "--noninteractive", "-y", REF], stdin=subprocess.DEVNULL).returncode:
             subprocess.run(["flatpak", "uninstall", "--system", "--noninteractive", "-y", "--unused"], stdin=subprocess.DEVNULL)
             os.unlink(NOTRE)
