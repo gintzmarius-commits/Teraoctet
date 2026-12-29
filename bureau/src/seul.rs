@@ -105,6 +105,8 @@ pub fn lance() -> Result<(), Erreur> {
     sortie.change_current_state(Some(Mode::from(mode)), Some(Transform::Normal), None, Some((0, 0).into()));
     sortie.set_preferred(Mode::from(mode));
     bureau.space.map_output(&sortie, (0, 0));
+    let (l, h) = mode.size();
+    bureau.seat.get_pointer().expect("souris").set_location((l as f64 / 2.0, h as f64 / 2.0).into());
 
     // Les applis dessinent directement dans la mémoire de la carte graphique, si elle en est capable.
     let materiel = EGLDevice::device_for_display(carte.egl_context().display()).ok().filter(|d| !d.is_software());
