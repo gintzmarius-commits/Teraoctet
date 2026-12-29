@@ -108,7 +108,8 @@ exige("tirer une fenetre agrandie lui rend sa taille", f"coin {blanc('c6-decroch
 icone(7); time.sleep(12); vm.capture("c6-parametres")
 icone(0); time.sleep(10); vm.capture("c7-fichiers")
 bas = Image.open(SORTIE / "c7-fichiers.png").convert("L").crop((900, 700, 901, 1000)).tobytes()
-exige("pas de trait sombre au bas d'une fenetre", f"plus sombre {min(bas)}, propre {min(bas) > 160}", "propre True")
+i = next(i for i, v in enumerate(bas) if v < 235)  # la demi-ligne du bord laisse voir ce qu'il y a dessous
+exige("pas de trait sombre au bas d'une fenetre", f"bord {bas[i]}, dessous {bas[i + 1]}, melange {bas[i] > 123 + .3 * bas[i + 1]}", "melange True")
 note("journal du 12 pouces", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -40"))
 doigt(1476, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
