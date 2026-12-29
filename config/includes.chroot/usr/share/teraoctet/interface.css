@@ -51,7 +51,7 @@ windowcontrols > button > image, headerbar.default-decoration windowcontrols > b
 windowcontrols > button.close > image { background-color: #ff5f57; }
 windowcontrols > button.minimize > image { background-color: #febc2e; }
 windowcontrols > button.maximize > image { background-color: #28c840; }
-windowcontrols:hover > button > image { color: rgb(0 0 0 / 58%); }
+windowcontrols:hover > button > image, headerbar.default-decoration windowcontrols:hover > button > image { color: rgb(0 0 0 / 58%); }
 windowcontrols > button:active > image { transform: scale(0.8); }
 
 /* Listes de gauche */

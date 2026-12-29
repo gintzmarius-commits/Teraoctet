@@ -69,7 +69,8 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
-          sudo --preserve-env=AVANT python3 tests/${{ matrix.essai }}.py teraoctet-amd64.hybrid.iso /tmp/iso captures
+          set -- ${{ matrix.essai }}; nom=$1; shift # "retours usb" : l'essai retours, partie usb
+          sudo --preserve-env=AVANT python3 tests/$nom.py teraoctet-amd64.hybrid.iso /tmp/iso captures "$@"
         env:
           AVANT: ${{ inputs.avant }}
       - uses: actions/upload-artifact@v4
