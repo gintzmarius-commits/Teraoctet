@@ -28,8 +28,8 @@ lb config \
   --image-name teraoctet \
   --chroot-squashfs-compression-type zstd \
   --chroot-squashfs-compression-level 19 \
-  --bootappend-live "boot=live components quiet splash loglevel=3 vt.global_cursor_default=0 $O" \
-  --bootappend-live-failsafe "boot=live components nomodeset vga=791 $O"
+  --bootappend-live "boot=live components quiet splash loglevel=3 vt.global_cursor_default=0 noeject $O" \
+  --bootappend-live-failsafe "boot=live components nomodeset vga=791 noeject $O"
 
 # Menu de demarrage de la cle USB a notre nom.
 M=/usr/share/live/build/bootloaders

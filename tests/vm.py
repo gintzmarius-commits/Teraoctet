@@ -4,7 +4,7 @@ import json, pathlib, re, socket, subprocess, sys, time
 ISO, MONTE, SORTIE = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 SORTIE.mkdir(parents=True, exist_ok=True)
 L, H = 1920, 1080
-BASE = "boot=live components quiet splash hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris systemd.debug_shell=ttyS0"
+BASE = "boot=live components quiet splash noeject hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris systemd.debug_shell=ttyS0"
 
 
 TACTILE = ["-device", "virtio-multitouch-pci"]

@@ -199,10 +199,11 @@ vm.touches("ret"); time.sleep(25); vm.capture("b7-gnome")
 exige("GNOME revenu", vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo REVE''NU"), "REVENU")
 # Eteindre, pour de vrai.
 reconnecte(); vm.clic(1870, 16); time.sleep(1.5); vm.clic(1640, 230); time.sleep(1.5); vm.capture("g5-menu"); vm.clic(1085, 455)
+depart = time.time()
 try:
-    vm.p.wait(90); eteint = "OUI"
+    vm.p.wait(40); eteint = f"OUI, en {time.time() - depart:.0f} s"
 except subprocess.TimeoutExpired:
-    vm.capture("g5-allume"); eteint = "NON " + vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -8")
+    vm.capture("g5-allume"); eteint = "NON"
 exige("Eteindre eteint le PC", eteint, "OUI")
 vm.fin()
 
