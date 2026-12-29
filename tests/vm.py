@@ -23,12 +23,15 @@ def charger(disque="vdb"):
 
 
 class VM:
-    def __init__(self, nom, extra="", disque=None, installe=False, uefi=False, options=(), taille=(L, H), ram="6G", compte="user"):
+    def __init__(self, nom, extra="", disque=None, installe=False, uefi=False, options=(), taille=(L, H), ram="6G", compte="user", iso=None, cle=None):
         self.nom, self.taille, self.compte = nom, taille, compte
         self.qmp_f, self.ser_f = f"/tmp/{nom}.qmp", f"/tmp/{nom}.ser"
         demarrage = [] if installe else [
             "-kernel", str(next(MONTE.glob("live/vmlinuz*"))), "-initrd", str(next(MONTE.glob("live/initrd*"))),
-            "-append", f"{BASE} {extra}", "-cdrom", ISO]
+            "-append", f"{BASE} {extra}", *(["-cdrom", iso or ISO] if not cle else [])]
+        if cle:  # l'ISO branchee comme une cle USB : octets et acces par seconde
+            demarrage += ["-device", "qemu-xhci", "-drive", f"if=none,id=cle,file={iso or ISO},format=raw,readonly=on,throttling.bps-read={cle[0]},throttling.iops-read={cle[1]}",
+                          "-device", "usb-storage,drive=cle,removable=on"]
         if uefi:
             demarrage += ["-bios", "/usr/share/ovmf/OVMF.fd"]
         if installe and not disque:
