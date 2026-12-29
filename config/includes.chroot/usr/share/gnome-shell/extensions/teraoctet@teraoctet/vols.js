@@ -13,7 +13,7 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {LEGER, PARTAGE, android, image} from './outils.js';
+import {LEGER, PARTAGE, android, cachee, image} from './outils.js';
 import {Anim, borne, fige, lisse, reglages, vie} from './ressorts.js';
 
 const SAUT = 74, BARRE = 34;
@@ -809,7 +809,6 @@ export class Vols {
             // Un clic ou le clavier : on veut passer à autre chose. Sans l'un ni l'autre, c'est GNOME qui redonne la main
             // à la fenêtre d'avant, ou Android qui démarre : on continue d'attendre.
             const e = Clutter.get_current_event()?.type() ?? E.MOTION;
-            console.log(`ESSAI-ATTENTE ${e} ${f.get_wm_class()} ${f === this.quittee}`);
             if (![E.MOTION, E.ENTER, E.LEAVE].includes(e) || f !== this.quittee && ![...this.attentes.keys()].some(id => id.startsWith('waydroid.')))
                 this.renonce();
             else
@@ -967,7 +966,7 @@ export class Vols {
     }
 
     _icone(fen) {
-        if (fen.skip_taskbar)
+        if (cachee(fen))
             return null;
         const app = Shell.WindowTracker.get_default().get_window_app(fen);
         return app ? this.dock.icone(app) : null;

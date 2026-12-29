@@ -65,8 +65,6 @@ time.sleep(12); vm.pret(); time.sleep(25)
 
 note("fichiers", vm.sh(f"mkdir -p {T}; tar xf /dev/vdc -C {T}; chown -R user:user {T}; ls -la {T}", 120))
 
-if "MSI" in os.environ:
-    import msi_corps; msi_corps.va(vm, note, T); vm.fin(); sys.exit()
 
 # 1. Reconnaitre, avant d'installer quoi que ce soit.
 CODE = "import sys,glob;sys.path.insert(0,'/usr/share/teraoctet/applis');import externe\nfor f in sorted(glob.glob(sys.argv[1]+'/*')):\n  try: r=externe.examine(f);print(f.split('/')[-1],r['refus'] or 'bon',r['avis'] or 'sans-avis',r['id'],r['version'],len(r['image']))\n  except externe.Souci as e:print(f.split('/')[-1],'SOUCI',e.args[0])"
@@ -155,10 +153,9 @@ if la:
     # Comme un clic dans le panneau des applis : la fenetre d'attente, puis la vraie, sans ecran noir entre les deux.
     vm.user("desktop-file-edit --set-key=Keywords --set-value='fossi;' /home/user/.local/share/applications/waydroid.org.fossify.math.desktop"); time.sleep(3)  # l'autre calculatrice porte le meme nom
     vm.touches("meta_l"); time.sleep(3); vm.ecrit("fossi"); time.sleep(2); vm.capture("e-calc-5-tiroir")
-    t0 = time.time(); vm.touches("ret"); vm.film("e-calc-ouverture", 12, 6); time.sleep(3); vm.capture("e-calc-5-attente"); vm.film("e-calc-arrivee", 24, 60, sombre=(800, 170))
+    t0 = time.time(); vm.touches("ret"); vm.film("e-calc-ouverture", 12, 6); vm.film("e-calc-demarre", 40, 6); vm.capture("e-calc-5-attente"); vm.film("e-calc-arrivee", 24, 60, sombre=(800, 170))
     attend("Android demarre", "test \"$(runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus waydroid prop get sys.boot_completed)\" = 1", 5)
     t = round(time.time() - t0); time.sleep(20); vm.capture("e-calc-6-ouverte"); note("chiffres d'Android", f"pret en {t} s, RAM prise {eteint - libre()} Mo")
-    note("fenetre d'attente", vm.sh("journalctl -b --no-pager | grep ESSAI-ATTENTE | tail -20"))
     vm.touches("7"); vm.touches("ret"); time.sleep(2); vm.capture("e-calc-7-touches"); note("son", vm.user("wpctl status | head -40"))
     vm.touches("alt", "f4"); time.sleep(40); vm.capture("e-calc-8-fermee")
     exige("Android s'eteint avec sa derniere fenetre", vm.sh("systemctl is-active waydroid-container; pgrep -a surfaceflinger || echo ETE''INT"), "ETEINT"); note("RAM rendue", f"avant {eteint} Mo libres, apres {libre()} Mo")
@@ -178,7 +175,7 @@ for cle, nom in (("exe:7-zip", "b-7zip"), ("exe:notepad", "c-npp"), ("exe:putty-
         retire(cle, nom)
 time.sleep(20)
 exige("il ne reste rien", vm.sh(f"ls -A {NOTES} {DISQUES} /home/user/.local/share/applications; ls /var/lib/waydroid/images /usr/bin/waydroid; flatpak list --columns=application | sed s/org.winehq/RESTE''-/"), sans=("7-zip", "putty", "org.fossify", "org.fdroid", "system.img", "RESTE-"))
-note("journal du systeme", vm.sh("journalctl -b --no-pager -o cat | grep -E '^boutique|Traceback|JS ERROR|Gtk-CRITICAL|waydroid|ESSAI-' -A5 | tail -120"))
+note("journal du systeme", vm.sh("journalctl -b --no-pager -o cat | grep -E '^boutique|Traceback|JS ERROR|Gtk-CRITICAL|waydroid' -A5 | tail -120"))
 vm.fin()
 print("RATE :", rate or "rien")
 sys.exit(bool(rate))

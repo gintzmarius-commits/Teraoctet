@@ -30,6 +30,7 @@ function table() {
 }
 // Le point compte : « Waydroid » tout court est la fenêtre d'essai qu'Android ouvre et referme en démarrant.
 export const android = f => /^waydroid\./i.test(f.get_wm_class() ?? '');
+export const cachee = f => f.skip_taskbar || f.get_wm_class() === 'Waydroid';
 
 // Android donne à chaque appli une fenêtre grande comme l'écran, transparente autour. Son vrai cadre est celui des morceaux
 // posés dessus ; le premier est le fond transparent.

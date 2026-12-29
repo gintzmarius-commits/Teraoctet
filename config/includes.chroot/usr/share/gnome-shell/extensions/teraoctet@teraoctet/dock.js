@@ -15,7 +15,7 @@ import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.j
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {Anim, borne, fige, reglages, vie} from './ressorts.js';
-import {LEGER, T, android, cadre, connue, gicon, image, menuAppli} from './outils.js';
+import {LEGER, T, android, cachee, cadre, connue, gicon, image, menuAppli} from './outils.js';
 
 const IC = 54, ECART = 11, HAUT = 11, COTE = 13, BAS = 17, MARGE = 12, SEP = 5.5, FUITE = 116;
 const FORMES = {'Teraoctet-ronde': 2.6, 'Teraoctet-carree': 5};
@@ -472,7 +472,7 @@ export class Dock {
     // Que des applis épinglées, ouvertes ou en train de s'ouvrir, dans un ordre stable.
     _liste() {
         const f = AppFavorites.getAppFavorites().getFavorites();
-        const o = Shell.AppSystem.get_default().get_running().filter(a => !f.includes(a) && (this.lances.has(a) || a.get_windows().some(w => !w.skip_taskbar)));
+        const o = Shell.AppSystem.get_default().get_running().filter(a => !f.includes(a) && (this.lances.has(a) || a.get_windows().some(w => !cachee(w))));
         o.push(...[...this.lances].filter(a => !f.includes(a) && !o.includes(a)));
         const rang = a => {
             const i = this.ordre.indexOf(a);
@@ -604,7 +604,7 @@ export class Dock {
             return;
         }
         const {app} = i, w = global.workspace_manager.get_active_workspace();
-        const fs = app.get_windows().filter(f => !f.skip_taskbar && f.located_on_workspace(w));
+        const fs = app.get_windows().filter(f => !cachee(f) && f.located_on_workspace(w));
         const [, , mods] = global.get_pointer();
         if (bouton === 2 || mods & Clutter.ModifierType.CONTROL_MASK && fs.length) {
             app.open_new_window(-1);
@@ -680,7 +680,7 @@ export class Dock {
     _fenetres() {
         const m = Main.layoutManager.primaryIndex, w = global.workspace_manager.get_active_workspace();
         return global.get_window_actors().map(a => a.meta_window)
-            .filter(f => f && f.get_monitor() === m && !f.minimized && f.located_on_workspace(w) && f.window_type === Meta.WindowType.NORMAL && !f.skip_taskbar);
+            .filter(f => f && f.get_monitor() === m && !f.minimized && f.located_on_workspace(w) && f.window_type === Meta.WindowType.NORMAL && !cachee(f));
     }
 
     maj() {
@@ -719,9 +719,9 @@ export class Dock {
         while (f?.get_transient_for())
             f = f.get_transient_for();
         // L'appli qu'on vient de lancer compte déjà comme celle qu'on utilise.
-        const actif = [...this.lances].at(-1) ?? (f && !f.minimized && !f.skip_taskbar ? Shell.WindowTracker.get_default().get_window_app(f) : null);
+        const actif = [...this.lances].at(-1) ?? (f && !f.minimized && !cachee(f) ? Shell.WindowTracker.get_default().get_window_app(f) : null);
         for (const [id, i] of this.par) {
-            const ws = i.app.get_windows().filter(w => !w.skip_taskbar), act = actif?.get_id() === id;
+            const ws = i.app.get_windows().filter(w => !cachee(w)), act = actif?.get_id() === id;
             const pt = !ws.length && !this.lances.has(i.app) || act && this.temoin === 'barre' ? 0 : this.temoin === 'point' ? act ? 1.4 : .8 : 1;
             i.place.va({pt}, vie().ui);
             i.point.opacity = ws.length && ws.every(w => w.minimized) ? 140 : 255;
