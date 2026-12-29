@@ -5,35 +5,36 @@ Chaque chiffre est le milieu de 3 démarrages du système **installé**. Pour re
 
 ## Avant / après
 
-| Au repos | 4.2 | 4.3 | 4.4 |
-|---|---|---|---|
-| RAM utilisée | 973 Mo | **846 Mo** | 846 Mo |
-| Programmes en route | 91 | 71 | 71 |
-| Services en route (système + session) | 66 | 57 | 57 |
-| Paquets installés | 1409 | 1249 | 1251 |
-| Place sur le disque | 4612 Mo | 4067 Mo | 4067 Mo |
-| Démarrage jusqu'à l'écran de connexion * | 7,9 s | 7,8 s | voir * |
-| Du mot de passe au bureau * | 3,5 s | 2,9 s | voir * |
-| Taille de l'ISO | 1810 Mo | 1669 Mo | 1669 Mo |
-| RAM utilisée depuis la clé USB (1 mesure) | 998 Mo | 843 Mo | 874 Mo |
+| Au repos | 4.2 | 4.3 | 4.4 | 4.5 |
+|---|---|---|---|---|
+| RAM utilisée | 973 Mo | **846 Mo** | 846 Mo | 835 Mo |
+| Programmes en route | 91 | 71 | 71 | 71 |
+| Services en route (système + session) | 66 | 57 | 57 | 57 |
+| Paquets installés | 1409 | 1249 | 1251 | 1261 |
+| Place sur le disque | 4612 Mo | 4067 Mo | 4067 Mo | 4080 Mo |
+| Démarrage jusqu'à l'écran de connexion * | 7,9 s | 7,8 s | voir * | 7,8 s |
+| Du mot de passe au bureau * | 3,5 s | 2,9 s | voir * | 2,9 s |
+| Taille de l'ISO | 1810 Mo | 1669 Mo | 1669 Mo | 1674 Mo |
+| RAM utilisée depuis la clé USB (1 mesure) | 998 Mo | 843 Mo | 874 Mo | 856 Mo |
 
-\* Le processeur du serveur de test change d'une fois à l'autre : la même 4.2 a donné de 5,9 à 7,9 s. On ne compare donc que des mesures prises sur le même processeur. Sur un AMD EPYC 7763, 4.2 et 4.3 : les chiffres du tableau.
+\* Le processeur du serveur de test change d'une fois à l'autre : la même 4.2 a donné de 5,9 à 7,9 s. On ne compare donc que des mesures prises sur le même processeur. Sur un AMD EPYC 7763, 4.2, 4.3 et 4.5 : les chiffres du tableau.
 Sur un Intel Xeon 6975P-C, 4.2 et 4.4 : 5,9 s et 5,9 s jusqu'à l'écran de connexion, puis 2,3 s et 2,1 s jusqu'au bureau. Le démarrage n'est ni plus rapide ni plus lent.
 
-| Beaucoup d'applis : 9 applis et 8 onglets | 4.2 | 4.3 | 4.4 |
-|---|---|---|---|
-| RAM utilisée | 2965 Mo | 2840 Mo | 2866 Mo |
-| Réponse du bureau, en général / au pire | 1 ms / 128 ms | 1 ms / 219 ms | 1 ms / 164 ms |
+| Beaucoup d'applis : 9 applis et 8 onglets | 4.2 | 4.3 | 4.4 | 4.5 |
+|---|---|---|---|---|
+| RAM utilisée | 2965 Mo | 2840 Mo | 2866 Mo | 2825 Mo |
+| Réponse du bureau, en général / au pire | 1 ms / 128 ms | 1 ms / 219 ms | 1 ms / 164 ms | 1 ms / 237 ms |
 
-| RAM pleine | 4.2 (2 essais) | 4.3 | 4.4 |
-|---|---|---|---|
-| Stockage soudé (eMMC) : bureau bloqué au total | 10 à 26 s | **0 s** | **0 s** |
-| Stockage soudé : revenir sur une appli, au pire | 9 à 11,5 s | 2,2 s | 0,1 s |
-| Vieux disque dur : bureau bloqué au total | 292 à 320 s | **4 s** | 8 s |
-| Vieux disque dur : revenir sur une appli, au pire | plus de 15 s | 0,2 s | 0,1 s |
-| Firefox après l'essai | fermé de force (soudé) | toujours ouvert | toujours ouvert |
+| RAM pleine | 4.2 (2 essais) | 4.3 | 4.4 | 4.5 |
+|---|---|---|---|---|
+| Stockage soudé (eMMC) : bureau bloqué au total | 10 à 26 s | **0 s** | **0 s** | **0 s** |
+| Stockage soudé : revenir sur une appli, au pire | 9 à 11,5 s | 2,2 s | 0,1 s | 0,5 s |
+| Vieux disque dur : bureau bloqué au total | 292 à 320 s | **4 s** | 8 s | 7 s |
+| Vieux disque dur : revenir sur une appli, au pire | plus de 15 s | 0,2 s | 0,1 s | 3,7 s (une fois ; sinon 0,2 s) |
+| Firefox après l'essai | fermé de force (soudé) | toujours ouvert | toujours ouvert | toujours ouvert |
 
-La 4.4 n'a rien changé aux réglages de la mémoire : ses écarts avec la 4.3 viennent de l'essai, fait une seule fois par version.
+La 4.4 et la 4.5 n'ont rien changé aux réglages de la mémoire : leurs écarts avec la 4.3 viennent de l'essai, fait une seule fois par version.
+La 4.5 n'est donc pas plus légère que la 4.4, ni plus lourde.
 
 **Le prix à payer :** quand la RAM est pleine, Teraoctet ferme une appli gourmande plus tôt que la 4.2, au lieu de laisser tout le PC se figer. Depuis la 4.4, un message dit laquelle.
 
@@ -51,6 +52,26 @@ Rien n'est installé d'avance et rien ne tourne tant qu'aucune appli externe n'e
 
 Le petit Debian prend 759 Mo avec notre appli d'essai, 2197 Mo avec Chrome et VS Code en plus. Il est effacé avec la dernière appli `.deb`.
 Ces temps viennent d'un serveur très bien relié à Internet : à la maison, compte surtout le temps du téléchargement.
+
+## Applis Windows et Android (4.5)
+
+Rien n'est installé d'avance, et rien ne tourne quand aucune de ces applis n'est ouverte.
+
+| Appli | Prête en | RAM prise, appli ouverte |
+|---|---|---|
+| Première appli Windows (7-Zip, `.exe`), avec le téléchargement de Wine | 45 à 66 s avant l'ouverture de son installeur | 85 à 127 Mo |
+| Première appli Android (Calculatrice, `.apk`), avec le téléchargement d'Android | 70 s | 1190 à 1243 Mo, presque tout pour Android lui-même |
+
+| | Place sur le disque |
+|---|---|
+| Wine et ce qu'il lui faut, partagés par toutes les applis Windows | environ 2,1 Go |
+| Le faux disque C: de chaque appli Windows | environ 350 Mo |
+| Android, partagé par toutes les applis Android | 2,3 Go |
+
+La première appli Android met environ 40 à 50 secondes à s'ouvrir, le temps qu'Android démarre ; une fenêtre d'attente reste affichée. Android s'éteint avec sa dernière fenêtre, et sa RAM est rendue.
+Ces temps viennent d'une machine virtuelle sans carte graphique, très bien reliée à Internet : à la maison, le téléchargement (environ 1 Go pour Android) sera plus long.
+
+**Installeurs `.msi` :** avant correction, leur fenêtre restait invisible 6 fois sur 20. Après, elle s'est affichée 20 fois sur 20.
 
 ## RAM pleine : les réglages essayés
 
