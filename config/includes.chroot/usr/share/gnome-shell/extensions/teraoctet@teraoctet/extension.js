@@ -1,5 +1,6 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -23,6 +24,20 @@ function memoirePleine(programme) {
         ((i.get_executable() ?? '').split('/').pop().toLowerCase().startsWith(p) || i.get_id().toLowerCase().includes(p)));
     const nom = onglet ? T('Un onglet du navigateur', 'A browser tab') : appli?.get_display_name() ?? programme;
     Main.notify(T('La mémoire était pleine', 'Memory was full'), T(`${nom} : fermé pour que le PC ne se bloque pas. Tu peux le rouvrir.`, `${nom}: closed so the PC does not freeze. You can open it again.`));
+}
+
+// Android ne reste pas allumé pour rien : il prend beaucoup de mémoire. Le délai laisse passer d'une fenêtre à l'autre.
+const android = f => /^waydroid/i.test(f.get_wm_class() ?? '');
+let extinction = 0;
+function eteinsAndroid(f) {
+    if (!android(f) || extinction)
+        return;
+    extinction = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10, () => {
+        extinction = 0;
+        if (!global.get_window_actors().some(a => android(a.meta_window)))
+            Gio.Subprocess.new(['/usr/bin/python3', '-I', '/usr/share/teraoctet/applis/externe.py', 'eteins'], Gio.SubprocessFlags.NONE);
+        return GLib.SOURCE_REMOVE;
+    });
 }
 
 export default class Teraoctet extends Extension {
@@ -76,6 +91,8 @@ export default class Teraoctet extends Extension {
             if (programme)
                 memoirePleine(programme);
         });
+
+        global.display.connectObject('window-created', (_d, f) => f.connectObject('unmanaged', () => eteinsAndroid(f), this), this);
 
         // GNOME coupe ses animations sans carte graphique (machine virtuelle) : on les garde.
         this._sansGpu = !LEGER && !global.backend.is_rendering_hardware_accelerated();
@@ -138,6 +155,7 @@ export default class Teraoctet extends Extension {
         if (!this.dock)
             return;
         Gio.DBus.system.signal_unsubscribe(this._memoire);
+        global.display.disconnectObject(this);
         for (const n of ['toggle', 'show', 'showApps'])
             delete Main.overview[n];
         if (Main.overview._swipeTracker)

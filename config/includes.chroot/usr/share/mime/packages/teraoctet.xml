@@ -6,4 +6,10 @@
     <comment xml:lang="fr">Appli AppImage</comment>
     <glob weight="90" pattern="*.appimage"/>
   </mime-type>
+  <mime-type type="application/x-teraoctet-windows">
+    <comment>Windows app</comment>
+    <comment xml:lang="fr">Appli Windows</comment>
+    <glob weight="90" pattern="*.exe"/>
+    <glob weight="90" pattern="*.msi"/>
+  </mime-type>
 </mime-info>

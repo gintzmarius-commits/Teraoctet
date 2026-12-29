@@ -4,12 +4,15 @@
 - Un .AppImage est deplie dans le dossier personnel, sans mot de passe.
 Dans les deux cas l'appli tourne dans un enclos (bubblewrap, l'outil de Flatpak). L'enclos nait avec elle et
 disparait avec elle : rien ne tourne quand aucune appli externe n'est ouverte.
+- Un .exe ou un .msi passe par windows.py, un .apk par android.py.
 
     externe.py ouvre CLE LANCEUR [fichiers...]   par les icones, avec les droits de l'utilisateur
+    externe.py eteins                            par le bureau, quand la derniere fenetre Android se ferme
     externe.py admin pose|retire|maj ...         par pkexec (voir /usr/libexec/teraoctet-externe)
 """
 import fcntl
 import glob
+import importlib
 import json
 import os
 import re
@@ -27,7 +30,7 @@ COFFRE = ZONE + "/debian"  # ferme pendant une installation : les scripts du paq
 RACINE = COFFRE + "/racine"
 CHEZ = os.path.expanduser("~/.local/share/teraoctet/externe")
 MARCHE = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}") + "/teraoctet-externe"
-LANCEURS = {"deb": "/usr/local/share/applications", "appimage": os.path.expanduser("~/.local/share/applications")}
+LANCEURS = {"deb": "/usr/local/share/applications"} | dict.fromkeys(("appimage", "exe", "apk"), os.path.expanduser("~/.local/share/applications"))
 # Ce qu'une appli attend de trouver dans un Debian de bureau : la carte graphique, le son, et l'ouverture des liens par le vrai bureau.
 BASE = "ca-certificates,tzdata,fontconfig,flatpak-xdg-utils,libgl1,libegl1,libgles2,libgl1-mesa-dri,mesa-vulkan-drivers,libgtk-3-0t64,libpulse0,libasound2-plugins"
 NOM = re.compile(r"\w[\w.+-]*", re.A)
@@ -36,6 +39,11 @@ FR = os.environ.get("LANG", "").startswith("fr")
 
 class Souci(Exception):
     """args[0] : un mot que la Boutique sait expliquer. args[1] : un detail pour le journal ou le message."""
+
+
+def module(nom):
+    """Windows et Android ne sont charges que si on s'en sert."""
+    return importlib.import_module(nom)
 
 
 def sortie(*c, **k):
@@ -125,6 +133,10 @@ def meilleure(images):
 
 def examine(chemin):
     """Tout ce que la fenetre d'installation montre. Souci si le fichier est illisible."""
+    if chemin.lower().endswith((".exe", ".msi")):
+        return module("windows").examine(chemin)
+    if chemin.lower().endswith(".apk"):
+        return module("android").examine(chemin)
     if chemin.lower().endswith(".deb"):
         f, d, image = _deb(chemin)
         f["image"] = image
@@ -332,6 +344,8 @@ def filtre_messages(prive, noms):
 
 def ouvre(cle, base, args):
     a = installees()[cle]
+    if a["genre"] == "exe":
+        return module("windows").ouvre(a, base, [urllib.parse.unquote(urllib.parse.urlparse(x).path) if x.startswith("file://") else x for x in args])
     if a["genre"] == "deb" and not os.access(RACINE, os.X_OK):
         return previens(a["nom"], "Une installation est en cours. Rouvre l'appli dans un instant." if FR else "An installation is in progress. Open the app again in a moment.")
     l, chez, marche, chezelle = a["lanceurs"][base], os.path.expanduser("~"), os.path.dirname(MARCHE), maison(cle)
@@ -528,6 +542,8 @@ def enleve_paquet(ident):
 
 def admin(action, *args):
     os.umask(0o022)
+    if action.startswith("android-"):
+        return module("android").admin(action, *args)
     os.makedirs(COFFRE, exist_ok=True)
     verrou = open(ZONE + "/.verrou", "w")
     fcntl.flock(verrou, fcntl.LOCK_EX)
@@ -581,9 +597,15 @@ def admin(action, *args):
         os.chmod(COFFRE, 0o755)
 
 
-if __name__ == "__main__":
+def principal():
     try:
-        {"ouvre": lambda: ouvre(sys.argv[2], sys.argv[3], sys.argv[4:]), "range": lambda: range_apres(*sys.argv[2:]), "admin": lambda: admin(*sys.argv[2:])}[sys.argv[1]]()
+        {"ouvre": lambda: ouvre(sys.argv[2], sys.argv[3], sys.argv[4:]), "range": lambda: range_apres(*sys.argv[2:]), "admin": lambda: admin(*sys.argv[2:]), "eteins": lambda: module("android").eteins()}[sys.argv[1]]()
     except Souci as e:
         print("SOUCI", json.dumps(e.args), flush=True)
         sys.exit(3)
+
+
+if __name__ == "__main__":
+    # python3 -I ne cherche pas a cote du programme. Et windows.py et android.py doivent partager ce module-ci, pas une copie.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    importlib.import_module("externe").principal()

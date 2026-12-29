@@ -1,0 +1,5 @@
+// Eteindre Android ne demande pas de mot de passe : le bureau le fait quand la derniere appli Android se ferme.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" && action.lookup("unit") == "waydroid-container.service" && action.lookup("verb") == "stop" && subject.local && subject.active)
+        return polkit.Result.YES;
+});

@@ -38,6 +38,8 @@ xdg-dbus-proxy
 mmdebstrap
 squashfs-tools
 flatpak-xdg-utils
+# lire un .apk avant de l'installer (applis/android.py)
+aapt
 
 # Portails : choisir un fichier, partager l'ecran, imprimer depuis une appli Flathub
 xdg-desktop-portal

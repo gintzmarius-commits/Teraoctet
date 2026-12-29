@@ -97,6 +97,30 @@ class VM:
     def lancer(self, app):
         self.user(f"systemd-run --user -q {app}")
 
+    def ouvre_avec(self, cmd):
+        """gio open et gtk-launch rendent la main tout de suite : sans KillMode, systemd fermerait l'appli avec eux."""
+        self.lancer("-p KillMode=process " + cmd)
+
+    def ecrit(self, mots):
+        for c in mots:
+            self.touches(c); time.sleep(.2)
+
+    def clique(self, couleur, sinon=("tab", "ret")):
+        """Clique le bouton de cette couleur, ou passe par le clavier s'il n'y est pas."""
+        from PIL import Image, ImageChops
+        self.souris(5, 500); time.sleep(.5)
+        self.qmp("screendump", filename="/tmp/clique.ppm")
+        i = Image.open("/tmp/clique.ppm").convert("RGB")
+        ecart = ImageChops.difference(i, Image.new("RGB", i.size, couleur)).convert("L").point(lambda v: 255 if v < 3 else 0)
+        b = ecart.crop((0, 60, i.width, i.height - 110)).getbbox()  # ni la barre du haut ni le dock
+        print("bouton", couleur, b, flush=True)
+        if b and 40 < b[2] - b[0] < 400 and 20 < b[3] - b[1] < 90:
+            self.clic((b[0] + b[2]) // 2, (b[1] + b[3]) // 2 + 60)
+            return True
+        for t in sinon:
+            self.touches(t); time.sleep(.3)
+        return False
+
     def fin(self):
         self.p.kill(); self.p.wait()
 

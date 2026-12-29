@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -68,7 +69,9 @@ if len(sys.argv) == 5 and sys.argv[1] == "--indexe":
     indexe(*sys.argv[2:])
     sys.exit()
 
+import android  # noqa: E402
 import externe  # noqa: E402
+import windows  # noqa: E402
 from commun import *  # noqa: E402
 import gi  # noqa: E402
 
@@ -199,6 +202,14 @@ def dit_externe(e):
     mot, detail = [*e.args, ""][:2]
     print("boutique : zone externe :", mot, detail, flush=True)
     return {
+        "ancien": T("Ce programme date de MS-DOS ou des tout premiers Windows. Essaie DOSBox, dans la Boutique.", "This program dates from MS-DOS or the very first Windows. Try DOSBox, in the Store."),
+        "pilote-windows": T("C'est un pilote pour Windows : il ne peut pas marcher ici. Linux a presque toujours le sien, déjà installé.", "This is a Windows driver: it cannot work here. Linux almost always has its own, already installed."),
+        "sans-raccourci": T("L'installeur s'est fermé sans rien ajouter.", "The installer closed without adding anything."),
+        "morceau": T("Ce fichier n'est qu'un morceau d'appli. Cherche l'APK complet, souvent appelé « universal ».", "This file is only one piece of an app. Look for the full APK, often called “universal”."),
+        "puce-telephone": T("Cette appli est faite pour les processeurs de téléphone (ARM) seulement. Cherche une version « x86_64 » ou « universal ».", "This app is made for phone processors (ARM) only. Look for an “x86_64” or “universal” version."),
+        "android-recent": T("Cette appli demande une version d'Android plus récente que celle de Teraoctet.", "This app needs a newer version of Android than the one in Teraoctet."),
+        "android-muet": T("Android n'a pas réussi à démarrer. Redémarre le PC, puis réessaie.", "Android could not start. Restart the PC, then try again."),
+        "puce-ancienne": T("Le processeur de ce PC est trop ancien pour les applis Android.", "This PC's processor is too old for Android apps."),
         "format": T("Ce fichier est abîmé, ou trop ancien pour être lu. Télécharge-le à nouveau.", "This file is damaged, or too old to be read. Download it again."),
         "processeur": T("Cette appli est faite pour un autre type de processeur. Cherche la version « x86_64 » ou « amd64 ».", "This app is made for another kind of processor. Look for the “x86_64” or “amd64” version."),
         "pilote": T("C'est un pilote : il a besoin d'entrer dans le système, pas dans la zone à part.", "This is a driver: it has to go into the system, not the separate area."),
@@ -209,6 +220,15 @@ def dit_externe(e):
         else T("Il n'y a plus assez de place sur le disque.", "Not enough disk space."),
         "reseau": T("Le téléchargement s'est arrêté. Vérifie ta connexion, puis réessaie.", "The download stopped. Check your connection, then try again."),
     }.get(mot, T("Cette appli n'a pas voulu s'installer. Elle n'est peut-être pas faite pour Debian 13.", "This app could not be installed. It may not be made for Debian 13."))
+
+
+def dit_avis(a):
+    """Ce qui risque de ne pas marcher. On previent, on ne contourne rien."""
+    mot = a.get("avis")
+    return "" if not mot else {
+        "google": T("Cette appli s'appuie sur les services de Google, absents de cet Android. Une partie peut manquer : compte Google, cartes, notifications, achats.", "This app relies on Google services, which this Android does not have. Some parts may be missing: Google account, maps, notifications, purchases."),
+        "verifie": T("Cette appli fait vérifier l'appareil par Google Play. Elle refusera peut-être de s'ouvrir : Teraoctet ne contourne pas cette vérification.", "This app has Google Play check the device. It may refuse to open: Teraoctet does not get around that check."),
+    }.get(mot, T(f"Elle utilise {mot}, une protection contre la triche faite pour surveiller Windows. En général, le jeu refuse de se lancer ici : Teraoctet ne la contourne pas.", f"It uses {mot}, an anti-cheat made to watch Windows. The game usually refuses to start here: Teraoctet does not get around it."))
 
 
 class Obtenir(Gtk.Button):
@@ -308,7 +328,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     @staticmethod
     def _lit_installees():
         inst = Flatpak.Installation.new_system(None)
-        r = {r.get_name(): (r.get_appdata_name() or r.get_name(), r.get_appdata_summary() or "", r.format_ref()) for r in inst.list_installed_refs_by_kind(Flatpak.RefKind.APP, None)}
+        r = {r.get_name(): (r.get_appdata_name() or r.get_name(), r.get_appdata_summary() or "", r.format_ref()) for r in inst.list_installed_refs_by_kind(Flatpak.RefKind.APP, None) if r.get_name() != windows.WINE or not os.path.exists(windows.NOTRE)}
         return r | {k: (a["nom"], a["detail"] or T("Appli externe", "External app"), a) for k, a in externe.installees().items()}
 
     def _recoit_installees(self, r, e):
@@ -413,7 +433,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
 
     def _termine(self, ident, suite, erreur):
         self.en_cours.pop(ident, None)
-        if erreur and "cancel" not in str(erreur).lower() and "not authorized" not in str(erreur).lower():
+        if erreur and not re.search("cancel|not authorized|^sans-raccourci$", str(erreur), re.I):
             if self.get_visible():
                 self.infos.add_toast(Adw.Toast(title=html.escape(dit(erreur)), timeout=12))
             else:
@@ -507,21 +527,57 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         """Avant un fichier qui ne vient pas de la Boutique : on dit ce qu'on sait, et l'utilisateur choisit."""
         def reponse(_d, r):
             if r == "oui":
-                self._met(f["cle"], lambda avance: zone_externe(avance, "pose", f["chemin"], f["origine"]) if f["genre"] == "deb" else externe.pose_appimage(f), fini)
+                self.pose_externe(f, fini)
 
         def fini(e):
-            if not e:
+            if str(e) == "sans-raccourci":
+                self.tel_quel(f, fini)
+            elif not e:
                 self.fichiers.pop(f["cle"], None)
                 self._annonce(f["nom"])
                 if self.page == "fichier":
                     self.montre(self.p_fiche(f["cle"]), 0)
         site = T(f"Il vient de {f['origine']}.", f"It comes from {f['origine']}.") if f["origine"] else T("On ne sait pas de quel site il vient.", "We don't know which site it comes from.")
         d = Adw.AlertDialog(heading=T("Tu fais confiance à ce fichier ?", "Do you trust this file?"),
-                            body=site + "\n" + T("Personne ne l'a vérifié pour toi. L'appli pourra lire et modifier tes documents et tes photos, et utiliser Internet.", "Nobody has checked it for you. The app will be able to read and change your documents and photos, and use the Internet."))
+                            body=site + "\n" + (T("Personne ne l'a vérifié pour toi. L'appli pourra utiliser Internet et le micro, mais pas lire tes documents.", "Nobody has checked it for you. The app will be able to use the Internet and the microphone, but not read your documents.") if f["genre"] == "apk" else
+                                                T("Personne ne l'a vérifié pour toi. L'appli pourra lire et modifier tes documents et tes photos, et utiliser Internet.", "Nobody has checked it for you. The app will be able to read and change your documents and photos, and use the Internet.")))
         d.add_response("non", T("Annuler", "Cancel"))
         d.add_response("oui", T("Installer", "Install"))
         d.set_response_appearance("oui", Adw.ResponseAppearance.SUGGESTED)
         d.connect("response", reponse)
+        d.present(self)
+
+    def pose_externe(self, f, fini):
+        """Chaque genre a sa facon. Windows et Android telechargent leur moteur la premiere fois."""
+        def etape(mot):
+            t = {"prepare": T("Préparation d'un disque Windows pour cette appli…", "Preparing a Windows disk for this app…"), "installeur": T("L'installeur Windows s'ouvre. Suis ses étapes, puis reviens ici.", "The Windows installer is opening. Follow its steps, then come back here."),
+                 "android": T("Android démarre…", "Android is starting…")}[mot]
+            GLib.idle_add(lambda: self.infos.add_toast(Adw.Toast(title=t, timeout=6)) and False)
+
+        def apk(avance):
+            if not android.prete():
+                zone_externe(lambda p: avance(min(p, 90)), "android-prepare")
+            android.pose(f, avance, etape)
+        travail = {"deb": lambda avance: zone_externe(avance, "pose", f["chemin"], f["origine"]), "appimage": lambda _avance: externe.pose_appimage(f),
+                   "exe": lambda avance: windows.pose(f, avance, etape), "apk": apk}[f["genre"]]
+        if f["genre"] == "exe" and not windows.prete():
+            def la(e):
+                if not e:
+                    windows.est_venu()
+                    self._met(f["cle"], travail, fini)
+            self._transaction(f["cle"], lambda t: t.add_install("flathub", windows.REF, None), la, windows.REF)
+        else:
+            self._met(f["cle"], travail, fini)
+
+    def tel_quel(self, f, fini):
+        """L'installeur n'a pose aucune icone : il a ete annule, ou ce n'etait pas un installeur."""
+        d = Adw.AlertDialog(heading=T("Rien n'a été ajouté", "Nothing was added"),
+                            body=T("Si tu as annulé l'installation, il n'y a rien à faire. Si l'appli s'est ouverte directement, c'est qu'elle marche sans installation : Teraoctet peut la garder et lui faire une icône.",
+                                   "If you cancelled the installation, there is nothing to do. If the app opened directly, it works without being installed: Teraoctet can keep it and give it an icon."))
+        d.add_response("non", T("Laisser", "Leave it"))
+        d.add_response("oui", T("Garder l'appli", "Keep the app"))
+        d.set_response_appearance("oui", Adw.ResponseAppearance.SUGGESTED)
+        d.connect("response", lambda _d, r: self._met(f["cle"], lambda _avance: windows.garde(f), fini) if r == "oui" else windows.oublie(f["id"]))
         d.present(self)
 
     def enleve(self, i):
@@ -529,12 +585,15 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             self.infos.add_toast(Adw.Toast(title=dit(externe.Souci("ouverte"))))
             return
         d = Adw.AlertDialog(heading=T(f"Désinstaller {self.fiche_de(i)[0]} ?", f"Uninstall {self.fiche_de(i)[0]}?"), body=T("Tes fichiers personnels ne sont pas touchés.", "Your personal files are not touched.")
-                            + (T(" Les réglages de l'appli vont dans la corbeille.", " The app's settings go to the trash.") if i in self.externes else ""))
+                            + ("" if i not in self.externes else T(" Ce que l'appli a enregistré dans son Android est effacé.", " What the app saved in its Android is erased.") if i.startswith("apk:") else T(" Les réglages de l'appli vont dans la corbeille.", " The app's settings go to the trash.")))
         d.add_response("non", T("Garder", "Keep"))
         d.add_response("oui", T("Désinstaller", "Uninstall"))
         d.set_response_appearance("oui", Adw.ResponseAppearance.DESTRUCTIVE)
         def travail(avance):
-            zone_externe(avance, "retire", i.split(":")[1]) if i.startswith("deb:") else externe.retire_appimage(i.split(":")[1])
+            genre, n = i.split(":")
+            {"deb": lambda: zone_externe(avance, "retire", n), "appimage": lambda: externe.retire_appimage(n), "exe": lambda: windows.retire(n), "apk": lambda: android.retire(n)}[genre]()
+            if genre == "apk" and not any(k.startswith("apk:") for k in externe.installees()):  # la place est rendue avec la derniere
+                zone_externe(avance, "android-retire", os.path.expanduser("~/.local/share/waydroid"))
             if os.path.exists(externe.maison(i)):
                 Gio.File.new_for_path(externe.maison(i)).trash(None)
 
@@ -779,14 +838,14 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         a = self.externes.get(i)
         faits = ((T("Éditeur", "Publisher"), qui), (T("Licence", "Licence"), licence), ("Source", "Flathub")) if not a else (
             ("Version", a["version"]), (T("Éditeur", "Publisher"), a["auteur"]), ("Source", a["origine"] or T("Un fichier téléchargé", "A downloaded file")),
-            (T("Mises à jour", "Updates"), T("Une fois par jour, si l'éditeur les propose", "Once a day, if the publisher offers them") if a["genre"] == "deb" else T("Télécharge le nouveau fichier et ouvre-le", "Download the new file and open it")))
+            (T("Mises à jour", "Updates"), T("Une fois par jour, si l'éditeur les propose", "Once a day, if the publisher offers them") if a["genre"] == "deb" else T("Télécharge le nouveau fichier et ouvre-le", "Download the new file and open it")), (T("À savoir", "Good to know"), dit_avis(a)))
         for c, v in faits:
             if v:
                 table.append(boite(texte(c, "gris", width_request=120), texte(v, wrap=True, max_width_chars=48), classes=["fait"]))
         b.append(table)
         return defile(b, large=900), "fiche:" + i
 
-    # --- Fichiers telecharges : .deb, .AppImage et .flatpakref ---
+    # --- Fichiers telecharges : .deb, .AppImage, .exe, .msi, .apk et .flatpakref ---
     def va(self, arg, cl):
         if arg.startswith("appstream:"):
             self.montre(self.p_fiche(urllib.parse.urlparse(arg).netloc.removesuffix(".desktop") or arg.split(":")[1].strip("/")), 0)
@@ -796,7 +855,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             self.va_onglet(arg)
         elif arg.startswith("enleve:"):  # le menu d'une icone
             en_fond(self._lit_installees, lambda r, e: [self._recoit_installees(r, e), i := arg[7:], self.montre(self.p_fiche(i), 0), i in self.installees and self.enleve(i)])
-        elif arg.lower().endswith((".deb", ".appimage", ".flatpakref")):
+        elif arg.lower().endswith((".deb", ".appimage", ".exe", ".msi", ".apk", ".flatpakref")):
             chemin = cl.create_file_for_arg(arg).get_path()
             en_fond(lambda: self._lit_fichier(chemin), lambda r, e: self.montre(self.p_illisible(chemin, e) if e else self.p_externe(r) if isinstance(r, dict) else self.p_fichier(chemin, *r), 0))
 
@@ -812,27 +871,38 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         return vide(os.path.basename(chemin), dit(e)), "fichier"
 
     def p_externe(self, f):
-        """La fenetre d'installation d'un .deb ou d'un .AppImage."""
+        """La fenetre d'installation d'un fichier qui ne vient pas de la Boutique."""
         i, la = f["cle"], self.externes.get(f["cle"])
         mots = boite(texte(f["nom"], "t34", wrap=True), texte("  ·  ".join(x for x in (f["version"] and "Version " + f["version"], f["auteur"]) if x), "gris", wrap=True), vertical=True, espace=2, valign=Gtk.Align.CENTER, hexpand=True)
         lignes = []
         if f["refus"]:
-            lignes.append(ligne(T("Impossible dans la zone à part", "Not possible in the separate area"), dit(externe.Souci(f["refus"]))))
+            lignes.append(ligne(T("Impossible dans la zone à part", "Not possible in the separate area") if f["genre"] == "deb" else T("Cette appli ne peut pas marcher ici", "This app cannot work here"), dit(externe.Souci(f["refus"]))))
         else:
             self.fichiers[i] = f
             mots.append(boite(Obtenir(self, i), margin_top=12))
             if la:
                 lignes.append(ligne(T("Déjà installée", "Already installed"), "Version " + la["version"] if la["version"] else T("Tes réglages seront gardés.", "Your settings will be kept.")))
-            ou = T("Dans une zone à part, séparée du système.", "In an area of its own, separate from the system.")
+            ou = {"exe": T("Dans un faux disque Windows, fait pour elle seule.", "In a pretend Windows disk, made just for it."), "apk": T("Dans un Android à part, éteint quand aucune appli Android n'est ouverte.", "In a separate Android, switched off when no Android app is open.")}.get(
+                f["genre"], T("Dans une zone à part, séparée du système.", "In an area of its own, separate from the system."))
             if f["genre"] == "deb" and not os.path.isdir(externe.RACINE):
                 ou += T(" La première fois, Teraoctet la prépare : compte quelques minutes.", " The first time, Teraoctet gets it ready: allow a few minutes.")
-            lignes += [ligne(T("Où elle s'installe", "Where it goes"), ou),
-                       ligne(T("Ce qu'elle pourra utiliser", "What it can use"), T("Tes documents, tes photos, Internet, le son, le micro et la caméra. Pas tes mots de passe enregistrés, ni les réglages du système.", "Your documents, photos, the Internet, sound, microphone and camera. Not your saved passwords, nor the system settings."))]
+            elif f["genre"] == "exe" and not windows.prete():
+                ou += T(" La première fois, Teraoctet télécharge Wine, qui fait marcher les applis Windows.", " The first time, Teraoctet downloads Wine, which runs Windows apps.")
+            elif f["genre"] == "apk" and not android.prete():
+                ou += T(" La première fois, Teraoctet télécharge Android : environ 1 Go.", " The first time, Teraoctet downloads Android: about 1 GB.")
+            peut = {"exe": T("Tes documents, tes photos, tes téléchargements, Internet, le son et le micro. Les applis Windows peuvent aussi voir les fichiers les unes des autres.", "Your documents, photos, downloads, the Internet, sound and microphone. Windows apps can also see each other's files."),
+                    "apk": T("Internet, le son et le micro. Elle ne voit pas tes documents ni tes photos.", "The Internet, sound and microphone. It does not see your documents or photos.")}.get(
+                f["genre"], T("Tes documents, tes photos, Internet, le son, le micro et la caméra. Pas tes mots de passe enregistrés, ni les réglages du système.", "Your documents, photos, the Internet, sound, microphone and camera. Not your saved passwords, nor the system settings."))
+            lignes += [ligne(T("Où elle s'installe", "Where it goes"), ou), ligne(T("Ce qu'elle pourra utiliser", "What it can use"), peut)]
+            if f.get("avis"):
+                lignes.append(ligne(T("Risque de ne pas marcher", "May not work"), dit_avis(f)))
+            elif f["genre"] == "exe":
+                lignes.append(ligne(T("À savoir", "Good to know"), T("Certaines applis Windows ne marchent pas ici. Si la Boutique a la même, préfère-la. Pour un jeu, essaie d'abord Steam.", "Some Windows apps do not work here. If the Store has the same one, choose it. For a game, try Steam first.")))
         lignes.insert(0, ligne(T("D'où vient ce fichier", "Where this file comes from"), f["origine"] or T("On ne sait pas. Installe-le seulement si tu fais confiance au site où tu l'as pris.", "We don't know. Only install it if you trust the site you got it from.")))
         if f["service"] and not f["refus"]:
             lignes.append(ligne(T("À savoir", "Good to know"), T("Une partie de cette appli est faite pour tourner en permanence dans le système. Dans la zone à part, cette partie ne marchera pas.", "Part of this app is meant to run all the time inside the system. In the separate area, that part will not work.")))
         b = boite(boite(self.icone(i, 112, f["image"]), mots, espace=26, margin_top=14, margin_bottom=22), texte(f["detail"], "t18", wrap=True, max_width_chars=70, margin_bottom=18, visible=bool(f["detail"])), bloc(*lignes), vertical=True)
-        if f["service"] or f["refus"]:
+        if f["genre"] == "deb" and (f["service"] or f["refus"]):
             b.append(bouton(T("Installer dans le système…", "Install into the system…"), "discret", lambda: self.systeme(f)))
             b.get_last_child().set_halign(Gtk.Align.START)
         return defile(b, large=760), "fichier"
