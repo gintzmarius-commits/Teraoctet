@@ -17,7 +17,7 @@ use crate::{
     bus::{Annonce, Bus, Demande},
     dessin::{xml, Dessin, Pinceau},
     etat::Bureau,
-    reglages::{cadre, hex, trait_, Cadre, Couleurs, BLEU, LARGE},
+    reglages::{cadre, hex, trait_, verrou_permis, Cadre, Couleurs, BLEU, LARGE},
 };
 
 const CLOCHE: &str = "M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4";
@@ -201,12 +201,18 @@ impl Notifs {
 }
 
 impl Bureau {
-    fn notifie(&mut self, d: Demande) {
+    pub fn notifie(&mut self, d: Demande) {
         self.sale = true;
         self.rapides.oublie_panneau();
         let a = match d {
             Demande::Retire(id) => return self.rapides.notifs.retire(id, 3),
             Demande::Montre(a) => a,
+            Demande::Verrouille if verrou_permis() => return self.ferme_a_cle(false),
+            Demande::Verrouille => return,
+            Demande::Present => {
+                self.allume();
+                return;
+            }
         };
         let cachee = (self.rapides.silence() || self.en_plein_ecran()) && !a.urgente || self.rapides.ouvert();
         let (id, urgente) = (a.id, a.urgente);

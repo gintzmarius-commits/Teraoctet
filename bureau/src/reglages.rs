@@ -26,6 +26,7 @@ use crate::{
     dock::c,
     etat::Bureau,
     notifs::{icone, tient, Notifs},
+    repos::{dans, nombre, Delais, MARCHE},
 };
 
 pub type Cadre = Rectangle<f64, Logical>;
@@ -81,6 +82,9 @@ struct Valeurs {
     sans_mot_de_passe: bool,
     /// La disposition choisie dans Paramètres : « fr » ou « fr+oss ». Vide : celle de l'installation.
     clavier: String,
+    delais: Delais,
+    /// Ce que fait le bouton du PC : « suspend », « interactive » ou « nothing ».
+    bouton: String,
 }
 
 enum Ordre {
@@ -186,6 +190,16 @@ impl Valeurs {
         self.cle = verrou_permis();
         self.sans_mot_de_passe = dit("passwd", &["-S"]).split_whitespace().nth(1) == Some("NP");
         self.sombre = dit("gsettings", &["get", "org.gnome.desktop.interface", "color-scheme"]).contains("dark");
+        let energie = dit("gsettings", &["list-recursively", "org.gnome.settings-daemon.plugins.power"]);
+        let ecran = dit("gsettings", &["list-recursively", "org.gnome.desktop.screensaver"]);
+        let veille = |quand: &str| if dans(&energie, &format!("sleep-inactive-{quand}-type")) == "'suspend'" { nombre(dans(&energie, &format!("sleep-inactive-{quand}-timeout"))) } else { 0 };
+        self.delais = Delais {
+            ecran: nombre(&dit("gsettings", &["get", "org.gnome.desktop.session", "idle-delay"])),
+            verrou: (self.cle && dans(&ecran, "lock-enabled") == "true").then(|| nombre(dans(&ecran, "lock-delay"))),
+            veille_batterie: veille("battery"),
+            veille_secteur: veille("ac"),
+        };
+        self.bouton = dans(&energie, "power-button-action").trim_matches('\'').into();
         self.ecoute();
     }
 
@@ -324,6 +338,7 @@ enum Genre {
     Silence,
     Verrou,
     Parametres,
+    Eteindre,
 }
 
 /// Ce que la souris ou le doigt tient.
@@ -362,6 +377,8 @@ pub struct Couleurs {
 
 pub struct Rapides {
     pub notifs: Notifs,
+    /// Sans autre bureau dessous : éteindre le PC est notre travail.
+    seul: bool,
     v: Valeurs,
     ordres: mpsc::Sender<Ordre>,
     ouvre: Ressort,
@@ -409,7 +426,14 @@ impl Rapides {
             .insert_source(retours, |evenement, _, bureau| {
                 if let channel::Event::Msg(v) = evenement {
                     bureau.clavier(&v.clavier);
-                    bureau.sale |= bureau.rapides.recois(v);
+                    let avant = bureau.rapides.v.delais;
+                    if bureau.rapides.recois(v) {
+                        if bureau.rapides.v.delais != avant {
+                            bureau.surveille();
+                        }
+                        bureau.oublie_menu();
+                        bureau.sale = true;
+                    }
                 }
             })
             .expect("réglages rapides");
@@ -431,6 +455,7 @@ impl Rapides {
         }
         Self {
             notifs: Notifs::new(boucle),
+            seul: std::env::args().any(|a| a == "--seul"),
             v: Valeurs::default(),
             ordres,
             ouvre: Ressort::new(0.0),
@@ -482,6 +507,15 @@ impl Rapides {
 
     pub fn cle(&self) -> bool {
         self.v.cle
+    }
+
+    /// Les délais de Paramètres, et si le PC est branché.
+    pub fn delais(&self) -> (Delais, bool) {
+        (self.v.delais, self.v.batterie.is_none_or(|b| b.1))
+    }
+
+    pub fn bouton(&self) -> &str {
+        &self.v.bouton
     }
 
     pub fn silence(&self) -> bool {
@@ -551,7 +585,7 @@ impl Rapides {
         self.tenue.is_some() | vu | self.vu.avance(dt, 0.004) | self.ouvre.avance(dt, 0.002) | self.notifs.avance(dt)
     }
 
-    fn couleurs(&self) -> Couleurs {
+    pub fn couleurs(&self) -> Couleurs {
         // Les mêmes que preparer.sh.
         if self.v.sombre {
             Couleurs { blanc: 0x1d1d20, encre: 0xf2f4f8, encre2: 0xa3abba, creux: 0x29292e, creux2: 0x36363c, puce: 0x3d3d45 }
@@ -563,7 +597,7 @@ impl Rapides {
     fn plan(&self, ecran: Size<i32, Logical>) -> Plan {
         let (x, y, dedans) = (ecran.w as f64 - 10.0 - LARGE, 42.0, LARGE - 2.0 * BORD);
         let v = &self.v;
-        let genres: Vec<Genre> = [(Genre::Reseau, v.wifi.is_some() || v.fil), (Genre::Bluetooth, v.bluetooth.is_some()), (Genre::Silence, true), (Genre::Verrou, v.cle), (Genre::Parametres, true)].into_iter().filter(|g| g.1).map(|g| g.0).collect();
+        let genres: Vec<Genre> = [(Genre::Reseau, v.wifi.is_some() || v.fil), (Genre::Bluetooth, v.bluetooth.is_some()), (Genre::Silence, true), (Genre::Verrou, v.cle), (Genre::Parametres, true), (Genre::Eteindre, self.seul)].into_iter().filter(|g| g.1).map(|g| g.0).collect();
         let n = genres.len();
         let demi = (dedans - ECART) / 2.0;
         let place = |(i, g): (usize, Genre)| {
@@ -641,6 +675,7 @@ impl Rapides {
                 Genre::Silence => (SILENCE, "Silence", String::new(), v.silence),
                 Genre::Verrou => (CADENAS, "Verrouiller", String::new(), false),
                 Genre::Parametres => (REGLAGES, "Paramètres", String::new(), false),
+                Genre::Eteindre => (MARCHE, "Éteindre", String::new(), false),
             };
             let appuyee = matches!(&self.appui, Some(Appui::Tuile(g, _)) if g == genre);
             let _ = write!(
@@ -866,6 +901,7 @@ impl Bureau {
                             Genre::Reseau => self.parametres("reseau"),
                             Genre::Bluetooth => self.lance("gnome-control-center bluetooth"),
                             Genre::Parametres => self.parametres(""),
+                            Genre::Eteindre => self.menu_eteindre(true),
                         }
                     }
                 }

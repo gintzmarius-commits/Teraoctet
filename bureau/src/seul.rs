@@ -203,6 +203,7 @@ pub fn lance() -> Result<(), Erreur> {
                     ecran.compo.reset_buffers();
                     ecran.actif = true;
                     ecran.attend = false;
+                    bureau.allume();
                     bureau.sale = true;
                 }
             }
@@ -234,10 +235,18 @@ pub fn lance() -> Result<(), Erreur> {
     let _ = std::process::Command::new("dbus-update-activation-environment").args(["--systemd", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"]).status();
     let _ = std::process::Command::new("systemctl").args(["--user", "start", "teraoctet.target"]).status();
 
+    bureau.surveille();
     crate::demarre(&poignee, &bureau)?;
     boucle.run(None, &mut bureau, move |bureau| {
         let pret = { let e = ecran.borrow(); e.actif && !e.attend };
-        if bureau.sale && pret {
+        if pret && !bureau.repos.eteint && bureau.repos.noir() {
+            // La dernière image, toute noire, est montrée : l'écran s'éteint, jusqu'au prochain geste.
+            if let Err(e) = ecran.borrow_mut().compo.clear() {
+                eprintln!("l'écran ne s'éteint pas : {e}");
+            }
+            println!("écran éteint");
+            bureau.repos.eteint = true;
+        } else if bureau.sale && pret && !bureau.repos.eteint {
             let partie = ecran.borrow_mut().dessine(bureau);
             ecran.borrow_mut().attend = true;
             if !partie {

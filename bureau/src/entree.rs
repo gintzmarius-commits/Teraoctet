@@ -25,8 +25,10 @@ enum Raccourci {
     Pas(Quoi, f64),
     Muet,
     Lache,
-    /// Échap, quand les réglages rapides sont ouverts.
+    /// Échap, quand les réglages rapides ou le menu « Éteindre » sont ouverts.
     Referme,
+    /// Le bouton du PC.
+    Bouton,
 }
 
 impl Bureau {
@@ -41,7 +43,7 @@ impl Bureau {
         self.sale |= self.fleche.is_some();
         self.au_doigt = false;
         self.rapides_glisse(pos);
-        let sous = if dock || self.rapides_sous(pos) { None } else { self.sous(pos) };
+        let sous = if dock || self.repos.menu_ouvert() || self.rapides_sous(pos) { None } else { self.sous(pos) };
         let souris = self.seat.get_pointer().unwrap();
         if sous.is_none() && !souris.is_grabbed() {
             self.curseur = smithay::input::pointer::CursorImageStatus::default_named();
@@ -53,7 +55,7 @@ impl Bureau {
     /// Un clic ou un doigt se pose. Dit si c'est sur le bureau lui-même ; sinon, l'appli dessous passe devant.
     pub fn appuie(&mut self, pos: Point<f64, Logical>) -> bool {
         self.sale = true;
-        if self.rapides_appuie(pos) {
+        if self.menu_appuie(pos) || self.rapides_appuie(pos) {
             return true;
         }
         if self.zone_sortie().is_some_and(|z| z.contains(pos)) {
@@ -75,7 +77,7 @@ impl Bureau {
     /// Le clic ou le doigt se lève. Dit si le bureau l'attendait.
     pub fn relache(&mut self, pos: Point<f64, Logical>) -> bool {
         self.sale = true;
-        if self.rapides_relache(pos) {
+        if self.menu_relache(pos) || self.rapides_relache(pos) {
             return true;
         }
         if std::mem::take(&mut self.sortie_appuyee) {
@@ -94,6 +96,9 @@ impl Bureau {
     }
 
     pub fn evenement<I: InputBackend>(&mut self, evenement: InputEvent<I>) {
+        if self.quelqu_un(&evenement) {
+            return;
+        }
         if self.verrouille() {
             return self.verrou_evenement(evenement);
         }
@@ -110,7 +115,10 @@ impl Bureau {
                         keysyms::KEY_XF86AudioMute => Some(Raccourci::Muet),
                         keysyms::KEY_XF86MonBrightnessUp => Some(Raccourci::Pas(Quoi::Lumiere, 0.05)),
                         keysyms::KEY_XF86MonBrightnessDown => Some(Raccourci::Pas(Quoi::Lumiere, -0.05)),
-                        keysyms::KEY_Escape if bureau.rapides.ouvert() => Some(Raccourci::Referme),
+                        keysyms::KEY_XF86PowerOff if seul => Some(Raccourci::Bouton),
+                        keysyms::KEY_Escape if bureau.rapides.ouvert() || bureau.repos.menu_ouvert() => Some(Raccourci::Referme),
+                        // Le menu « Éteindre » est devant : l'appli ne reçoit rien.
+                        _ if bureau.repos.menu_ouvert() => Some(Raccourci::Lache),
                         _ => None,
                     };
                     if let Some(r) = a_nous {
@@ -128,7 +136,9 @@ impl Bureau {
                     Some(Raccourci::Pas(quoi, pas)) => self.rapides.touche(quoi, pas),
                     Some(Raccourci::Muet) => self.rapides.coupe(),
                     Some(Raccourci::Lache) => self.rapides.lache(),
+                    Some(Raccourci::Referme) if self.repos.menu_ouvert() => self.menu_eteindre(false),
                     Some(Raccourci::Referme) => self.rapides.ouvre(false),
+                    Some(Raccourci::Bouton) => self.bouton_du_pc(),
                     Some(Raccourci::Session(n)) => {
                         if let Err(e) = self.session.as_mut().unwrap().change_vt(n) {
                             eprintln!("session {n} : {e}");

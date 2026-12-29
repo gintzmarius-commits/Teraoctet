@@ -74,7 +74,7 @@ exige("la touche -", vm.user(VOLUME), "Volume: 0.50")
 vm.sh("echo 9 > /tmp/bat/BAT0/capacity; udevadm trigger -s net"); vm.user("gsettings set org.gnome.desktop.interface color-scheme prefer-dark")
 time.sleep(1); vm.clic(1870, 16); time.sleep(2); vm.capture("d6-sombre")
 vm.user("gsettings set org.gnome.desktop.interface color-scheme default"); time.sleep(3)
-vm.clic(1840, 160); time.sleep(9); vm.capture("d7-parametres"); vm.clic(47, 61); time.sleep(1)
+vm.clic(1640, 160); time.sleep(9); vm.capture("d7-parametres"); vm.clic(47, 61); time.sleep(1)
 # Les notifications : la banniere, son bouton, la liste, le silence.
 DIT = "gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications."
 
@@ -161,6 +161,28 @@ exige("la veille attend l'ecran", vm.sh("systemd-inhibit --list --no-pager"), "T
 vm.user("gsettings set org.gnome.desktop.screensaver lock-enabled true")
 vm.sh("busctl emit /org/freedesktop/login1 org.freedesktop.login1.Manager PrepareForSleep b true"); time.sleep(1)
 exige("un inconnu ne peut pas se faire passer pour logind", fenetre("e7-faux"), "fenetre True")
+# Plus personne : l'ecran fond au noir, s'eteint, puis se verrouille. Un film le garde allume, jusqu'a ce que son appli se ferme.
+CRANS = "journalctl -b --no-pager -o cat -t teraoctet-bureau | grep -oE 'cran (.{1,2}teint|rallum|verrouill|ouvert)' | tail -4 | tr '\\n' '>'"
+vm.sh("echo aW1wb3J0IHRpbWUKZnJvbSBnaS5yZXBvc2l0b3J5IGltcG9ydCBHaW8sIEdMaWIKYiA9IEdpby5idXNfZ2V0X3N5bmMoR2lvLkJ1c1R5cGUuU0VTU0lPTikKcHJpbnQoYi5jYWxsX3N5bmMoIm9yZy5mcmVlZGVza3RvcC5TY3JlZW5TYXZlciIsICIvb3JnL2ZyZWVkZXNrdG9wL1NjcmVlblNhdmVyIiwgIm9yZy5mcmVlZGVza3RvcC5TY3JlZW5TYXZlciIsICJJbmhpYml0IiwgR0xpYi5WYXJpYW50KCIoc3MpIiwgKCJlc3NhaSIsICJ1biBmaWxtIikpLCBOb25lLCAwLCAtMSksIGZsdXNoPVRydWUpCnRpbWUuc2xlZXAoMzIpCg== | base64 -d > /tmp/film.py"); vm.lancer("--unit=film -p StandardOutput=file:/tmp/film.txt python3 /tmp/film.py"); time.sleep(2)
+vm.souris(500, 500); vm.user("gsettings set org.gnome.desktop.session idle-delay 8"); time.sleep(24); exige("un film garde l'ecran allume", vm.sh("cat /tmp/film.txt") + fenetre("f1-film"), "fenetre True")
+time.sleep(9); vm.film("f2-fondu", 16, 14, sombre=(960, 560)); time.sleep(8)
+exige("puis il s'eteint et se verrouille", vm.sh(CRANS), "teint>cran verrouill")
+vm.touches("s"); time.sleep(1.5); exige("une touche le rallume, verrouille", fenetre("f3-rallume") + vm.sh(CRANS), "fenetre False"); exige("rallume", vm.sh(CRANS), "cran rallum")
+vm.user("gsettings set org.gnome.desktop.session idle-delay 300"); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3); exige("on revient", fenetre("f4-revenu"), "fenetre True")
+
+
+def menu(nom):
+    vm.capture(nom); i = Image.open(SORTIE / f"{nom}.png").convert("RGB")
+    return f"menu {i.getpixel((1085, 455))[2] - i.getpixel((1085, 455))[0] > 150}"
+
+
+# Eteindre : le menu, puis le bouton du PC.
+vm.clic(1870, 16); time.sleep(1); vm.capture("g0-tuile"); vm.souris(1640, 230); time.sleep(.3); bouton(True); time.sleep(.1); bouton(False); vm.film("g1-ouvre", 16, 3)
+exige("le menu Eteindre", menu("g1-menu"), "menu True"); vm.clic(960, 612); time.sleep(1); exige("annuler", menu("g2-annule"), "menu False")
+exige("le bouton du PC est a nous", vm.sh("systemd-inhibit --list --no-pager | grep handle"), "handle-power-key")
+vm.user("gsettings set org.gnome.settings-daemon.plugins.power power-button-action nothing"); time.sleep(1); vm.qmp("system_powerdown"); time.sleep(3); exige("le bouton du PC, sans effet", menu("g3-rien"), "menu False")
+vm.user("gsettings set org.gnome.settings-daemon.plugins.power power-button-action interactive"); time.sleep(1); vm.qmp("system_powerdown"); time.sleep(3); exige("le bouton du PC demande", menu("g3-demande"), "menu True")
+vm.touches("a"); vm.touches("esc"); time.sleep(1); exige("Echap ferme le menu", menu("g4-ferme"), "menu False")
 note("journal du bureau", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -60; echo; journalctl -b --no-pager -o short-monotonic _UID=1000 -p warning | tail -50"))
 vm.clic(960, 16); time.sleep(15); vm.capture("b6-sorti")
 exige("sortie", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI; cat /var/lib/AccountsService/users/user"), "PARTI")
@@ -218,6 +240,16 @@ suite = re.findall("écran verrouillé|suspend entry|suspend exit|écran ouvert"
 exige("la veille", " > ".join(suite), "écran verrouillé > suspend entry > suspend exit > écran ouvert")
 doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
+# Eteindre pour de vrai, au doigt.
+vm.sh("busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetSession s teraoctet; systemctl restart gdm"); time.sleep(30)
+if "OUI" not in vm.sh("pgrep -u user -x teraoctet-burea >/dev/null && echo O''UI"):
+    vm.touches("ret"); time.sleep(20)
+doigt(1490, 16); time.sleep(1.5); doigt(1340, 230); time.sleep(1.5); vm.capture("c9-menu"); doigt(893, 430)
+try:
+    vm.p.wait(90); eteint = "OUI"
+except subprocess.TimeoutExpired:
+    vm.capture("c9-allume"); eteint = "NON " + vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -8")
+exige("Eteindre eteint le PC", eteint, "OUI")
 vm.fin()
 if rates:
     sys.exit("RATE : " + ", ".join(rates))

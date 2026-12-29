@@ -27,6 +27,7 @@ use smithay::{
         compositor::{with_states, CompositorClientState, CompositorState},
         dmabuf::DmabufState,
         fractional_scale::FractionalScaleManagerState,
+        idle_inhibit::IdleInhibitManagerState,
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
         shell::xdg::{ToplevelSurface, XdgShellState, XdgToplevelSurfaceData},
@@ -43,6 +44,7 @@ use crate::{
     dock::{Dock, FUITE},
     doigt::Doigt,
     reglages::Rapides,
+    repos::Repos,
     verrou::Verrou,
 };
 
@@ -143,6 +145,7 @@ pub struct Bureau {
     pub fond: Option<Dessin>,
     pub heure: Option<Dessin>,
     pub rapides: Rapides,
+    pub repos: Repos,
     /// Quelque chose a changé à l'écran. Sinon, on ne redessine rien.
     pub sale: bool,
 
@@ -188,6 +191,7 @@ impl Bureau {
         // Les applis qui savent le faire dessinent pile à la bonne taille, même à 125 %.
         FractionalScaleManagerState::new::<Self>(&dh);
         ViewporterState::new::<Self>(&dh);
+        IdleInhibitManagerState::new::<Self>(&dh);
         Self {
             depart: Instant::now(),
             prise: Self::ecoute(display, boucle),
@@ -212,6 +216,7 @@ impl Bureau {
             fond: None,
             heure: None,
             rapides: Rapides::new(&boucle.handle()),
+            repos: Repos::new(),
             sale: true,
             session: None,
             fleche: None,
@@ -569,13 +574,15 @@ impl Bureau {
             bouge |= a.appui.avance(dt, 0.002);
         }
         self.pauses();
-        bouge | self.rapides.avance(dt) | self.verrou_avance(dt)
+        bouge | self.rapides.avance(dt) | self.verrou_avance(dt) | self.repos_avance(dt)
     }
 
     /// Tout ce qu'il y a à l'écran, de haut en bas.
     pub fn morceaux(&self, r: &mut GlesRenderer, p: &Pinceau) -> Vec<Morceau> {
         let mut m = Vec::new();
+        self.noir_morceau(p, &mut m);
         self.souris(r, p, &mut m);
+        self.menu_morceaux(p, &mut m);
         if self.verrou_morceaux(p, &mut m) {
             return m;
         }

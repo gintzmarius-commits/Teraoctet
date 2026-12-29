@@ -129,6 +129,7 @@ impl Bureau {
         self.doigt = None;
         self.relache((-1.0, -1.0).into());
         self.dock.rappele = false;
+        self.menu_eteindre(false);
         self.rapides.ouvre(false);
         self.rapides.lache();
         self.curseur = CursorImageStatus::default_named();
@@ -225,6 +226,9 @@ impl Bureau {
             }
             return;
         }
+        if brut == keysyms::KEY_XF86PowerOff {
+            return self.bouton_du_pc();
+        }
         // Une touche seule, comme Maj ou Ctrl, ne réveille rien.
         let lettre = sym.key_char().filter(|c| !c.is_control() && !tenue);
         let connue = matches!(brut, keysyms::KEY_Return | keysyms::KEY_KP_Enter | keysyms::KEY_BackSpace | keysyms::KEY_Escape);
@@ -300,6 +304,7 @@ impl Bureau {
                     s.retiens();
                 }
                 self.change_heure();
+                self.debout();
             }
             Nouvelle::Verrouille if verrou_permis() => self.ferme_a_cle(false),
             Nouvelle::Verrouille => {}

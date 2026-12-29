@@ -1,5 +1,6 @@
 //! Les bus de la session et du système, avec la bibliothèque de systemd, déjà chargée par tout le PC. Juste ce que demandent les
-//! notifications (https://specifications.freedesktop.org/notification-spec/latest/), et ce que dit logind de la mise en veille.
+//! notifications (https://specifications.freedesktop.org/notification-spec/latest/) et les films qui gardent l'écran allumé
+//! (org.freedesktop.ScreenSaver), et ce que dit logind de la mise en veille.
 use std::{
     ffi::{c_char, c_int, c_void, CStr, CString},
     os::fd::{BorrowedFd, OwnedFd, RawFd},
@@ -16,6 +17,12 @@ extern "C" {
     fn sd_bus_match_signal(bus: *mut c_void, slot: *mut *mut c_void, de: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
     fn sd_bus_call_method(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, reponse: *mut *mut c_void, types: Texte, ...) -> c_int;
     fn sd_bus_message_is_signal(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
+    fn sd_bus_get_property_string(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, valeur: *mut *mut c_char) -> c_int;
+    fn sd_bus_message_get_bus(m: *mut c_void) -> *mut c_void;
+    fn sd_bus_track_new(bus: *mut c_void, suivi: *mut *mut c_void, f: Option<Recoit>, a_nous: *mut c_void) -> c_int;
+    fn sd_bus_track_add_sender(suivi: *mut c_void, m: *mut c_void) -> c_int;
+    fn sd_bus_track_count(suivi: *mut c_void) -> u32;
+    fn sd_bus_track_unref(suivi: *mut c_void) -> *mut c_void;
     fn sd_bus_message_unref(m: *mut c_void) -> *mut c_void;
     fn sd_bus_unref(bus: *mut c_void) -> *mut c_void;
     fn sd_bus_get_fd(bus: *mut c_void) -> c_int;
@@ -68,12 +75,17 @@ pub struct Annonce {
 pub enum Demande {
     Montre(Annonce),
     Retire(u32),
+    Verrouille,
+    /// Une appli dit que quelqu'un est là.
+    Present,
 }
 
 #[derive(Default)]
 struct Boite {
     dernier: u32,
     demandes: Vec<Demande>,
+    /// Qui garde l'écran allumé : le numéro rendu, et un « suivi », vide dès que l'appli s'en va.
+    tenus: Vec<(u32, *mut c_void)>,
 }
 
 pub struct Bus {
@@ -178,6 +190,62 @@ unsafe extern "C" fn recoit(m: *mut c_void, boite: *mut c_void, _: *mut c_void) 
     0
 }
 
+const ECRAN: &CStr = c"org.freedesktop.ScreenSaver";
+
+unsafe extern "C" fn ecran(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
+    let boite = &mut *boite.cast::<Boite>();
+    let est = |nom: &CStr| sd_bus_message_is_method_call(m, ECRAN.as_ptr(), nom.as_ptr()) > 0;
+    if est(c"Inhibit") {
+        boite.rends(|_, suivi| sd_bus_track_count(suivi) == 0);
+        if boite.tenus.len() >= 100 {
+            return -libc::ENOBUFS;
+        }
+        let mut suivi = null_mut();
+        let r = sd_bus_track_new(sd_bus_message_get_bus(m), &mut suivi, None, null_mut());
+        if r < 0 {
+            return r;
+        }
+        let r = sd_bus_track_add_sender(suivi, m);
+        if r < 0 {
+            sd_bus_track_unref(suivi);
+            return r;
+        }
+        boite.dernier = boite.dernier.wrapping_add(1).max(1);
+        boite.tenus.push((boite.dernier, suivi));
+        return sd_bus_reply_method_return(m, c"u".as_ptr(), boite.dernier);
+    }
+    if est(c"UnInhibit") {
+        let mut id = 0u32;
+        let r = sd_bus_message_read(m, c"u".as_ptr(), &mut id as *mut u32);
+        if r < 0 {
+            return r;
+        }
+        boite.rends(|n, _| n == id);
+    } else if est(c"Lock") {
+        boite.demandes.push(Demande::Verrouille);
+    } else if est(c"SimulateUserActivity") {
+        boite.demandes.push(Demande::Present);
+    } else if est(c"GetActive") {
+        return sd_bus_reply_method_return(m, c"b".as_ptr(), 0 as c_int);
+    } else {
+        return 0;
+    }
+    sd_bus_reply_method_return(m, null())
+}
+
+impl Boite {
+    /// SAFETY : le bus de ces suivis est encore ouvert.
+    unsafe fn rends(&mut self, lesquels: impl Fn(u32, *mut c_void) -> bool) {
+        self.tenus.retain(|(n, suivi)| {
+            let part = lesquels(*n, *suivi);
+            if part {
+                sd_bus_track_unref(*suivi);
+            }
+            !part
+        });
+    }
+}
+
 fn ok(r: c_int) -> std::io::Result<c_int> {
     if r < 0 { Err(std::io::Error::from_raw_os_error(-r)) } else { Ok(r) }
 }
@@ -197,6 +265,7 @@ pub enum Nouvelle {
 }
 
 const LOGIND: &CStr = c"org.freedesktop.login1";
+const CHEMIN_LOGIND: &CStr = c"/org/freedesktop/login1";
 const GERANT: &CStr = c"org.freedesktop.login1.Manager";
 const SEANCE: &CStr = c"org.freedesktop.login1.Session";
 
@@ -205,6 +274,8 @@ pub struct Systeme {
     boite: *mut Vec<Nouvelle>,
     /// Tant qu'on le tient, le PC attend avant de s'endormir (cinq secondes au plus).
     retient: Option<OwnedFd>,
+    /// Le bouton du PC est pour nous : sinon, logind éteindrait tout de suite.
+    _bouton: Option<OwnedFd>,
 }
 
 unsafe extern "C" fn nouvelle(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
@@ -235,29 +306,52 @@ impl Systeme {
         let seance = CString::new(chemin_seance(&std::env::var("XDG_SESSION_ID").unwrap_or_default())).unwrap_or_default();
         // SAFETY : comme dans Bus::ouvre.
         unsafe {
-            let mut s = Systeme { bus: null_mut(), boite: Box::into_raw(Box::default()), retient: None };
+            let mut s = Systeme { bus: null_mut(), boite: Box::into_raw(Box::default()), retient: None, _bouton: None };
             ok(sd_bus_open_system(&mut s.bus))?;
-            for (chemin, interface, nom) in [(c"/org/freedesktop/login1", GERANT, c"PrepareForSleep"), (&*seance, SEANCE, c"Lock"), (&*seance, SEANCE, c"Unlock")] {
+            for (chemin, interface, nom) in [(CHEMIN_LOGIND, GERANT, c"PrepareForSleep"), (&*seance, SEANCE, c"Lock"), (&*seance, SEANCE, c"Unlock")] {
                 ok(sd_bus_match_signal(s.bus, null_mut(), LOGIND.as_ptr(), chemin.as_ptr(), interface.as_ptr(), nom.as_ptr(), nouvelle, s.boite.cast()))?;
             }
             s.retiens();
+            s._bouton = s.inhibe(c"handle-power-key", c"Le bouton suit Paramètres", c"block");
             Ok(s)
         }
     }
 
-    /// Demande au PC d'attendre que l'écran soit caché avant de s'endormir.
-    pub fn retiens(&mut self) {
+    fn inhibe(&self, quoi: &CStr, pourquoi: &CStr, comment: &CStr) -> Option<OwnedFd> {
         // SAFETY : les arguments suivent les types « ssss » ; le descripteur est à la réponse, on en garde une copie.
         let r = unsafe {
             let (mut m, mut fd): (*mut c_void, RawFd) = (null_mut(), -1);
-            let mots = [c"sleep", c"Teraoctet", c"Cacher l'écran avant la veille", c"delay"].map(CStr::as_ptr);
-            let r = ok(sd_bus_call_method(self.bus, LOGIND.as_ptr(), c"/org/freedesktop/login1".as_ptr(), GERANT.as_ptr(), c"Inhibit".as_ptr(), null_mut(), &mut m, c"ssss".as_ptr(), mots[0], mots[1], mots[2], mots[3]))
+            let mots = [quoi, c"Teraoctet", pourquoi, comment].map(CStr::as_ptr);
+            let r = ok(sd_bus_call_method(self.bus, LOGIND.as_ptr(), CHEMIN_LOGIND.as_ptr(), GERANT.as_ptr(), c"Inhibit".as_ptr(), null_mut(), &mut m, c"ssss".as_ptr(), mots[0], mots[1], mots[2], mots[3]))
                 .and_then(|_| ok(sd_bus_message_read(m, c"h".as_ptr(), &mut fd as *mut RawFd)))
                 .and_then(|_| BorrowedFd::borrow_raw(fd).try_clone_to_owned());
             sd_bus_message_unref(m);
             r
         };
-        self.retient = r.map_err(|e| eprintln!("veille : {e}")).ok();
+        r.map_err(|e| eprintln!("logind, {} : {e}", quoi.to_string_lossy())).ok()
+    }
+
+    /// « Suspend », « Reboot » ou « PowerOff ». Une erreur : quelqu'un l'interdit pour l'instant, une mise à jour par exemple.
+    pub fn ordonne(&self, quoi: &CStr) -> std::io::Result<()> {
+        // SAFETY : l'argument suit le type « b » : ne pas ouvrir de fenêtre de mot de passe.
+        ok(unsafe { sd_bus_call_method(self.bus, LOGIND.as_ptr(), CHEMIN_LOGIND.as_ptr(), GERANT.as_ptr(), quoi.as_ptr(), null_mut(), null_mut(), c"b".as_ptr(), 0 as c_int) }).map(|_| ())
+    }
+
+    /// Un programme empêche le PC de se croire inactif.
+    pub fn retenu(&self) -> bool {
+        // SAFETY : la réponse est un texte à nous, qu'on rend tout de suite.
+        unsafe {
+            let mut t: *mut c_char = null_mut();
+            let r = sd_bus_get_property_string(self.bus, LOGIND.as_ptr(), CHEMIN_LOGIND.as_ptr(), GERANT.as_ptr(), c"BlockInhibited".as_ptr(), null_mut(), &mut t);
+            let oui = r >= 0 && !t.is_null() && CStr::from_ptr(t).to_string_lossy().split(':').any(|m| m == "idle");
+            libc::free(t.cast());
+            oui
+        }
+    }
+
+    /// Demande au PC d'attendre que l'écran soit caché avant de s'endormir.
+    pub fn retiens(&mut self) {
+        self.retient = self.inhibe(c"sleep", c"Cacher l'écran avant la veille", c"delay");
     }
 
     pub fn laisse_dormir(&mut self) {
@@ -296,7 +390,14 @@ impl Bus {
             let mut b = Bus { bus: null_mut(), boite: Box::into_raw(Box::default()) };
             ok(sd_bus_open_user(&mut b.bus))?;
             ok(sd_bus_add_object(b.bus, null_mut(), CHEMIN.as_ptr(), recoit, b.boite.cast()))?;
+            for chemin in [c"/org/freedesktop/ScreenSaver", c"/ScreenSaver"] {
+                ok(sd_bus_add_object(b.bus, null_mut(), chemin.as_ptr(), ecran, b.boite.cast()))?;
+            }
             ok(sd_bus_request_name(b.bus, NOM.as_ptr(), 1))?; // SD_BUS_NAME_REPLACE_EXISTING
+            // Dans une fenêtre d'un autre bureau, c'est lui qui s'en occupe.
+            if let Err(e) = ok(sd_bus_request_name(b.bus, ECRAN.as_ptr(), 1)) {
+                eprintln!("écran allumé : {e}");
+            }
             Ok(b)
         }
     }
@@ -313,6 +414,12 @@ impl Bus {
             avale(self.bus)?;
             Ok(std::mem::take(&mut (*self.boite).demandes))
         }
+    }
+
+    /// Une appli garde l'écran allumé.
+    pub fn retenu(&self) -> bool {
+        // SAFETY : les suivis vivent autant que « boite ».
+        unsafe { (*self.boite).tenus.iter().any(|(_, suivi)| sd_bus_track_count(*suivi) > 0) }
     }
 
     /// L'utilisateur a choisi : l'appli l'apprend.
@@ -336,6 +443,7 @@ impl Drop for Bus {
     fn drop(&mut self) {
         // SAFETY : le bus part en premier, plus personne ne lira « boite ».
         unsafe {
+            (*self.boite).rends(|_, _| true);
             sd_bus_unref(self.bus);
             drop(Box::from_raw(self.boite));
         }

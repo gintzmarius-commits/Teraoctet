@@ -12,6 +12,7 @@ mod pam;
 mod pause;
 mod protocole;
 mod reglages;
+mod repos;
 mod seul;
 mod taille;
 mod verrou;
@@ -86,6 +87,7 @@ impl Peintre {
         bureau.sale = false;
         let bouge = bureau.avance(dt);
         bureau.rapides.prepare(&self.pinceau, carte, ecran);
+        bureau.repos_prepare(&self.pinceau, carte);
         bureau.verrou_prepare(&self.pinceau, carte, &crate::maintenant());
         self.avant = bouge.then_some(maintenant);
         (bureau.morceaux(carte, &self.pinceau), bouge)
