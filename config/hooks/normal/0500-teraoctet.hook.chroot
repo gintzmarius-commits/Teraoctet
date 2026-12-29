@@ -34,7 +34,7 @@ flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/
 flatpak remotes --system | grep -q flathub
 # Les applis Flathub lisent aussi le style des fenetres.
 flatpak override --system --filesystem=xdg-config/gtk-4.0:ro --filesystem=/run/teraoctet:ro --filesystem=~/.themes:ro
-systemctl enable teraoctet-graphismes.service teraoctet-applis.timer teraoctet-fenetres.path
+systemctl enable teraoctet-graphismes.service teraoctet-applis.timer teraoctet-fenetres.path teraoctet-cle.service
 systemctl --global enable teraoctet-son@arc.socket teraoctet-son@arc-micro.socket
 
 # --- Horloge : a l'heure des que le PC est connecte ---

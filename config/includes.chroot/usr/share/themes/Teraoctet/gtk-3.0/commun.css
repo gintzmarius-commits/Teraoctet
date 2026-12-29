@@ -16,6 +16,6 @@ button.titlebutton > image { margin: -1px; }
 button.titlebutton.close { background-color: #ff5f57; }
 button.titlebutton.minimize { background-color: #febc2e; }
 button.titlebutton.maximize { background-color: #28c840; }
-button.titlebutton:hover { color: alpha(black, 0.6); }
+button.titlebutton:hover, headerbar.default-decoration button.titlebutton:hover, .default-decoration.titlebar button.titlebutton:hover { color: alpha(black, 0.6); }
 menu, .menu, .context-menu, popover.background { border-radius: 16px; background-color: @fond_teraoctet; }
 menu menuitem, .menu menuitem { border-radius: 10px; padding: 7px 12px; }

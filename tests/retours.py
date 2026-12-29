@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Les retours d'essai sur un vrai PC (4.6) : le dock qui accueille les fenetres, et l'installation sur une cle USB.
 
-retours.py ISO MONTAGE CAPTURES [dock] [disques] : sans argument, tout."""
+retours.py ISO MONTAGE CAPTURES [dock] [disques] [usb] : sans argument, tout."""
 import pathlib, subprocess, sys, time
+
+from PIL import Image
 
 from vm import SORTIE, VM, charger, greffe
 
-PARTIES = sys.argv[4:] or ["dock", "disques"]
+PARTIES = sys.argv[4:] or ["dock", "disques", "usb"]
 GREFFE = "--nu" not in PARTIES  # --nu : une ISO qui contient deja les fichiers du projet
 journal, rates = [], []
 
@@ -30,31 +32,96 @@ def dock():
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/d.qcow2", "10G"], check=True)
     vm = demarre("dock", disque="/tmp/d.qcow2")
     X = {"notes": 887, "calculatrice": 952, "console": 1017}
-    for appli, plein in (("notes", ("meta_l", "up")), ("console", ("f11",))):
-        vm.clic(X[appli], 1024); vm.souris(300, 500); time.sleep(6)
-        vm.touches(*plein); time.sleep(3); vm.capture(f"dock-{appli}-1-plein")
-        vm.touches("meta_l", "h"); vm.film(f"dock-{appli}-2-reduit", 20, 5); time.sleep(2); vm.capture(f"dock-{appli}-3-apres")
-        if appli == "notes":  # la suivante s'ouvre par-dessus Notes agrandie
-            vm.clic(X[appli], 1024); vm.souris(300, 500); time.sleep(3)
+    for n in ("notes", "console"):
+        vm.clic(X[n], 1024); vm.souris(300, 500); time.sleep(7)
+    # La console agrandie par-dessus Notes agrandie : le dock ressort, la recoit, puis repart sous Notes.
+    vm.touches("f11"); time.sleep(3); vm.capture("dock-console-1-plein")
+    vm.touches("f11"); time.sleep(2); vm.touches("meta_l", "h"); time.sleep(3)
+    vm.touches("meta_l", "up"); time.sleep(2)
+    vm.souris(960, 1079); time.sleep(2); vm.clic(X["console"], 1024); vm.souris(300, 500); time.sleep(3)
+    vm.touches("f11"); time.sleep(3)
+    vm.touches("meta_l", "h"); vm.film("dock-console-2-reduit", 28, 5); time.sleep(2); vm.capture("dock-console-3-notes-dessous")
+    vm.touches("meta_l", "h"); vm.film("dock-notes-2-reduit", 20, 5); time.sleep(2)
     vm.capture("dock-reste")
     note("erreurs du bureau", vm.sh("journalctl -b --no-pager -o cat _COMM=gnome-shell | grep -E 'JS ERROR|Error:' -A6 | tail -40"))
     vm.fin()
 
 
+CIBLE = ["-device", "qemu-xhci,id=x", "-drive", "if=none,id=cible,file=/tmp/cible.img,format=raw", "-device", "usb-storage,bus=x.0,drive=cible,removable=on"]
+
+
+def installeur(nom):
+    """Un disque USB comme celui des photos (demarrage en FAT32, puis « SAUV »), que GNOME ouvre tout seul. Va jusqu'a la page des disques."""
+    subprocess.run("rm -f /tmp/cible.img; qemu-img create -q -f raw /tmp/cible.img 24G && printf 'label: gpt\\nsize=300M, type=U\\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\\n' | sfdisk -q /tmp/cible.img && L=$(sudo losetup -fP --show /tmp/cible.img) && "
+                   "sudo mkfs.vfat -F32 -n EFI ${L}p1 && sudo mkfs.vfat -F32 -n SAUV ${L}p2 && sudo losetup -d $L", shell=True, check=True, stdout=subprocess.DEVNULL)
+    vm = demarre(nom, uefi=True, options=CIBLE)
+    vm.user("gio mount -d /dev/sda2"); montee = "findmnt -rno SOURCE,TARGET | grep '^/dev/sd'; echo FIN-LISTE"
+    note("disque USB ouvert par GNOME", vm.sh(montee))
+    vm.lancer("calamares-install-debian"); time.sleep(25); vm.capture(f"{nom}-0-bienvenue")
+    note("disque USB, installeur ouvert", vm.sh(montee))
+    for page in ("1-ville", "2-clavier", "3-page"):
+        vm.touches("alt", "s"); time.sleep(6); vm.capture(f"{nom}-{page}")
+    image = Image.open(SORTIE / f"{nom}-3-page.png").convert("RGB")
+    choix = [y for y in range(421, 700, 70) if image.getpixel((1390, y)) != (255, 255, 255)]
+    note("choix proposes", f"{len(choix)} (dans l'ordre : a cote, remplacer, effacer, manuel)")
+    if len(choix) < 2:
+        rates.append(f"{nom} : « Effacer le disque » absent")
+    return vm, choix
+
+
 def disques():
-    """Une cle USB deja formatee en FAT32, comme celle des photos : la page des disques, puis l'installation dessus sans la formater."""
-    subprocess.run("qemu-img create -q -f raw /tmp/cible.img 24G && printf 'label: gpt\\nsize=300M, type=U\\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\\n' | sfdisk -q /tmp/cible.img && L=$(sudo losetup -fP --show /tmp/cible.img) && "
-                   "sudo mkfs.vfat -n EFI ${L}p1 && sudo mkfs.vfat -F32 -n SAUV ${L}p2 && sudo losetup -d $L", shell=True, check=True, stdout=subprocess.DEVNULL)
-    vm = demarre("disques", options=["-device", "qemu-xhci,id=x", "-drive", "if=none,id=cible,file=/tmp/cible.img,format=raw", "-device", "usb-storage,bus=x.0,drive=cible,removable=on"])
-    note("disques", vm.sh("lsblk -o NAME,SIZE,FSTYPE,LABEL,TRAN; grep -n teraoctet-disque -B1 -A1 /etc/calamares/settings.conf"))
-    vm.lancer("calamares-install-debian"); time.sleep(25); vm.capture("disques-0-bienvenue")
-    for nom in ("1-ville", "2-clavier", "3-page"):
-        vm.touches("alt", "s"); time.sleep(6); vm.capture(f"disques-{nom}")
+    """Le chemin de l'erreur : partitionnement manuel, sans formater. L'installeur doit refuser, avec un message clair."""
+    vm, choix = installeur("disques")
+    vm.souris(496, 239); time.sleep(.5); vm.souris(498, 240); time.sleep(1); vm.capture("disques-3-survol")  # les signes des trois boutons, dans une fenetre X11
+    vm.clic(521, choix[-1]); time.sleep(3); vm.capture("disques-4-manuel"); vm.touches("alt", "s"); time.sleep(5); vm.capture("disques-5-tableau")
+    vm.clic(575, 558); time.sleep(1); vm.clic(1242, 816); time.sleep(3); vm.capture("disques-6-modifier")  # SAUV, puis « Modifier »
+    # Point de montage « / », en gardant le contenu : le chemin de la photo.
+    vm.touches("alt", "m"); time.sleep(.5); vm.touches("ctrl", "q"); time.sleep(.3); vm.touches("shift", "dot"); time.sleep(1); vm.capture("disques-7-racine")
+    vm.touches("ret"); time.sleep(3); vm.capture("disques-8-tableau")
+    vm.touches("alt", "s"); time.sleep(4); vm.capture("disques-9-avis")
+    for _ in range(2):
+        vm.touches("ret"); time.sleep(2)
+    vm.capture("disques-a-compte"); compte(vm); vm.capture("disques-b-resume")
+    vm.touches("alt", "s"); time.sleep(4); vm.touches("ret"); time.sleep(40); vm.capture("disques-c-refus")
     note("journal de l'installeur", vm.sh("grep -iE 'warn|error|teraoctet' /root/.cache/calamares/session.log | tail -40"))
     vm.fin()
 
 
-for p in ("dock", "disques"):
+def ecrire(vm, texte):  # lettres placees au meme endroit en AZERTY et en QWERTY
+    for c in texte:
+        vm.touches(c); time.sleep(0.15)
+
+
+def compte(vm):
+    for y, t in ((386, "teo"), (455, "tresordunord"), (523, "tresordunord")):  # mot de passe de la VM d'essai
+        vm.clic(960, y); time.sleep(0.5); ecrire(vm, t)
+    time.sleep(3); vm.touches("alt", "s"); time.sleep(5)
+
+
+def usb():
+    """Installe pour de vrai sur ce disque USB avec « Effacer le disque », puis demarre dessus."""
+    vm, choix = installeur("usb")
+    vm.clic(700, choix[-2]); time.sleep(4); vm.capture("usb-4-effacer")
+    vm.touches("alt", "s"); time.sleep(5)
+    compte(vm); vm.capture("usb-6-resume")
+    vm.touches("alt", "s"); time.sleep(4); vm.touches("ret"); time.sleep(5)
+    for i in range(80):  # Calamares demonte le disque en dernier.
+        time.sleep(15)
+        if i % 8 == 0:
+            vm.capture(f"usb-7-copie-{i // 8:02d}")
+        if "FINI" in vm.sh("mount | grep -q calamares-root || echo FI''NI", 20):
+            break
+    time.sleep(5); vm.capture("usb-8-fini")
+    note("installation", vm.sh("lsblk -o NAME,SIZE,FSTYPE,LABEL /dev/sda; grep -iE 'error|failed' /root/.cache/calamares/session.log | tail -20; sync"))
+    vm.fin()
+    subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/vide.qcow2", "1G"], check=True)
+    CIBLE[-1] += ",bootindex=1"
+    vm = VM("usb-installe", disque="/tmp/vide.qcow2", installe=True, uefi=True, options=CIBLE)
+    time.sleep(90); vm.capture("usb-9-connexion"); vm.touches("ret"); time.sleep(3); ecrire(vm, "tresordunord"); vm.touches("ret"); time.sleep(45); vm.capture("usb-9-bureau")
+    vm.fin()
+
+
+for p in ("dock", "disques", "usb"):
     if p in PARTIES:
         globals()[p]()
 if rates:

@@ -63,7 +63,8 @@ if __name__ == "__main__":
             nom = nom and nom[1].decode()
             if nom in ICONES:
                 neuf = dessin(*ICONES[nom])
-                neuf = zstd("-19", entree=neuf) if serre else neuf
+                # Qt lit la taille dans l'en-tete : sans elle, il n'affiche rien.
+                neuf = zstd("-19", f"--stream-size={len(neuf)}", entree=neuf) if serre else neuf
                 assert len(neuf) <= place, f"{nom} : {len(neuf)} octets pour {place}"
                 octets[i - 4:i + len(neuf)] = struct.pack(">I", len(neuf)) + neuf
                 faites.add(nom)
