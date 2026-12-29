@@ -141,7 +141,11 @@ impl ResizeSurfaceGrab {
     pub fn au_doigt(start_data: touch::GrabStartData<Bureau>, window: Window, edges: ResizeEdge, initial_rect: Rectangle<i32, Logical>) -> Glisse {
         let souris = PointerGrabStartData { focus: None, button: 0, location: start_data.location };
         let mut etire = Self::start(souris, window, edges, initial_rect);
-        Glisse { start_data, suit: Box::new(move |_, d| d.map_or_else(|| etire.lache(), |d| etire.suit(d))) }
+        let suit = move |_: &mut Bureau, d| match d {
+            Some(d) => etire.suit(d),
+            None => etire.lache(),
+        };
+        Glisse { start_data, suit: Box::new(suit) }
     }
 }
 
