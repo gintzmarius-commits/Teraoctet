@@ -933,9 +933,14 @@ export class Vols {
         this._garde();
     }
 
-    // Une appli désinstallée : on oublie la taille de sa fenêtre.
+    // Une appli désinstallée : on enlève ses notifications et on oublie la taille de sa fenêtre.
     _oublie() {
-        const s = Shell.AppSystem.get_default(), parties = Object.keys(this.tailles).filter(id => !this.livrees.includes(id) && !s.lookup_app(id));
+        const s = Shell.AppSystem.get_default();
+        for (const n of Main.messageTray.getSources()) {
+            if (n.policy.id !== 'generic' && !s.lookup_app(`${n.policy.id}.desktop`))
+                n.destroy();
+        }
+        const parties = Object.keys(this.tailles).filter(id => !this.livrees.includes(id) && !s.lookup_app(id));
         for (const id of parties)
             delete this.tailles[id];
         if (parties.length)

@@ -104,8 +104,8 @@ exige("vide, installation", toi("printf 'o\\n' | arc installe vide.arc"), "est i
 note("temps ajoute par l'enclos", toi("t() { d=$(date +%s%N); for i in $(seq 20); do \"$@\"; done; echo \"$* : $(( ($(date +%s%N) - d) / 20000000 )) ms\"; }; t /usr/bin/true; t bwrap --ro-bind / / true; t arc ouvre fr.exemple.Vide; t arc ouvre fr.exemple.Vide; grep -m1 'model name' /proc/cpuinfo", 120))
 
 # 5. Desinstaller sans laisser de trace.
-exige("desinstallations", toi("for i in Sonde Choisir Fenetre Vide; do arc desinstalle fr.exemple.$i; done; arc liste; gio trash --list; sleep 10"), "Sonde est désinstallée", "Vide est désinstallée", "fr.exemple.Sonde", sans=("ouverte",))
-exige("traces", toi("rm -rf .local/share/Trash; echo; echo TROUVE; find . -name '*exemple*' -not -path './sonde/*'; grep -rla 'fr.exemple' .config .local .cache | head -20; dconf dump / | grep -i exemple; "
+exige("desinstallations", toi("for i in Sonde Choisir Fenetre Vide; do arc desinstalle fr.exemple.$i; done; arc liste; gio trash --list; sleep 25"), "Sonde est désinstallée", "Vide est désinstallée", "fr.exemple.Sonde", sans=("ouverte",))
+exige("traces", toi("rm -rf .local/share/Trash; echo; echo TROUVE; find . -name '*exemple*' -not -path './sonde/*'; grep -raoE '.{0,60}exemple.{0,40}' .config .local .cache | tr -cd '[:print:]\\n' | head -20; dconf dump / | grep -i exemple; "
                     "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup devices camera; ls .local/share/teraoctet-arc/*; echo FINI").partition("\nTROUVE")[2], "FINI", sans=("emple",))
 
 # 6. Le courant coupe pendant une mise a jour, sur un vrai disque.

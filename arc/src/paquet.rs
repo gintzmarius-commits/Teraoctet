@@ -253,6 +253,7 @@ impl Arc {
     }
 
     /// Sort tout dans un dossier vide. Seulement de vrais fichiers et dossiers : pas de raccourci, qui pourrait mener ailleurs.
+    #[cfg(target_os = "linux")]
     pub fn deplie(&self, vers: &Path) -> R<()> {
         let mut a = self.archive()?;
         for (i, e) in a.entries().map_err(dit("Archive"))?.enumerate() {
@@ -274,7 +275,6 @@ impl Arc {
             fs::create_dir_all(ou.parent().unwrap_or(vers)).map_err(dit(nom.display()))?;
             let mut s = File::create_new(&ou).map_err(dit(nom.display()))?;
             std::io::copy(&mut e, &mut s).map_err(dit(nom.display()))?;
-            #[cfg(unix)]
             if e.header().mode().unwrap_or(0) & 0o111 != 0 {
                 s.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(dit(nom.display()))?;
             }

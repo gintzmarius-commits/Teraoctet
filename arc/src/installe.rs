@@ -242,10 +242,14 @@ fn oublie(ident: &str) {
     for x in fichiers("List", &[ident]).split("': ").filter_map(|x| x.rsplit('\'').next()) {
         if !x.is_empty() && x.bytes().all(|b| b.is_ascii_hexdigit()) {
             fichiers("RevokePermissions", &[x, ident, "['read', 'write', 'grant-permissions', 'delete']"]);
+            let i = fichiers("Info", &[x]);
+            if i.starts_with('(') && !i.contains("': ['") {
+                fichiers("Delete", &[x]); // plus aucune appli n'y a droit
+            }
         }
     }
     let permissions = |methode: &str, a: &[&str]| service("org.freedesktop.impl.portal.PermissionStore", "/org/freedesktop/impl/portal/PermissionStore", methode, a);
-    for table in ["devices", "notifications", "inhibit", "desktop-used-apps"] {
+    for table in ["devices", "notifications", "inhibit", "background", "desktop-used-apps"] {
         for x in mots(&permissions("List", &[table])) {
             permissions("DeletePermission", &[table, &x, ident]);
         }
