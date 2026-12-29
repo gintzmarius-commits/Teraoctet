@@ -20,7 +20,7 @@ Comptez 30 à 60 minutes, puis téléchargez `teraoctet-iso` en bas de la page d
 En local (Debian trixie, en root) : `sh ./build.sh`
 
 Chaque construction est ensuite essayée dans une machine virtuelle (`tests/`) : photos du bureau, installation, démarrage BIOS et UEFI, Boutique,
-fonctions essentielles (accents, Wi-Fi, son, impression, veille, deux écrans), zone externe, applis Windows et Android, consommation. Les chiffres de chaque version sont dans [MESURES.md](MESURES.md).
+fonctions essentielles (accents, Wi-Fi, son, impression, veille, deux écrans), zone externe, applis Windows et Android, enclos des applis `.arc`, consommation. Les chiffres de chaque version sont dans [MESURES.md](MESURES.md).
 
 Un push sur `atelier` greffe les fichiers sur la dernière ISO et la photographie, sans tout reconstruire (`tests/atelier.py`).
 
@@ -56,6 +56,13 @@ Rien n'est dans l'ISO : Wine ou Android se télécharge avec la première appli 
 La Boutique lit le fichier avant de l'installer et prévient quand ça ne peut pas marcher : pilote Windows, programme d'avant Windows 95, processeur différent,
 appli Android faite seulement pour les téléphones, livrée en plusieurs morceaux ou pour un Android plus récent.
 Elle prévient aussi quand une appli contient un anti-triche, ou dépend des services de Google. Aucune de ces protections n'est contournée.
+
+## Applis natives (`.arc`)
+
+Un seul fichier signé, avec une fiche, une icône et un programme compilé. L'outil `arc` le vérifie, demande chaque permission, l'installe sans mot de passe et l'ouvre dans un enclos.
+Pour l'instant tout se fait en ligne de commande : le double-clic et la Boutique viendront ensuite. Le format, l'enclos et ses limites : [arc/FORMAT.md](arc/FORMAT.md).
+
+La clé secrète qui signe les applis n'est jamais dans ce dépôt.
 
 ## Structure
 
