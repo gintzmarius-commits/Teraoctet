@@ -2,7 +2,7 @@
 """Les retours d'essai sur un vrai PC (4.6) : le dock qui accueille les fenetres, et l'installation sur une cle USB.
 
 retours.py ISO MONTAGE CAPTURES [dock] [propos] [noms] [disques] [usb] : sans argument, tout."""
-import base64, pathlib, subprocess, sys, time
+import base64, pathlib, re, subprocess, sys, time
 
 from PIL import Image
 
@@ -105,7 +105,10 @@ def noms():
             vm.sh("mv /tmp/teraoctet-noms.conf /etc/NetworkManager/conf.d/; systemctl restart NetworkManager; sleep 6", 60)
         note(f"{memoire} memoire, box normale", vm.sh(f'nmcli con mod "{C}" ipv4.ignore-auto-dns no ipv4.dns "" ipv6.method disabled; systemctl restart NetworkManager; sleep 6; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py; pgrep -a dnsmasq | cut -c1-90; for p in $(pgrep dnsmasq); do grep ^Pss: /proc/$p/smaps_rollup; done', 120))
         note(f"{memoire} memoire, box defaillante", vm.sh(f'nmcli con mod "{C}" ipv4.ignore-auto-dns yes ipv4.dns 10.0.2.2; systemctl restart NetworkManager; sleep 6; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py', 240))
-    box.kill(); vm.fin()
+    box.kill()
+    if float(re.search(r"\nNOMS premiere fois : ([\d.]+)", journal[-1])[1]) > 3:
+        rates.append("adresses des sites trop longues a trouver")
+    vm.fin()
 
 
 CIBLE = ["-device", "qemu-xhci,id=x", "-drive", "if=none,id=cible,file=/tmp/cible.img,format=raw", "-device", "usb-storage,bus=x.0,drive=cible,removable=on"]
