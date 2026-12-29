@@ -26,12 +26,14 @@ RAM = "sync; echo 3 > /proc/sys/vm/drop_caches; sleep 2; free -m | awk '/^Mem/{p
 ram = lambda titre: note(titre, "\n".join(re.findall(r"(?:RAM \S+ \d+ Mo|UTILISEE \d+ Mo)", vm.sh(RAM, 60))))
 ram("GNOME")
 note("pose", vm.sh("tar xf /dev/vda -C /; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 2>&1 | tail -2; ldd /usr/bin/teraoctet-bureau | grep 'not found'; "
-                   "mkdir -p /var/lib/AccountsService/users; printf '[User]\\nSession=teraoctet\\nSystemAccount=false\\n' > /var/lib/AccountsService/users/user; systemctl stop gdm; systemctl restart accounts-daemon; systemctl start gdm", 240))
+                   "mkdir -p /var/lib/AccountsService/users; printf '[User]\\nSession=teraoctet\\nSystemAccount=false\\n' > /var/lib/AccountsService/users/user; systemctl stop gdm; sleep 3; systemctl stop user@1000; systemctl restart accounts-daemon; systemctl start gdm", 240))
 time.sleep(25); vm.capture("b0-seul")
 exige("bureau seul", vm.sh("pgrep -a teraoctet; loginctl; pgrep -u user -x gnome-shell || echo SANS''-GNOME; journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -40"), "SANS-GNOME")
 if "ecran" not in journal[-1] and "écran :" not in journal[-1]:
     rates.append("aucun ecran")
 ram("notre bureau, seul")
+REPOS = "P=$(pgrep -u user -x teraoctet-burea); a=$(awk '{print $14+$15}' /proc/$P/stat); sleep 30; b=$(awk '{print $14+$15}' /proc/$P/stat); echo CPU-REPOS $((b - a)) centiemes de seconde en 30 s"
+exige("repos, sans fenetre", vm.sh(REPOS, 60), "CPU-REPOS")
 X = {n: 732 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique", "photos", "notes", "calculatrice", "console", "parametres"))}
 clic = lambda n: (vm.clic(X[n], 1024), vm.souris(300, 600))
 clic("calculatrice"); time.sleep(15); vm.capture("b1-calculatrice")
@@ -43,11 +45,11 @@ clic("notes"); vm.film("b3-reduit", 20, 4); time.sleep(1)
 for n in ("console", "fichiers", "parametres"):
     clic(n); time.sleep(9); vm.capture(f"b4-{n}")
 ram("notre bureau, cinq fenetres")
-exige("repos", vm.sh("P=$(pgrep -u user -x teraoctet-burea); a=$(awk '{print $14+$15}' /proc/$P/stat); sleep 30; b=$(awk '{print $14+$15}' /proc/$P/stat); echo CPU-REPOS $((b - a)) centiemes de seconde en 30 s", 60), "CPU-REPOS")
+exige("repos, cinq fenetres, Parametres devant", vm.sh(REPOS, 60), "CPU-REPOS")
 # Partir sur une autre session et revenir, comme au changement d'utilisateur.
 vm.touches("ctrl", "alt", "f5"); time.sleep(4); vm.capture("b5-ailleurs")
-vm.sh("chvt $(loginctl show-session $(loginctl --no-legend | awk '$3==\"user\"{print $1; exit}') -p VTNr --value)"); time.sleep(4); vm.capture("b5-revenu")
-note("journal du bureau", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -60"))
+note("retour", vm.sh("N=$(ps -o tty= -p $(pgrep -u user -x teraoctet-burea) | tr -dc 0-9); echo ecran $N; chvt $N")); time.sleep(4); vm.capture("b5-revenu"); clic("notes"); time.sleep(3); vm.capture("b5-revenu-clic")
+note("journal du bureau", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -60; echo; journalctl -b --no-pager -o short-monotonic _UID=1000 -p warning | tail -50"))
 vm.touches("ctrl", "alt", "delete"); time.sleep(12); vm.capture("b6-sorti")
 exige("sortie", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 vm.fin()
