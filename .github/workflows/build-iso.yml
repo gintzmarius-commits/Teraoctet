@@ -61,6 +61,9 @@ jobs:
           name: teraoctet-iso
           run-id: ${{ inputs.iso_de || github.run_id }}
           github-token: ${{ github.token }}
+      - name: Refaire ce que la construction fabrique
+        if: ${{ inputs.iso_de }}
+        run: sudo apt-get update && sudo sh outils/ramene.sh
       - name: Photographier le bureau
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil

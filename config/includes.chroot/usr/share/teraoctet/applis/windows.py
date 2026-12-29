@@ -248,30 +248,13 @@ def _expose(a, noms, secours):
         externe.ecrit_icone(a, WINE + "." + a["id"] + ("" if len(noms) == 1 else "-" + re.sub(r"[^a-z0-9]+", "-", n.lower()).strip("-")), d, image or secours)
 
 
-# Beaucoup de .msi ouvrent d'abord une petite fenetre (« preparation ») qui se referme aussitot. GNOME annonce toute fenetre neuve
-# comme reduite pendant un instant ; Wine range alors la page suivante hors de l'ecran, et l'installeur reste invisible.
-# Quand la premiere page n'attend rien de l'utilisateur, on l'ouvre donc cachee : seule la suivante se montre.
-MSI = r"""
-var msi = WScript.Arguments.Item(0), montre = 1;
-try {
-    var base = new ActiveXObject("WindowsInstaller.Installer").OpenDatabase(msi, 0), r, p;
-    var suite = base.OpenView("SELECT `Action`, `Sequence` FROM `InstallUISequence` WHERE `Sequence` > 0 ORDER BY `Sequence`");
-    suite.Execute();
-    while (!p && (r = suite.Fetch())) {
-        var page = base.OpenView("SELECT `Attributes` FROM `Dialog` WHERE `Dialog` = '" + r.StringData(1) + "'");
-        page.Execute();
-        if (p = page.Fetch())
-            montre = p.IntegerData(1) & 2 ? 1 : 0;  // 2 : la page attend une reponse
-    }
-} catch (e) {}
-WScript.Quit(new ActiveXObject("WScript.Shell").Run('msiexec /i "' + msi + '"', montre, true));
-"""
-
-
-def _msi(ident, chemin):
-    with open(disque(ident) + "/drive_c/windows/temp/ouvre-msi.js", "w") as o:
-        o.write(MSI)
-    return ["wscript", r"C:\windows\temp\ouvre-msi.js", "Z:" + chemin.replace("/", "\\")]
+def installeur(ident, chemin):
+    """La commande qui ouvre un installeur. A cote de lui tourne ramene.exe : voir outils/ramene.c."""
+    shutil.copy(os.path.dirname(os.path.abspath(__file__)) + "/ramene.exe", disque(ident) + "/drive_c/windows/temp/")
+    args = ["msiexec", "/i", "Z:" + chemin.replace("/", "\\")] if chemin.lower().endswith(".msi") else [chemin]
+    d = os.path.dirname(chemin)
+    return commande(ident, *args, fichiers=[chemin if dossier_commun(d) else d],
+                    sh='R="$WINEPREFIX/drive_c/windows/temp/ramene.exe"; wine "$R" >/dev/null 2>&1 & wine "$@" >/dev/null 2>&1; rm -f "$WINEPREFIX/drive_c/windows/temp/ramene.exe"; echo; exec wineserver -w')
 
 
 POSES = {}  # les installeurs ouverts
@@ -285,7 +268,7 @@ def arrete(cle):
     except (AttributeError, OSError):  # il vient de finir
         return
     if groupe.startswith("app-flatpak-"):
-        subprocess.run(["systemctl", "--user", "stop", "--no-block", groupe])
+        subprocess.Popen(["sh", "-c", 'systemctl --user kill -s TERM "$0"; sleep 3; systemctl --user kill -s KILL "$0"', groupe], stderr=subprocess.DEVNULL)
     else:
         p.terminate()
 
@@ -304,9 +287,7 @@ def pose(f, avance, etape):
     avance(99)
     etape("installeur")
     chemin = f["chemin"]
-    args = _msi(i, chemin) if chemin.lower().endswith(".msi") else [chemin]
-    p = subprocess.Popen(commande(i, *args, fichiers=[os.path.dirname(chemin) if not dossier_commun(os.path.dirname(chemin)) else chemin], sh='wine "$@" >/dev/null 2>&1; echo; exec wineserver -w'),
-                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p = subprocess.Popen(installeur(i, chemin), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     POSES[f["cle"]] = p
     avance(99)
     p.stdout.readline()
@@ -325,7 +306,7 @@ def pose(f, avance, etape):
         oublie(i)
         raise RuntimeError("cancelled")
     noms = trouve(i)
-    if not noms and len(args) > 1:  # un .msi n'est jamais l'appli elle-meme : il n'y a rien a garder
+    if not noms and chemin.lower().endswith(".msi"):  # un .msi n'est jamais l'appli elle-meme : il n'y a rien a garder
         oublie(i)
         raise Souci("rien-ajoute")
     if not noms:

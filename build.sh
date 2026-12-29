@@ -7,6 +7,8 @@ cd "$(dirname "$0")"
 # Git sous Windows perd le bit executable : on le remet.
 chmod +x config/hooks/normal/*.hook.chroot
 
+sh outils/ramene.sh
+
 lb clean --purge >/dev/null 2>&1 || true
 
 O="hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris"

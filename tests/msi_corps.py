@@ -10,9 +10,7 @@ i, trace, chemin = sys.argv[1:4]
 os.makedirs(windows.disque(i), exist_ok=True)
 k = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 subprocess.run(windows.commande(i, "wineboot", "-u"), **k)
-args = windows._msi(i, chemin)
-d = "WINEDEBUG=+x11drv,+timestamp" if trace == "oui" else "WINEDEBUG=fixme-all"
-subprocess.run(windows.commande(i, *args, fichiers=[chemin], sh=d + ' wine "$@" >/var/data/trace 2>&1; echo; exec wineserver -w'), **k)
+subprocess.run(windows.installeur(i, chemin), **k)
 '''
 X = "XAUTHORITY=$(ls /run/user/1000/.mutter-Xwaylandauth.* | head -1) DISPLAY=:0"
 VOIR = r'''
@@ -48,7 +46,5 @@ def va(vm, note, T):
         vm.sh("runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus timeout 20 flatpak kill org.winehq.Wine </dev/null", 40); time.sleep(3)
         vm.sh(f"rm -rf {D}/applis/essai{n}"); time.sleep(2)
     for n in range(20):
-        tour(n, "putty.msi" if n % 4 else "7zip-x64.msi", "oui" if n in (1, 4) else "non", "premiere page cachee")
-        if n < 2:
-            note(f"messages {n}", vm.sh(f"grep -aiE 'jscript|wscript|wshom|msi|err:' {D}/trace | grep -av x11drv | head -30"))
+        tour(n, "putty.msi" if n % 4 else "7zip-x64.msi", "non", "avec ramene.exe")
     note("BILAN", "\n".join(map(str, bilan)))

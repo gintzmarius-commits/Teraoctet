@@ -803,9 +803,21 @@ export class Vols {
         };
 
         global.display.connectObject('notify::focus-window', () => {
-            const f = global.display.focus_window;
-            if (f && this.attentes.size && !this.vols.has(f.get_compositor_private()) && !this._attendue(f))
+            const f = global.display.focus_window, E = Clutter.EventType;
+            if (!f || !this.attentes.size || this.vols.has(f.get_compositor_private()) || this._attendue(f))
+                return;
+            // Un clic ou le clavier : on veut passer à autre chose. Sans l'un ni l'autre, c'est GNOME qui redonne la main
+            // à la fenêtre d'avant, ou Android qui démarre : on continue d'attendre.
+            const e = Clutter.get_current_event()?.type() ?? E.MOTION;
+            console.log(`ESSAI-ATTENTE ${e} ${f.get_wm_class()} ${f === this.quittee}`);
+            if (![E.MOTION, E.ENTER, E.LEAVE].includes(e) || f !== this.quittee && ![...this.attentes.keys()].some(id => id.startsWith('waydroid.')))
                 this.renonce();
+            else
+                GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                    if (this.attentes.size)
+                        global.display.unset_input_focus(global.get_current_time());
+                    return GLib.SOURCE_REMOVE;
+                });
         }, this);
 
         this.coins = new Map();
@@ -860,6 +872,7 @@ export class Vols {
             return GLib.SOURCE_REMOVE;
         });
         // Plus aucune fenêtre n'a la main : cliquer sur une autre, c'est vouloir y retourner.
+        this.quittee = global.display.focus_window ?? this.quittee;
         global.display.unset_input_focus(global.get_current_time());
         app.activate();
         d.maj();
@@ -882,7 +895,7 @@ export class Vols {
     // La fenêtre qu'on attendait, ou rien.
     _attendue(f) {
         const {NORMAL, DIALOG, MODAL_DIALOG} = Meta.WindowType;
-        if (!f || !this.attentes.size || f.get_transient_for() || ![NORMAL, DIALOG, MODAL_DIALOG].includes(f.window_type) || f.get_frame_rect().width < 40)
+        if (!f || !this.attentes.size || f.get_wm_class() === 'Waydroid' || f.get_transient_for() || ![NORMAL, DIALOG, MODAL_DIALOG].includes(f.window_type) || f.get_frame_rect().width < 40)
             return null;
         const app = Shell.WindowTracker.get_default().get_window_app(f), v = this.attentes.get(app?.get_id());
         return v ?? (this.attentes.size === 1 && (!app || app.is_window_backed()) ? [...this.attentes.values()][0] : null);
