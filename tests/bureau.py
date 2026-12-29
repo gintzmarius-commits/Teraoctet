@@ -32,7 +32,8 @@ X = {n: 732 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique"
 clic = lambda n: (vm.clic(X[n], 1024), vm.souris(300, 600))
 clic("calculatrice"); time.sleep(25)  # la premiere appli reveille les services de la session
 clic("calculatrice"); time.sleep(3); clic("notes"); time.sleep(12)
-vm.touches("ctrl", "q"); time.sleep(2); clic("notes"); vm.film("a1-ouvre", 24, 12); time.sleep(2); vm.capture("a1-ouvert")
+vm.touches("ctrl", "a"); time.sleep(2)  # Ctrl+Q sur le clavier francais
+clic("notes"); vm.film("a1-ouvre", 24, 12); time.sleep(2); vm.capture("a1-ouvert")
 clic("notes"); vm.film("a2-reduit", 20, 4); time.sleep(1); vm.capture("a2-reduit-fin")
 clic("notes"); vm.film("a3-revient", 20, 4); time.sleep(1)
 for n in ("console", "fichiers", "parametres"):
