@@ -10,7 +10,7 @@ use std::{
         unix::ffi::OsStrExt,
     },
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, SystemTime},
 };
 
@@ -48,6 +48,10 @@ pub struct Fiche {
     pub icone: String,
     /// Elle a sa place dans le panneau.
     pub montree: bool,
+    /// Le nom sous lequel la Boutique la désinstalle. Vide : elle fait partie du système.
+    pub cle: String,
+    /// Ce que son menu propose en plus : « Nouvelle fenêtre », et sa commande.
+    pub actions: Vec<(String, String)>,
 }
 
 pub struct Image {
@@ -138,28 +142,46 @@ fn existe(prog: &str) -> bool {
     !prog.is_empty() && env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|d| d.join(prog).exists())
 }
 
-/// `bureaux` : « Teraoctet:GNOME ». `None` : ce n'est pas une appli, ou elle est masquée.
-fn fiche(id: &str, texte: &str, langue: &str, bureaux: &str) -> Option<Fiche> {
+/// Ce qui suit « [Desktop Entry] » dans la fiche, ou le titre d'une de ses actions.
+fn partie<'a>(texte: &'a str, titre: &str) -> HashMap<&'a str, &'a str> {
     let mut v = HashMap::new();
-    for l in texte.lines().map(str::trim).skip_while(|l| *l != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('[')) {
+    for l in texte.lines().map(str::trim).skip_while(|l| *l != titre).skip(1).take_while(|l| !l.starts_with('[')) {
         if let Some((cle, x)) = l.split_once('=') {
             v.entry(cle.trim_end()).or_insert(x.trim_start());
         }
     }
+    v
+}
+
+/// `bureaux` : « Teraoctet:GNOME ». `None` : ce n'est pas une appli, ou elle est masquée.
+fn fiche(id: &str, texte: &str, langue: &str, bureaux: &str) -> Option<Fiche> {
+    let v = partie(texte, "[Desktop Entry]");
     let lu = |cle: &str| v.get(cle).copied().unwrap_or_default();
-    let traduit = |cle: &str| valeur(v.get(format!("{cle}[{langue}]").as_str()).copied().unwrap_or_else(|| lu(cle)));
+    let traduis = |v: &HashMap<&str, &str>, cle: &str| valeur(v.get(format!("{cle}[{langue}]").as_str()).or_else(|| v.get(cle)).copied().unwrap_or_default());
+    let traduit = |cle: &str| traduis(&v, cle);
     if lu("Type") != "Application" || lu("Hidden") == "true" {
         return None;
     }
     let ici = |liste: &str| liste.split(';').any(|b| !b.is_empty() && bureaux.split(':').any(|c| c == b));
     let (exec, nom) = (valeur(lu("Exec")), traduit("Name"));
-    let mut commande = if exec.is_empty() { format!("gtk-launch {id}") } else { commande(&exec) };
-    if lu("Terminal") == "true" {
-        commande = format!("kgx -- {commande}");
-    }
-    if !lu("Path").is_empty() {
-        commande = format!("cd '{}' && {commande}", valeur(lu("Path")).replace('\'', r"'\''"));
-    }
+    let entiere = |exec: &str| {
+        let mut c = commande(exec);
+        if lu("Terminal") == "true" {
+            c = format!("kgx -- {c}");
+        }
+        if !lu("Path").is_empty() {
+            c = format!("cd '{}' && {c}", valeur(lu("Path")).replace('\'', r"'\''"));
+        }
+        c
+    };
+    let actions = lu("Actions").split(';').filter_map(|a| {
+        let a = partie(texte, &format!("[Desktop Action {a}]"));
+        a.get("Exec").map(|e| (traduis(&a, "Name"), entiere(&valeur(e))))
+    });
+    let cle = match lu("X-Teraoctet-Arc") {
+        "" => [lu("X-Teraoctet-Externe"), lu("X-Flatpak")].into_iter().find(|c| !c.is_empty()).unwrap_or_default().to_string(),
+        arc => format!("arc:{arc}"),
+    };
     let montree = lu("NoDisplay") != "true"
         && (lu("OnlyShowIn").is_empty() || ici(lu("OnlyShowIn")))
         && !ici(lu("NotShowIn"))
@@ -169,7 +191,9 @@ fn fiche(id: &str, texte: &str, langue: &str, bureaux: &str) -> Option<Fiche> {
         id: id.into(),
         texte: simple(&format!("{nom} {} {} {}", traduit("GenericName"), traduit("Keywords").replace(';', " "), id.rsplit('.').next().unwrap_or_default())),
         nom,
-        commande,
+        commande: if exec.is_empty() { format!("gtk-launch {id}") } else { entiere(&exec) },
+        actions: actions.collect(),
+        cle,
         classe: lu("StartupWMClass").into(),
         icone: valeur(lu("Icon")),
         montree,
@@ -289,6 +313,23 @@ fn regle() -> (Vec<String>, String, f64) {
     (favoris, theme, taille)
 }
 
+/// « ['a.desktop', 'b.desktop'] » : celles qu'on garde, puis celles d'avant qu'on ne connaît pas (une clé USB retirée, par exemple).
+fn favoris(avant: &str, ids: &[String], connues: &HashSet<String>) -> String {
+    let inconnues = avant.split('\'').skip(1).step_by(2).filter(|f| !connues.contains(f.strip_suffix(".desktop").unwrap_or(f))).map(String::from);
+    let tous: Vec<String> = ids.iter().map(|f| format!("{f}.desktop")).chain(inconnues).map(|f| format!("'{f}'")).collect();
+    format!("[{}]", tous.join(", "))
+}
+
+/// Retient les applis du dock.
+pub fn garde(ids: Vec<String>, connues: HashSet<String>) {
+    static CHACUN_SON_TOUR: Mutex<()> = Mutex::new(());
+    std::thread::spawn(move || {
+        let _tour = CHACUN_SON_TOUR.lock();
+        let avant = dit("gsettings", &["get", "org.gnome.shell", "favorite-apps"]);
+        dit("gsettings", &["set", "org.gnome.shell", "favorite-apps", &favoris(&avant, &ids, &connues)]);
+    });
+}
+
 /// Installer, enlever ou régler quelque chose change un de ces dossiers.
 fn regarde(guet: &OwnedFd) {
     let dossiers: Vec<_> = dossiers().into_iter().map(|d| d.join("applications")).chain([dossier_dconf()]).collect();
@@ -394,13 +435,15 @@ pub fn ecoute(boucle: &LoopHandle<'static, Bureau>, polices: Arc<fontdb::Databas
 mod essais {
     use super::*;
 
-    const F: &str = "# un commentaire\n[Desktop Entry]\nType=Application\nName=Text Editor\nName[fr]=Éditeur de texte\nKeywords[fr]=écrire;œuvre;\nExec=/bin/sh -c \"a \\\\\\\\ %%\" %U\nIcon=notes\nOnlyShowIn=GNOME;\n\n[Desktop Action neuf]\nName=Neuf\nExec=non\n";
+    const F: &str = "# un commentaire\n[Desktop Entry]\nType=Application\nName=Text Editor\nName[fr]=Éditeur de texte\nKeywords[fr]=écrire;œuvre;\nExec=/bin/sh -c \"a \\\\\\\\ %%\" %U\nIcon=notes\nOnlyShowIn=GNOME;\nActions=neuf;absente;\nX-Flatpak=org.essai.F\n\n[Desktop Action neuf]\nName=New Window\nName[fr]=Nouvelle fenêtre\nExec=notes --neuve %U\n";
 
     #[test]
     fn on_lit_une_fiche() {
         let f = fiche("org.essai", F, "fr", "Teraoctet:GNOME").unwrap();
         assert_eq!((f.nom.as_str(), f.commande.as_str(), f.icone.as_str(), f.montree), ("Éditeur de texte", r#"/bin/sh -c "a \\ %""#, "notes", true));
         assert!(f.texte.contains("ecrire oeuvre") && f.texte.contains("editeur"));
+        assert_eq!((f.actions, f.cle.as_str()), (vec![("Nouvelle fenêtre".to_string(), "notes --neuve".to_string())], "org.essai.F"));
+        assert_eq!(fiche("a", "[Desktop Entry]\nType=Application\nName=x\nX-Teraoctet-Arc=horloge\nX-Flatpak=y", "fr", "").unwrap().cle, "arc:horloge");
         assert!(!fiche("a", F, "fr", "KDE").unwrap().montree);
         assert_eq!(fiche("a", F, "de", "GNOME").unwrap().nom, "Text Editor");
         assert_eq!(fiche("a", "[Desktop Entry]\nType=Application\nHidden=true\nName=x", "fr", ""), None);
@@ -412,6 +455,14 @@ mod essais {
         assert_eq!(f.commande, r"cd '/opt/l'\''appli' && kgx -- rien-du-tout");
         assert!(!f.montree, "son programme n'existe pas");
         assert_eq!(programme("\"/opt/Mon Appli/x\" --a"), "/opt/Mon Appli/x");
+    }
+
+    #[test]
+    fn garder_une_appli_n_oublie_pas_les_autres() {
+        let s = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let connues = s(&["a", "b", "c"]).into_iter().collect();
+        assert_eq!(favoris("['a.desktop', 'partie.desktop', 'b.desktop']\n", &s(&["b", "c"]), &connues), "['b.desktop', 'c.desktop', 'partie.desktop']");
+        assert_eq!(favoris("@as []\n", &[], &connues), "[]");
     }
 
     #[test]

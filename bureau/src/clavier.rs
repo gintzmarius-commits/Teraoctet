@@ -148,7 +148,7 @@ pub struct Clavier {
     choix: Option<Choix>,
     /// Ce que l'appli monte pour que la ligne où l'on écrit reste visible.
     pub leve: Ressort,
-    bouton: Option<Dessin>,
+    pub bouton: Option<Dessin>,
 }
 
 impl Clavier {
@@ -428,7 +428,7 @@ impl Bureau {
 
     pub fn clavier_prepare(&mut self, p: &Pinceau, r: &mut GlesRenderer) {
         if self.clavier.tablette && self.clavier.bouton.is_none() {
-            let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">{}</svg>"#, trait_(TOUCHES, 0.0, 0.0, 20.0, "#fff", 1.0));
+            let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">{}</svg>"#, trait_(TOUCHES, 0.0, 0.0, 20.0, &hex(self.rapides.encre_barre()), 1.0));
             self.clavier.bouton = p.svg(r, svg.as_bytes(), (20, 20));
         }
         if !self.clavier.ouvert() {
@@ -478,7 +478,7 @@ impl Bureau {
         let (Some(z), Some(d)) = (self.clavier_bouton(), &self.clavier.bouton) else { return };
         m.push(p.image(d, (z.loc.x + 12.0, z.loc.y + 3.0).into(), d.taille, 1.0));
         if self.clavier.ouvert() {
-            m.push(p.tuile(z, &Tuile::unie([1.0; 4], 13.0), 0.24));
+            m.push(self.voile_barre(p, z, 1.0));
         }
     }
 }

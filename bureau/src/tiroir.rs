@@ -215,6 +215,8 @@ impl Bureau {
         }
         // L'appli lâche les touches qu'elle tenait : ce qu'on tape est pour le panneau.
         self.lache_menu();
+        self.menus_ferme();
+        self.recents_ferme(None);
         let clavier = self.seat.get_keyboard().unwrap();
         clavier.set_focus(self, None, SERIAL_COUNTER.next_serial());
         if self.rapides.ouvert() {
@@ -224,6 +226,13 @@ impl Bureau {
         self.tiroir.mots.clear();
         (self.tiroir.age, self.tiroir.leves) = (0.0, Vec::new());
         self.tiroir.change(&self.dock);
+    }
+
+    /// L'appli à cet endroit du panneau, et le cadre de son icône.
+    pub fn tiroir_icone(&self, pos: Point<f64, Logical>) -> Option<(usize, Cadre)> {
+        let (plan, t) = (self.plan_tiroir(), &self.tiroir);
+        let i = plan.sous(pos, t.defile.v, t.montrees.len()).filter(|_| t.ouvert())?;
+        Some((t.montrees[i], plan.icone(plan.case(i, t.defile.v))))
     }
 
     fn tiroir_lance(&mut self, k: usize) {

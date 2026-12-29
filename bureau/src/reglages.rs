@@ -394,6 +394,8 @@ pub struct Rapides {
     /// La touche tenue : ce qu'elle règle, de combien, et le temps avant le prochain cran.
     tenue: Option<(Quoi, f64, f64)>,
     signes: Option<Dessin>,
+    /// La barre est blanche, au-dessus d'une fenêtre agrandie (barre.rs).
+    pub claire: bool,
     panneau: Option<Dessin>,
     soleil: Option<Dessin>,
     son: Option<Dessin>,
@@ -430,10 +432,14 @@ impl Rapides {
             .insert_source(retours, |evenement, _, bureau| {
                 if let channel::Event::Msg(v) = evenement {
                     bureau.clavier(&v.clavier);
-                    let avant = bureau.rapides.v.delais;
+                    let (delais, sombre) = (bureau.rapides.v.delais, bureau.rapides.v.sombre);
                     if bureau.rapides.recois(v) {
-                        if bureau.rapides.v.delais != avant {
+                        if bureau.rapides.v.delais != delais {
                             bureau.surveille();
+                        }
+                        if bureau.rapides.v.sombre != sombre {
+                            bureau.oublie_barre();
+                            bureau.menus.oublie();
                         }
                         bureau.oublie_menu();
                         bureau.tiroir.oublie();
@@ -471,6 +477,7 @@ impl Rapides {
             reste: 0.0,
             tenue: None,
             signes: None,
+            claire: false,
             panneau: None,
             soleil: None,
             son: None,
@@ -501,6 +508,15 @@ impl Rapides {
         if let Some(b) = &mut self.notifs.banniere {
             b.dessin = None;
         }
+    }
+
+    pub fn oublie_signes(&mut self) {
+        self.signes = None;
+    }
+
+    /// La couleur de ce qui s'écrit dans la barre du haut.
+    pub fn encre_barre(&self) -> u32 {
+        if self.claire { self.couleurs().encre } else { 0xffffff }
     }
 
     pub fn oublie_panneau(&mut self) {
@@ -638,23 +654,26 @@ impl Rapides {
 
     fn svg_signes(&self) -> (String, u32) {
         let (mut s, mut x) = (String::new(), 0.0);
-        let v = &self.v;
+        let (v, encre) = (&self.v, hex(self.encre_barre()));
+        let encre = encre.as_str();
+        // Sur du blanc, le vert et le rouge pâles ne se liraient pas.
+        let (vert, rouge) = if self.claire && !v.sombre { ("#17914a", "#d8342b") } else { ("#8dffb0", "#ff8a80") };
         if v.wifi.is_some() || v.fil {
             let relie = v.sans_fil || v.fil;
-            s += &trait_(if v.fil && !v.sans_fil { FIL } else { WIFI }, x, 3.0, 18.0, "#fff", if relie { 1.0 } else { 0.45 });
+            s += &trait_(if v.fil && !v.sans_fil { FIL } else { WIFI }, x, 3.0, 18.0, encre, if relie { 1.0 } else { 0.45 });
             x += 26.0;
         }
         if v.muet {
-            s += &trait_(MUET, x, 3.0, 18.0, "#fff", 1.0);
+            s += &trait_(MUET, x, 3.0, 18.0, encre, 1.0);
             x += 26.0;
         }
         if let Some((plein, branche)) = v.batterie {
-            let couleur = if branche { "#8dffb0" } else if plein <= 15 { "#ff8a80" } else { "#fff" };
-            let contour = if branche || plein > 15 { "#fff" } else { couleur };
+            let couleur = if branche { vert } else if plein <= 15 { rouge } else { encre };
+            let contour = if branche || plein > 15 { encre } else { couleur };
             let mots = format!("{plein} %");
             let _ = write!(
                 s,
-                r##"<g transform="translate({x} 5.500)"><rect x=".9" y="1.400" width="19" height="10.200" rx="3.400" fill="none" stroke="{contour}" stroke-width="1.500"/><path d="M22.400 5v3" stroke="{contour}" stroke-width="1.700" stroke-linecap="round"/><rect x="3" y="3.500" width="{:.1}" height="6" rx="1.600" fill="{couleur}"/></g><text x="{}" y="16.700" font-size="13" font-weight="600" fill="#fff">{mots}</text>"##,
+                r##"<g transform="translate({x} 5.500)"><rect x=".9" y="1.400" width="19" height="10.200" rx="3.400" fill="none" stroke="{contour}" stroke-width="1.500"/><path d="M22.400 5v3" stroke="{contour}" stroke-width="1.700" stroke-linecap="round"/><rect x="3" y="3.500" width="{:.1}" height="6" rx="1.600" fill="{couleur}"/></g><text x="{}" y="16.700" font-size="13" font-weight="600" fill="{encre}">{mots}</text>"##,
                 14.8 * (plein.min(100) as f64 / 100.0).max(0.12),
                 x + 28.0,
             );
@@ -956,7 +975,7 @@ impl Bureau {
             self.clavier_bouton_morceau(p, m);
             m.push(p.image(h, (z.loc.x + z.size.w - 12.0 - h.taille.w, z.loc.y + (z.size.h - h.taille.h) / 2.0).into(), h.taille, 1.0));
             if r.ouvre.v > 0.01 {
-                m.push(p.tuile(z, &Tuile::unie([1.0; 4], 13.0), 0.24 * r.ouvre.v.min(1.0)));
+                m.push(self.voile_barre(p, z, r.ouvre.v));
             }
         }
     }

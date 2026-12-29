@@ -195,6 +195,8 @@ impl Bureau {
     // --- Éteindre ---
 
     pub fn menu_eteindre(&mut self, oui: bool) {
+        self.recents_ferme(None);
+        self.menus_ferme();
         self.repos.menu.va(oui as u8 as f64, if oui { OUVRE } else { ACCUEIL });
         self.repos.appui = None;
         self.sale = true;
@@ -218,7 +220,7 @@ impl Bureau {
         }
     }
 
-    fn ordonne(&mut self, c: Choix) {
+    pub fn ordonne(&mut self, c: Choix) {
         let quoi = match c {
             Choix::Veille => c"Suspend",
             Choix::Redemarre => c"Reboot",

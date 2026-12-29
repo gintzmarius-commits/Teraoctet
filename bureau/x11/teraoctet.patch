@@ -39,7 +39,16 @@ diff -ru a/src/server/decoration.rs b/src/server/decoration.rs
  
      pub fn try_new(
          state: &InnerServerState<impl X11Selection>,
-@@ -97,11 +101,13 @@
+@@ -89,6 +93,8 @@
+                 .get_subsurface(&surface, parent, &state.qh, ())
+         };
+         subsurface.set_position(0, -Self::TITLEBAR_HEIGHT);
++        // Hovering a button redraws the bar alone
++        subsurface.set_desync();
+         let viewport = state.viewporter.get_viewport(&surface, &state.qh, ());
+ 
+         Some((
+@@ -97,11 +103,13 @@
                  subsurface,
                  pool: pool_entity,
                  viewport,
@@ -56,7 +65,7 @@ diff -ru a/src/server/decoration.rs b/src/server/decoration.rs
                  should_draw: true,
                  remove_buffer: false,
              }
-@@ -119,12 +125,13 @@
+@@ -119,12 +127,13 @@
      }
  
      fn update_buffer(&mut self, world: &World) {
@@ -74,7 +83,7 @@ diff -ru a/src/server/decoration.rs b/src/server/decoration.rs
          ) {
              Ok(b) => b,
              Err(err) => {
-@@ -133,151 +140,121 @@
+@@ -133,151 +142,121 @@
              }
          };
  
@@ -314,7 +323,7 @@ diff -ru a/src/server/decoration.rs b/src/server/decoration.rs
      }
  
      pub fn handle_fullscreen(&mut self, fullscreen: bool) {
-@@ -287,54 +264,52 @@
+@@ -287,54 +266,52 @@
          }
      }
  
@@ -405,7 +414,7 @@ diff -ru a/src/server/decoration.rs b/src/server/decoration.rs
  }
  
  fn draw_pixmap_to_buffer(pixmap: &Pixmap, buffer: &mut [u8]) {
-@@ -347,37 +322,7 @@
+@@ -347,37 +324,7 @@
      }
  }
  
@@ -444,7 +453,7 @@ diff -ru a/src/server/decoration.rs b/src/server/decoration.rs
      if title.is_empty() {
          return None;
      }
-@@ -400,7 +345,7 @@
+@@ -400,7 +347,7 @@
                      ((bounds.min.x as u32 + x) + (bounds.min.y as u32 + y) * width) as usize;
  
                  data[pixel_idx] =
@@ -453,7 +462,7 @@ diff -ru a/src/server/decoration.rs b/src/server/decoration.rs
              });
          }
      }
-@@ -433,8 +378,8 @@
+@@ -433,8 +380,8 @@
      height: u32,
      scale: f32,
  ) -> (Vec<Glyph>, PxScaleFont<&FontRef<'_>>) {
@@ -479,3 +488,12 @@ diff -ru a/src/server/event.rs b/src/server/event.rs
                  };
  
                  role.xdg_mut().unwrap().pending = Some(PendingSurfaceState {
+@@ -629,6 +634,8 @@
+                             .world
+                             .insert_one(target, CurrentSurface::Decoration(parent))
+                             .unwrap();
++                        // The pointer may not move again before the click
++                        decoration::handle_pointer_motion(state, parent, surface_x, surface_y);
+                     } else {
+                         warn!("could not enter surface {}: stale surface", surface.id());
+                     }

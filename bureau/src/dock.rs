@@ -6,7 +6,7 @@ use smithay::{
 
 use crate::{
     anim::{Ressort, ACCUEIL, UI},
-    applis::{avec_ombre, icone, Fiche, Image, Nouvelles, SPECIALES},
+    applis::{self, avec_ombre, icone, Fiche, Image, Nouvelles, SPECIALES},
     dessin::{largeur, xml, Dessin, Morceau, Pinceau, Tuile},
     reglages::{cadre, hex, Cadre, Couleurs},
 };
@@ -166,6 +166,24 @@ impl Dock {
         a.attend = 0.0;
         a.appui.va(1.0, UI);
         k
+    }
+
+    /// Elle reste dans le dock, même fermée.
+    pub fn gardee(&self, k: usize) -> bool {
+        self.favoris.contains(&k)
+    }
+
+    pub fn garde(&mut self, k: usize, oui: bool) {
+        self.favoris.retain(|f| *f != k);
+        if oui {
+            self.favoris.push(k);
+        }
+    }
+
+    /// Écrit ce choix là où le bureau actuel le lit aussi.
+    pub fn retiens(&self) {
+        let id = |k: usize| self.applis[k].fiche.id.clone();
+        applis::garde(self.favoris.iter().copied().map(id).collect(), (0..self.applis.len()).map(id).collect());
     }
 
     /// Elle s'ouvre : son icône vient dans le dock et bat doucement.

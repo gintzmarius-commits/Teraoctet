@@ -112,6 +112,8 @@ impl Bureau {
             return;
         }
         self.tiroir_ouvre(false);
+        self.recents_ferme(None);
+        self.menus_ferme();
         self.clavier_ouvre(false);
         self.dock.survole(None);
         self.numero_verrou = self.numero_verrou.wrapping_add(1);

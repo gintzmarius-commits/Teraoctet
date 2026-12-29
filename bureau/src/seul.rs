@@ -289,7 +289,6 @@ fn habille(bureau: &mut Bureau, p: &Pinceau, carte: &mut GlesRenderer) {
     let deux_bouts = |tour| format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><g transform="rotate({tour} 12 12)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#fff" stroke-width="4.500"/><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#10182a" stroke-width="2"/></g></svg>"##);
     bureau.fleche = p.svg(carte, FLECHE, (24, 28));
     bureau.etireurs = [0, 45, 90, 135].into_iter().filter_map(|t| p.svg(carte, deux_bouts(t).as_bytes(), (24, 24))).collect();
-    bureau.sortie = p.texte(carte, "Quitter l'essai", 13);
 }
 
 /// Un câble bouge souvent plusieurs fois : on regarde quand c'est calme.

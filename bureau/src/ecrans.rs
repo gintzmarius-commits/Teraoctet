@@ -197,6 +197,7 @@ impl Bureau {
     /// Un écran de moins : ses fenêtres reviennent sur le premier.
     pub fn retire_ecran(&mut self, sortie: &Output) {
         let Some(k) = self.autres.iter().position(|a| &a.sortie == sortie) else { return };
+        self.recents_ferme(None);
         let parti = self.autres.remove(k).zone;
         self.space.unmap_output(sortie);
         let (premier, libre) = (self.premier(), self.libre(self.premier()));
@@ -240,6 +241,7 @@ impl Bureau {
 
     /// Chaque écran à sa place. Leurs fenêtres bougent avec eux.
     pub fn range_ecrans(&mut self) {
+        self.recents_ferme(None);
         // Le premier a peut-être tourné : ceux qui le touchent suivent son bord.
         let (l, h) = self.affichage.places.first().map_or((0, 0), Place::taille);
         for k in 0..self.autres.len() {
@@ -269,7 +271,10 @@ impl Bureau {
         self.tiroir.oublie();
         self.clavier.oublie();
         self.rapides.oublie();
-        (self.heure, self.fond) = (None, None);
+        self.menus.oublie();
+        self.recents.oublie();
+        self.oublie_barre();
+        self.fond = None;
     }
 
     /// Chaque appli dessine à la finesse de l'écran où elle est.
@@ -302,9 +307,10 @@ impl Bureau {
                 return m;
             }
         }
-        for f in self.par_ordre().into_iter().rev().map(|i| &self.fens[i]) {
+        self.recents_morceaux(r, p, coin, &mut m);
+        for f in self.par_ordre().into_iter().rev().map(|i| &self.fens[i]).filter(|f| !self.recents.a(&f.window)) {
             match &f.vol {
-                Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => self.vol(r, p, f, coin, &mut m),
+                Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => self.vol(r, p, f, v, coin, &mut m),
                 Some(v) => {
                     let c = v.cadre();
                     self.posee(r, p, f, Rectangle::new(c.loc - coin, c.size), &mut m);

@@ -112,6 +112,8 @@ impl Bureau {
 
     /// L'écran a une nouvelle taille.
     pub fn change_ecran(&mut self, ecran: Size<i32, Logical>) {
+        self.recents_ferme(None);
+        self.menus_ferme();
         let siennes: Vec<usize> = self.par_ordre().into_iter().filter(|&i| self.zone_de(i) == self.premier()).collect();
         let avant = std::mem::replace(&mut self.ecran, ecran);
         self.dock.mesure(ecran);

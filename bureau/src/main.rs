@@ -2,6 +2,7 @@
 mod affichage;
 mod anim;
 mod applis;
+mod barre;
 mod bus;
 mod champ;
 mod clavier;
@@ -12,10 +13,13 @@ mod doigt;
 mod ecrans;
 mod entree;
 mod etat;
+mod gestes;
+mod menus;
 mod notifs;
 mod pam;
 mod pause;
 mod protocole;
+mod recents;
 mod reglages;
 mod repos;
 mod seul;
@@ -101,11 +105,14 @@ impl Peintre {
             let (corps, large) = tiroir::nom(ecran);
             self.applis = applis::ecoute(&bureau.boucle, self.pinceau.options.fontdb.clone(), self.pinceau.e, corps, large);
         }
-        if bureau.heure.is_none() {
-            bureau.heure = self.pinceau.texte(carte, &heure().0, 15);
-        }
         bureau.sale = false;
         let bouge = bureau.avance(dt);
+        if bureau.heure.is_none() {
+            bureau.heure = self.pinceau.texte(carte, &heure().0, 15, bureau.rapides.encre_barre());
+        }
+        bureau.barre_prepare(&self.pinceau, carte);
+        bureau.menus_prepare(&self.pinceau, carte);
+        bureau.recents_prepare(&self.pinceau, carte);
         bureau.dock.prepare(&self.pinceau, carte, &bureau.rapides.couleurs());
         bureau.tiroir_prepare(&self.pinceau, carte);
         bureau.rapides.prepare(&self.pinceau, carte, ecran);

@@ -29,6 +29,7 @@ use smithay::{
         fractional_scale::FractionalScaleManagerState,
         idle_inhibit::IdleInhibitManagerState,
         output::OutputManagerState,
+        pointer_gestures::PointerGesturesState,
         selection::data_device::DataDeviceState,
         shell::xdg::{ToplevelSurface, XdgShellState, XdgToplevelSurfaceData},
         shm::ShmState,
@@ -41,6 +42,7 @@ use smithay::{
 use crate::{
     affichage::Affichage,
     anim::{lisse, Regle, Ressort, ACCUEIL, FERME, OUVRE, UI},
+    barre::Barre,
     bus::Systeme,
     champ::Champs,
     clavier::Clavier,
@@ -48,6 +50,8 @@ use crate::{
     dock::{c, Dock, APPLIS, CORBEILLE, FUITE},
     doigt::Doigt,
     ecrans::Autre,
+    menus::Menus,
+    recents::Recents,
     reglages::Rapides,
     repos::Repos,
     stylet::Stylet,
@@ -82,11 +86,11 @@ pub struct Vol {
 }
 
 impl Vol {
-    fn new(r: Rectangle<f64, Logical>, t: f64) -> Self {
+    pub fn new(r: Rectangle<f64, Logical>, t: f64) -> Self {
         Self { x: Ressort::new(r.loc.x), y: Ressort::new(r.loc.y), l: Ressort::new(r.size.w), h: Ressort::new(r.size.h), t: Ressort::new(t) }
     }
 
-    fn va(&mut self, r: Rectangle<f64, Logical>, t: f64, regle: Regle) {
+    pub fn va(&mut self, r: Rectangle<f64, Logical>, t: f64, regle: Regle) {
         self.x.va(r.loc.x, regle);
         self.y.va(r.loc.y, regle);
         self.l.va(r.size.w, regle);
@@ -94,7 +98,7 @@ impl Vol {
         self.t.va(t, regle);
     }
 
-    fn avance(&mut self, dt: f64) -> bool {
+    pub fn avance(&mut self, dt: f64) -> bool {
         // Sans « || » : tous doivent avancer.
         self.x.avance(dt, 0.3) | self.y.avance(dt, 0.3) | self.l.avance(dt, 0.3) | self.h.avance(dt, 0.3) | self.t.avance(dt, 0.004)
     }
@@ -121,7 +125,7 @@ pub struct Fen {
     /// Sa place avant d'être agrandie.
     avant: Option<Rectangle<i32, Logical>>,
     /// Sa place quand elle est réduite.
-    avant_cachee: Option<Point<i32, Logical>>,
+    pub avant_cachee: Option<Point<i32, Logical>>,
     /// Agrandie (sous la barre) ou en plein écran (par-dessus tout).
     pub agrandie: bool,
     pub plein: bool,
@@ -186,6 +190,11 @@ pub struct Bureau {
     pub copie: Option<i32>,
     pub dock: Dock,
     pub tiroir: Tiroir,
+    pub barre: Barre,
+    pub menus: Menus,
+    pub recents: Recents,
+    /// Trois doigts glissent sur le pavé tactile : le chemin fait, vers le bas.
+    pub trois_doigts: Option<f64>,
     /// L'écran des applis X11 (x11.rs), « :0 ».
     pub x11: Option<String>,
     pub jeton_x11: Option<RegistrationToken>,
@@ -252,6 +261,7 @@ impl Bureau {
         ViewporterState::new::<Self>(&dh);
         IdleInhibitManagerState::new::<Self>(&dh);
         TabletManagerState::new::<Self>(&dh);
+        PointerGesturesState::new::<Self>(&dh);
         let champs = Champs::new(&dh);
         Self {
             depart: Instant::now(),
@@ -279,6 +289,10 @@ impl Bureau {
             copie: None,
             dock: Dock::new(),
             tiroir: Tiroir::new(),
+            barre: Barre::new(),
+            menus: Menus::new(),
+            recents: Recents::new(),
+            trois_doigts: None,
             x11: None,
             jeton_x11: None,
             super_seul: false,
@@ -428,8 +442,7 @@ impl Bureau {
     /// Un clic ou un doigt hors de l'appli qui a un menu ouvert : il ferme le menu, et ne fait rien d'autre.
     pub fn hors_du_menu(&mut self, pos: Point<f64, Logical>) -> bool {
         let Some((fenetre, _)) = &self.menu else { return false };
-        let a_nous = self.dock.sous(pos).is_some() || self.rapides_sous(pos);
-        if !a_nous && self.sous(pos).is_some_and(|(s, _)| s.id().same_client_as(&fenetre.id())) {
+        if !self.a_nous(pos) && self.sous(pos).is_some_and(|(s, _)| s.id().same_client_as(&fenetre.id())) {
             return false;
         }
         self.lache_menu();
@@ -464,7 +477,7 @@ impl Bureau {
     }
 
     /// Le point d'où part une fenêtre, et où elle revient.
-    fn nid(&self, i: usize) -> Rectangle<f64, Logical> {
+    pub fn nid(&self, i: usize) -> Rectangle<f64, Logical> {
         match self.fens[i].icone {
             Some(k) => self.dock.place(k),
             None => {
@@ -493,6 +506,7 @@ impl Bureau {
         };
         (self.fens[i].icone, self.fens[i].etat) = (icone, Etat::Posee);
         self.range_dock();
+        self.recents_ferme(None);
         let but = if self.fens[i].plein {
             self.zone_de(i).to_f64()
         } else if self.fens[i].agrandie {
@@ -588,6 +602,7 @@ impl Bureau {
         let Some(i) = self.position(s) else { return };
         let f = self.fens.remove(i);
         self.space.unmap_elem(&f.window);
+        self.recents_perd(&f.window);
         let suivante = self.dessus();
         self.donne_la_main(suivante);
     }
@@ -617,7 +632,7 @@ impl Bureau {
             _ => {}
         }
         let dessus = self.dessus();
-        let siennes: Vec<usize> = (0..self.fens.len()).filter(|&i| self.fens[i].icone == Some(k) && self.fens[i].etat != Etat::Attend).collect();
+        let siennes = self.siennes(k);
         // En route vers l'icône : elle fait demi-tour.
         let rentrent: Vec<usize> = siennes.iter().copied().filter(|&i| self.fens[i].etat == Etat::Cachee || self.fens[i].vol.as_ref().is_some_and(Vol::rentre)).collect();
         if siennes.is_empty() {
@@ -631,13 +646,37 @@ impl Bureau {
         }
     }
 
-    /// Une page de Paramètres. S'il est déjà ouvert, sa fenêtre passe devant.
-    pub fn parametres(&mut self, page: &str) {
-        self.lance(&format!("teraoctet-parametres {page}"));
-        let k = self.dock.trouve("org.teraoctet.Parametres");
-        if let Some(i) = self.fens.iter().rposition(|f| f.icone == k && f.etat != Etat::Attend) {
+    /// Les fenêtres d'une appli, de la plus ancienne à la plus récente.
+    pub fn siennes(&self, k: usize) -> Vec<usize> {
+        (0..self.fens.len()).filter(|&i| self.fens[i].icone == Some(k) && self.fens[i].etat != Etat::Attend).collect()
+    }
+
+    /// Le titre d'une fenêtre ; à défaut, le nom de son appli.
+    pub fn titre(&self, i: usize) -> String {
+        let f = &self.fens[i];
+        let titre = f.window.toplevel().and_then(|t| with_states(t.wl_surface(), |e| e.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().title.clone())));
+        titre.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| f.icone.map_or("Fenêtre".into(), |k| self.dock.applis[k].fiche.nom.clone()))
+    }
+
+    /// Le bouton rouge, demandé d'ailleurs que de la fenêtre.
+    pub fn demande_fermer(&mut self, i: usize) {
+        self.reveille_arc(i);
+        if let Some(t) = self.fens[i].window.toplevel() {
+            t.send_close();
+        }
+    }
+
+    /// Ouvre une page d'une de nos applis. Déjà ouverte, sa fenêtre passe devant.
+    pub fn ouvre_page(&mut self, id: &str, commande: &str) {
+        self.lance(commande);
+        let derniere = self.dock.trouve(id).and_then(|k| self.siennes(k).pop());
+        if let Some(i) = derniere {
             self.montre(i);
         }
+    }
+
+    pub fn parametres(&mut self, page: &str) {
+        self.ouvre_page("org.teraoctet.Parametres", &format!("teraoctet-parametres {page}"));
     }
 
     /// La dernière fenêtre de cette appli passe devant. Dit s'il y en a une.
@@ -654,7 +693,13 @@ impl Bureau {
 
     /// Une appli en pause ne peut pas répondre à un bouton : elle se réveille, puis se rendormira.
     pub fn reveille(&mut self, id: &str) {
-        if let Some(mut arc) = self.fenetre(id).and_then(|i| self.fens[i].arc).and_then(|p| self.pauses.remove(&p)) {
+        if let Some(i) = self.fenetre(id) {
+            self.reveille_arc(i);
+        }
+    }
+
+    fn reveille_arc(&mut self, i: usize) {
+        if let Some(mut arc) = self.fens[i].arc.and_then(|p| self.pauses.remove(&p)) {
             drop(arc.stdin.take());
             std::thread::spawn(move || arc.wait());
         }
@@ -676,6 +721,14 @@ impl Bureau {
         }
     }
 
+    /// Elle est rentrée dans son icône.
+    pub fn cache(&mut self, i: usize) {
+        let window = self.fens[i].window.clone();
+        self.fens[i].avant_cachee = self.space.element_location(&window);
+        self.fens[i].etat = Etat::Cachee;
+        self.space.unmap_elem(&window);
+    }
+
     // --- À chaque image ---
 
     /// Fait avancer tout ce qui bouge ; dit s'il faut une image de plus.
@@ -695,10 +748,7 @@ impl Bureau {
                 continue;
             }
             if v.rentre() {
-                let window = self.fens[i].window.clone();
-                self.fens[i].avant_cachee = self.space.element_location(&window);
-                self.fens[i].etat = Etat::Cachee;
-                self.space.unmap_elem(&window);
+                self.cache(i);
                 // L'icone du dock prend la suite de celle qui volait, au meme endroit : aucun fondu.
                 if let (Some(k), Some(v)) = (self.fens[i].icone, &self.fens[i].vol) {
                     self.dock.repose(k, v.y.v);
@@ -711,18 +761,20 @@ impl Bureau {
         let accueille = self.fens.iter().any(|f| f.vol.as_ref().is_some_and(Vol::rentre));
         self.dock.reste = if accueille { 0.45 } else { self.dock.reste - dt };
         bouge |= plein && self.dock.reste > 0.0;
-        let cache = plein && self.dock.reste <= 0.0 && !self.dock.rappele && !self.tiroir.ouvert();
+        let cache = plein && self.dock.reste <= 0.0 && !self.dock.rappele && !self.tiroir.ouvert() && !self.recents.ouvert();
         let but = if cache || !self.dock.pret { FUITE } else { 0.0 };
         if self.dock.y.but != but {
             self.dock.y.va(but, if accueille { ACCUEIL } else { UI });
         }
         bouge |= self.dock.y.avance(dt, 0.3);
         let active = self.dock.lancee().or_else(|| dessus.filter(|&i| self.fens[i].etat == Etat::Posee).and_then(|i| self.fens[i].icone));
-        let fens = &self.fens;
+        let (fens, recents) = (&self.fens, &self.recents);
         let siennes = move |k: usize| fens.iter().filter(move |f| f.icone == Some(k) && f.etat != Etat::Attend);
-        let en_vol = |k: usize| siennes(k).any(|f| f.vol.as_ref().is_some_and(|v| v.t.v < 0.98 && (v.rentre() || v.t.v < 0.6)));
+        let en_vol = |k: usize| siennes(k).any(|f| f.vol.as_ref().is_some_and(|v| v.t.v < 0.98 && (v.rentre() || v.t.v < 0.6))) || recents.sort_de(k);
         bouge |= self.dock.avance(dt, active, |k| siennes(k).next().is_some(), en_vol);
         self.pauses();
+        let agrandie = !self.recents.ouvert() && self.dessus_du_premier().is_some_and(|i| self.fens[i].agrandie && !self.fens[i].plein);
+        bouge |= self.barre_avance(dt, active, agrandie) | self.menus_avance(dt) | self.recents_avance(dt);
         bouge | self.tiroir_avance(dt) | self.rapides.avance(dt) | self.verrou_avance(dt) | self.repos_avance(dt)
     }
 
@@ -737,21 +789,21 @@ impl Bureau {
         if self.verrou_morceaux(p, &mut m) {
             return m;
         }
+        self.menus_morceaux(p, &mut m);
         self.rapides_morceaux(p, &mut m);
+        self.barre_morceaux(p, &mut m);
         // Les fenêtres en vol passent devant le dock : elles entrent dans leur icône.
-        for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
-            if f.vol.as_ref().is_some_and(|v| v.t.but == 0.0 || v.t.v < 0.999) {
-                self.vol(r, p, f, Point::default(), &mut m);
+        let fens: Vec<&Fen> = self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]).filter(|f| !self.recents.a(&f.window)).collect();
+        for f in &fens {
+            if let Some(v) = f.vol.as_ref().filter(|v| v.t.but == 0.0 || v.t.v < 0.999) {
+                self.vol(r, p, f, v, Point::default(), &mut m);
             }
-        }
-        if let (Some(z), Some(s)) = (self.zone_sortie(), &self.sortie) {
-            m.push(p.image(s, (z.loc.x + 12.0, z.loc.y + (z.size.h - s.taille.h) / 2.0).into(), s.taille, 1.0));
-            m.push(p.tuile(z, &Tuile::unie([1.0; 4], 12.0), if self.sortie_appuyee { 0.38 } else { 0.22 }));
         }
         self.dock.morceaux(p, c(self.rapides.couleurs().blanc), &mut m);
         self.tiroir_morceaux(p, &mut m);
+        self.recents_morceaux(r, p, Point::default(), &mut m);
         let monte = Point::from((0.0, self.clavier.leve.v));
-        for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
+        for f in fens {
             match &f.vol {
                 Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => {}
                 Some(v) => {
@@ -764,6 +816,7 @@ impl Bureau {
                 }
             }
         }
+        self.recents_voile(p, &mut m);
         if let Some(f) = &self.fond {
             m.push(p.image(f, (0.0, 0.0).into(), self.ecran.to_f64(), 1.0));
         }
@@ -817,8 +870,7 @@ impl Bureau {
     }
 
     /// De l'icône à la fenêtre : la couleur de l'icône s'efface pendant que l'appli apparaît.
-    pub fn vol(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, ecran: Point<f64, Logical>, m: &mut Vec<Morceau>) {
-        let v = f.vol.as_ref().unwrap();
+    pub fn vol(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, v: &Vol, ecran: Point<f64, Logical>, m: &mut Vec<Morceau>) {
         let (c, t) = (v.cadre(), v.t.v.clamp(0.0, 1.0));
         let cadre = Rectangle::new(c.loc - ecran, c.size);
         if let Some(k) = f.icone {

@@ -13,11 +13,12 @@ use smithay::{
     wayland::tablet_manager::{TabletDescriptor, TabletHandle, TabletSeatHandler, TabletSeatTrait, TabletToolHandle},
 };
 
-use crate::{entree::GAUCHE, etat::Bureau};
+use crate::{
+    entree::{DROIT, GAUCHE, MILIEU},
+    etat::Bureau,
+};
 
 /// Les boutons de la souris, et ceux du stylet qui font pareil.
-const DROIT: u32 = 0x111;
-const MILIEU: u32 = 0x112;
 const DEUXIEME: u32 = 0x14c;
 
 /// Le stylet, tant qu'il est près de l'écran.
@@ -39,7 +40,7 @@ impl Bureau {
 
     /// L'appli à cet endroit, si elle connaît les stylets.
     fn appli_a_stylet(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let a_nous = self.repos.menu_ouvert() || self.tiroir.ouvert() || self.dock.sous(pos).is_some() || self.rapides_sous(pos) || self.bord(pos).is_some() || pos.y >= self.ecran.h as f64 - 2.0;
+        let a_nous = self.a_nous(pos) || self.bord(pos).is_some() || pos.y >= self.ecran.h as f64 - 2.0;
         let dessous = self.sous(pos).filter(|_| !a_nous)?;
         let mut connait = false;
         let client = dessous.0.client()?.id();

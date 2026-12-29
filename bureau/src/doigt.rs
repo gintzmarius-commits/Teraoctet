@@ -1,8 +1,13 @@
 //! L'écran tactile. Un doigt posé sur une appli lui appartient ; posé sur le dock ou au bord du bas, il est au bureau.
+use std::time::{Duration, Instant};
+
 use smithay::{
     backend::input::TouchSlot,
     input::touch::{DownEvent, GrabStartData, MotionEvent, OrientationEvent, ShapeEvent, TouchGrab, TouchInnerHandle, UpEvent},
-    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
     utils::{Logical, Point, Serial, SERIAL_COUNTER},
 };
 
@@ -10,15 +15,30 @@ use crate::etat::Bureau;
 
 /// Depuis le bas de l'écran, sur cette hauteur : glisser vers le haut rappelle le dock.
 const BORD: f64 = 16.0;
+/// Posé sans bouger aussi longtemps, il ouvre un menu, comme le bouton droit.
+const LONG: Duration = Duration::from_millis(550);
 
 /// Le doigt que le bureau garde pour lui.
 pub struct Doigt {
     slot: TouchSlot,
     depart: Point<f64, Logical>,
     ou: Point<f64, Logical>,
+    pose: Instant,
 }
 
 impl Bureau {
+    fn tiens_doigt(&mut self, slot: TouchSlot, pos: Point<f64, Logical>) {
+        let pose = Instant::now();
+        self.doigt = Some(Doigt { slot, depart: pos, ou: pos, pose });
+        let _ = self.boucle.insert_source(Timer::from_duration(LONG), move |_, _, bureau: &mut Bureau| {
+            if let Some(d) = bureau.doigt.as_ref().filter(|d| d.pose == pose && (d.ou.x - d.depart.x).hypot(d.ou.y - d.depart.y) < 10.0) {
+                let ou = d.ou;
+                bureau.doigt_insiste(ou);
+            }
+            TimeoutAction::Drop
+        });
+    }
+
     fn dock_cache(&self) -> bool {
         self.dock.y.but != 0.0
     }
@@ -33,18 +53,18 @@ impl Bureau {
         }
         if self.doigt.is_none() && !ecran.is_grabbed() {
             if self.hors_du_menu(pos) {
-                self.doigt = Some(Doigt { slot, depart: pos, ou: pos });
+                self.tiens_doigt(slot, pos);
                 return;
             }
             if self.dock.sous(pos).is_none() {
                 self.dock.rappele = false;
             }
-            if self.dock_cache() && pos.y >= self.ecran.h as f64 - BORD || self.appuie(pos) {
-                self.doigt = Some(Doigt { slot, depart: pos, ou: pos });
+            if self.dock_cache() && pos.y >= self.ecran.h as f64 - BORD || self.appuie(pos) || self.sur_le_fond(pos) {
+                self.tiens_doigt(slot, pos);
                 return;
             }
         }
-        let sous = if self.tiroir.ouvert() { None } else { self.sous(pos) };
+        let sous = if self.a_nous(pos) { None } else { self.sous(pos) };
         ecran.down(self, sous, &DownEvent { slot, location: pos, serial: SERIAL_COUNTER.next_serial(), time });
     }
 
@@ -59,6 +79,7 @@ impl Bureau {
                 self.dock.rappele = true;
                 self.sale = true;
             }
+            self.menus_survole(pos);
             self.rapides_glisse(pos);
             self.tiroir_glisse(pos);
             return;
