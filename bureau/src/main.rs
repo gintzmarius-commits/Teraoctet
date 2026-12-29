@@ -6,6 +6,7 @@ mod dock;
 mod doigt;
 mod entree;
 mod etat;
+mod pause;
 mod protocole;
 mod seul;
 mod taille;

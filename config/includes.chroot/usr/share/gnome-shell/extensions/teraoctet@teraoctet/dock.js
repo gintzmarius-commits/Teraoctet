@@ -285,6 +285,7 @@ class Icone {
                 return;
             }
             this.dock.menus.addMenu(this.menu);
+            this.menu.connect('open-state-changed', () => this.dock.pauses?.maj());
         }
         this.dock.etiquette(null, this);
         this.menu.open();
@@ -738,6 +739,7 @@ export class Dock {
             this.anP.va({op: 0}, [.25, 1]);
         }
         this.suivi?.(plein, actif);
+        this.pauses?.maj();
     }
 
     _pastille(s) {

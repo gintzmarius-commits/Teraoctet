@@ -18,4 +18,13 @@
     </magic>
     <glob weight="90" pattern="*.exe"/>
   </mime-type>
+  <!-- .arc etait aussi le nom d'archives des annees 80 : le contenu et le poids font gagner les notres. -->
+  <mime-type type="application/x-teraoctet-arc">
+    <comment>Teraoctet app</comment>
+    <comment xml:lang="fr">Appli Teraoctet</comment>
+    <magic priority="90">
+      <match type="string" value="TERAOCTET-ARC " offset="0"/>
+    </magic>
+    <glob weight="90" pattern="*.arc"/>
+  </mime-type>
 </mime-info>

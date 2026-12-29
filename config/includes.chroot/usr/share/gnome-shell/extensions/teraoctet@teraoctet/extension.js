@@ -12,6 +12,7 @@ import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extension
 import {Barre} from './barre.js';
 import {Dock} from './dock.js';
 import {LEGER, T, android} from './outils.js';
+import {Pauses} from './pause.js';
 import {Recents} from './recents.js';
 import {reglages, toutArreter} from './ressorts.js';
 import {Tiroir} from './tiroir.js';
@@ -105,6 +106,7 @@ export default class Teraoctet extends Extension {
         this.tiroir = new Tiroir(this.dock);
         this.recents = new Recents(this.dock, this.vols);
         this.barre = new Barre(this.dock, this.recents);
+        this.pauses = this.dock.pauses = new Pauses(this.dock);
         this.tiroir.avant = () => this.recents.ferme();
         this.recents.avant = () => {
             this.tiroir.ferme();
@@ -160,9 +162,9 @@ export default class Teraoctet extends Extension {
             delete Main.overview[n];
         if (Main.overview._swipeTracker)
             Main.overview._swipeTracker.enabled = true;
-        for (const m of [this.barre, this.recents, this.tiroir, this.vols, this.dock])
+        for (const m of [this.pauses, this.barre, this.recents, this.tiroir, this.vols, this.dock])
             m.detruit();
-        this.barre = this.recents = this.tiroir = this.vols = this.dock = null;
+        this.pauses = this.barre = this.recents = this.tiroir = this.vols = this.dock = null;
         toutArreter();
         reglages.settings = null;
         if (this._sansGpu)

@@ -24,7 +24,7 @@ use smithay::{
         output::OutputHandler,
         selection::{
             data_device::{set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler},
-            SelectionHandler,
+            SelectionHandler, SelectionSource, SelectionTarget,
         },
         shell::xdg::{PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState},
         shm::{ShmHandler, ShmState},
@@ -122,6 +122,13 @@ impl SeatHandler for Bureau {
 
 impl SelectionHandler for Bureau {
     type SelectionUserData = ();
+
+    fn new_selection(&mut self, quoi: SelectionTarget, _: Option<SelectionSource>, _: Seat<Self>) {
+        if quoi == SelectionTarget::Clipboard {
+            self.copie = self.dessus().and_then(|i| self.fens[i].arc);
+            self.sale = true;
+        }
+    }
 }
 
 impl DataDeviceHandler for Bureau {
@@ -146,7 +153,9 @@ impl XdgShellHandler for Bureau {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
-        self.fens.push(Fen::new(Window::new_wayland_window(surface)));
+        let mut f = Fen::new(Window::new_wayland_window(surface));
+        f.arc = self.arc(&f);
+        self.fens.push(f);
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {

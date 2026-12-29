@@ -6,6 +6,8 @@ mod enclos;
 #[cfg(target_os = "linux")]
 mod installe;
 mod paquet;
+#[cfg(target_os = "linux")]
+mod pause;
 
 use minisign::{KeyAlgorithm, KeyPair, SecretKey, SecretKeyBox};
 use paquet::{Arc, Fiche, R, cree, dit, phrase, signe};
@@ -121,15 +123,24 @@ fn commande(a: &[String]) -> R<()> {
         ["signe", f] | ["signe", f, _] => signe_avec(Path::new(f), a.get(2)),
         ["verifie", f] => verifie(Path::new(f)),
         #[cfg(target_os = "linux")]
-        ["installe", f] => installe::installe(Path::new(f), false),
+        ["installe", f] => installe::installe(Path::new(f), false, None),
         #[cfg(target_os = "linux")]
-        ["met-a-jour", f] => installe::installe(Path::new(f), true),
+        ["met-a-jour", f] => installe::installe(Path::new(f), true, None),
         #[cfg(target_os = "linux")]
         ["desinstalle", i] => installe::desinstalle(i),
         #[cfg(target_os = "linux")]
         ["ouvre", i] => enclos::ouvre(i),
         #[cfg(target_os = "linux")]
         ["liste"] => installe::liste(),
+        // Pour la Boutique et le bureau (voir FORMAT.md).
+        #[cfg(target_os = "linux")]
+        ["examine", f] => installe::examine(Path::new(f)),
+        #[cfg(target_os = "linux")]
+        ["installe", f, "--accord", sceau, ref permissions @ ..] => installe::installe(Path::new(f), false, Some((sceau, permissions))),
+        #[cfg(target_os = "linux")]
+        ["installees"] => installe::installees(),
+        #[cfg(target_os = "linux")]
+        ["pause", numero] => pause::pause(numero),
         _ => Err(AIDE.into()),
     }
 }

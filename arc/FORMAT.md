@@ -67,6 +67,26 @@ Ce qu'il faut savoir :
 - **Liens.** Une appli sans Internet peut demander au bureau d'ouvrir une page dans le navigateur : ça se voit, mais ça existe.
 - **Carte graphique.** Pas encore accessible : les fenêtres sont dessinées par le processeur.
 
+## En arrière-plan
+
+Quand toutes les fenêtres d'une appli sont cachées depuis un moment (réduites, sur un autre bureau, ou derrière une fenêtre agrandie), le bureau la met en pause : elle ne calcule plus rien. Elle repart dès qu'une fenêtre revient. Elle n'est pas mise en pause tant que l'un de ces cas est vrai :
+
+- elle joue du son, ou se sert du micro ou de la caméra ;
+- elle reçoit ou envoie plus de 2 Ko par seconde par Internet ;
+- elle utilise plus d'un dixième de processeur, ou écrit plus de 2 Ko par seconde dans des fichiers ;
+- elle a demandé à continuer, par le portail `Inhibit` ;
+- elle attend la touche « lecture » du clavier (MPRIS), une de ses notifications est encore affichée, ou c'est elle qui tient le dernier « copier ».
+
+Une appli qui attend des messages sans rien faire d'autre est donc mise en pause, elle aussi : elle les reçoit au retour de sa fenêtre.
+
+`arc ouvre` range chaque appli dans son propre groupe de processus. Le bureau lance `arc pause NUMÉRO` avec le numéro de n'importe lequel de ses processus ; cette commande surveille, met en pause, puis réveille l'appli dès que le bureau ferme son entrée. Si le bureau s'arrête, l'entrée se ferme aussi.
+
+## Pour la Boutique
+
+- `arc examine FICHIER.arc` vérifie tout, puis décrit l'appli en TOML : nom, auteur, permissions demandées, image, et `sceau`.
+- `arc installe FICHIER.arc --accord SCEAU [PERMISSION...]` installe sans question, avec ces permissions seulement. Si le fichier n'a plus la même signature que celui qui a été montré, il est refusé.
+- `arc installees` décrit en TOML les applis installées.
+
 ## Où tout est rangé
 
 Dans `~/.local/share/teraoctet-arc` : `applis/` (jamais modifiées sur place), `donnees/` (les réglages de chaque appli), `verrous/`. Désinstaller enlève l'appli, met ses réglages à la corbeille, et efface ce que le bureau retenait d'elle : permissions, fichiers ouverts, notifications.

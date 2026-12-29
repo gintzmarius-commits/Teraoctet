@@ -84,7 +84,8 @@ export function menuAppli(bouton, cote, app) {
             menu._toggleFavoriteItem.label.text = AppFavorites.getAppFavorites().isFavorite(app.get_id()) ? T('Retirer du dock', 'Remove from Dock') : T('Garder dans le dock', 'Keep in Dock');
     });
     // La Boutique s'en occupe, pour ses applis comme pour celles de la zone externe.
-    const cle = info?.get_string('X-Teraoctet-Externe') ?? info?.get_string('X-Flatpak');
+    const native = info?.get_string('X-Teraoctet-Arc');
+    const cle = native ? `arc:${native}` : info?.get_string('X-Teraoctet-Externe') ?? info?.get_string('X-Flatpak');
     if (cle)
         menu.addAction(T('Désinstaller', 'Uninstall'), () => ouvre('org.teraoctet.Boutique.desktop', `enleve:${cle}`));
     menu.actor.add_style_class_name('teraoctet-menu');

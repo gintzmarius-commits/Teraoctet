@@ -62,7 +62,12 @@ P
 passe=0; for f in mod-*.arc; do rep "o\no\no\n" arc installe $f > dit 2>&1 && { passe=1; echo "$f accepte" >> dit; break; }; done
 titre="$(ls mod-*.arc | wc -l) fichiers modifies, tous refuses"; juge $passe
 non "un fichier modifie le dit" "modifié ou abîmé" arc verifie mod-20.arc
+non "la Boutique refuse le fichier modifie" "modifié ou abîmé" arc examine mod-20.arc
+non "la Boutique refuse l'appli sans signature" "pas signée" arc examine sans.arc
+oui "la Boutique lit la fiche" 'identifiant = "fr.exemple.Essai"' arc examine un.arc
 appli autre fr.exemple.Essai 6.6 ''; fait autre b
+sceau() { arc examine $1 | sed -n 's/^sceau = "\(.*\)"/\1/p'; }
+non "le fichier a change pendant qu'on lisait la fenetre" "a changé" arc installe un.arc --accord "$(sceau autre.arc)"
 python3 -c "
 a=open('un.arc','rb').read(); b=open('autre.arc','rb').read(); i=a.index(b'\n\n'); j=b.index(b'\n\n'); open('echange.arc','wb').write(a[:i]+b[j:])"
 non "la signature d'une autre appli" "modifié ou abîmé" rep "o\n" arc installe echange.arc
@@ -125,6 +130,12 @@ titre="aucun fichier n'est sorti du dossier"; find / -name 'pirate*' -not -path 
 
 # 5. Les permissions et les mises a jour.
 appli p1 fr.exemple.Droits 1.0 '"internet", "micro"'; fait p1; appli p2 fr.exemple.Droits 1.10 '"internet", "micro", "images:lecture"'; fait p2; appli p3 fr.exemple.Droits 1.9 ''; fait p3
+oui "accord donne dans la Boutique" "est installée" arc installe p1.arc --accord "$(sceau p1.arc)" micro camera
+oui "seulement ce qui est accepte, et demande par l'appli" "micro$" arc liste
+oui "la Boutique relit les reponses" "accordee = true" arc installees
+oui "changer d'avis avec le meme fichier" "est installée" arc installe p1.arc --accord "$(sceau p1.arc)"
+oui "tout refuse" "Essai	$" arc liste
+arc desinstalle fr.exemple.Droits > dit 2>&1
 oui "une seule permission acceptee sur deux" "est installée" rep "o\no\nn\n" arc installe p1.arc
 oui "seule celle-la est accordee" "internet$" arc liste
 oui "la mise a jour ne demande que la nouvelle" "1.0 → 1.10" rep "o\n" arc met-a-jour p2.arc

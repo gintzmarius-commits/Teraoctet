@@ -4,7 +4,7 @@ name: Fabriquer arc.exe
 on:
   workflow_dispatch:
   push:
-    branches: ["4.6"]
+    branches: ["4.6", "5.0", "arc-2"]
     paths: ["arc/**", "tests/arc/**", ".github/workflows/arc.yml"]
 
 jobs:

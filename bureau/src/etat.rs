@@ -1,5 +1,5 @@
 //! Les fenêtres : où elles sont, ce qu'elles font, et leurs vols entre l'icône et l'écran.
-use std::{ffi::OsString, sync::Arc, time::Instant};
+use std::{collections::HashMap, ffi::OsString, process::Child, sync::Arc, time::Instant};
 
 use smithay::{
     backend::{
@@ -102,11 +102,13 @@ pub struct Fen {
     /// Agrandie (sous la barre) ou en plein écran (par-dessus tout).
     pub agrandie: bool,
     pub plein: bool,
+    /// Le numéro de son processus, si c'est une appli .arc (pause.rs).
+    pub arc: Option<i32>,
 }
 
 impl Fen {
     pub fn new(window: Window) -> Self {
-        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false }
+        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, arc: None }
     }
 }
 
@@ -129,6 +131,10 @@ pub struct Bureau {
     pub ecran: Size<i32, Logical>,
     pub agrandi: f64,
     pub fens: Vec<Fen>,
+    /// Les applis .arc cachées, et le « arc pause » qui s'occupe de chacune.
+    pub pauses: HashMap<i32, Child>,
+    /// Celle qui tient le dernier « copier » : en pause, elle bloquerait le « coller » des autres.
+    pub copie: Option<i32>,
     pub dock: Dock,
     pub fond: Option<Dessin>,
     pub heure: Option<Dessin>,
@@ -177,6 +183,8 @@ impl Bureau {
             ecran: (1280, 720).into(),
             agrandi: 1.0,
             fens: Vec::new(),
+            pauses: HashMap::new(),
+            copie: None,
             dock: Dock::new(),
             fond: None,
             heure: None,
@@ -482,6 +490,7 @@ impl Bureau {
             }
             bouge |= a.appui.avance(dt, 0.002);
         }
+        self.pauses();
         bouge
     }
 
