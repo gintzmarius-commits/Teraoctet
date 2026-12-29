@@ -25,6 +25,7 @@ QPushButton:focus { border: 2px solid #8DB6FF; padding: 0 18px; min-height: 34px
 QPushButton:disabled { color: #A5AEBF; background-color: #F3F5F9; }
 
 QLineEdit, QSpinBox { background-color: #F3F5F9; border: none; border-radius: 16px; min-height: 42px; padding: 0 16px; selection-background-color: #1B66F5; selection-color: #FFFFFF; }
+QSpinBox::up-button, QSpinBox::down-button { width: 0; border: none; }
 QLineEdit:focus, QSpinBox:focus { border: 2px solid #1B66F5; padding: 0 14px; min-height: 38px; }
 
 QComboBox { background-color: #F3F5F9; border: none; border-radius: 19px; min-height: 38px; padding: 0 18px; }
@@ -47,8 +48,8 @@ QRadioButton { min-height: 34px; }
 QRadioButton::indicator { width: 24px; height: 24px; image: url(/etc/calamares/branding/teraoctet/rond.svg); }
 QRadioButton::indicator:checked { image: url(/etc/calamares/branding/teraoctet/rond-actif.svg); }
 QCheckBox { spacing: 10px; min-height: 28px; }
-QCheckBox::indicator { width: 22px; height: 22px; image: url(/etc/calamares/branding/teraoctet/case.svg); }
-QCheckBox::indicator:checked { image: url(/etc/calamares/branding/teraoctet/case-active.svg); }
+QCheckBox::indicator, QListView::indicator { width: 22px; height: 22px; image: url(/etc/calamares/branding/teraoctet/case.svg); }
+QCheckBox::indicator:checked, QListView::indicator:checked { image: url(/etc/calamares/branding/teraoctet/case-active.svg); }
 
 QProgressBar { background-color: #E7EBF3; border: none; border-radius: 5px; min-height: 10px; max-height: 10px; margin: 0 200px; color: transparent; }
 QProgressBar::chunk { background-color: #1B66F5; border-radius: 5px; }

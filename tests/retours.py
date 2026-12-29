@@ -76,7 +76,7 @@ def disques():
     vm.clic(521, choix[-1]); time.sleep(3); vm.capture("disques-4-manuel"); vm.touches("alt", "s"); time.sleep(5); vm.capture("disques-5-tableau")
     vm.clic(575, 558); time.sleep(1); vm.clic(1242, 816); time.sleep(3); vm.capture("disques-6-modifier")  # SAUV, puis « Modifier »
     # Point de montage « / », en gardant le contenu : le chemin de la photo.
-    vm.touches("alt", "m"); time.sleep(.5); vm.touches("ctrl", "q"); time.sleep(.3); vm.touches("shift", "dot"); time.sleep(1); vm.capture("disques-7-racine")
+    vm.touches("alt", "semicolon"); time.sleep(.5); vm.touches("ctrl", "q"); time.sleep(.3); vm.touches("shift", "dot"); time.sleep(1); vm.capture("disques-7-racine")
     vm.touches("ret"); time.sleep(3); vm.capture("disques-8-tableau")
     vm.touches("alt", "s"); time.sleep(4); vm.capture("disques-9-avis")
     for _ in range(2):
