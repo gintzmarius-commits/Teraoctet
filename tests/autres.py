@@ -20,7 +20,7 @@ for x in ("exe", "msi"): prend(f"https://github.com/ip7z/7zip/releases/download/
 v = der("notepad-plus-plus/notepad-plus-plus"); prend(f"https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/{v}/npp.{v[1:]}.Installer.x64.exe", "npp-installer.exe")
 prend("https://the.earth.li/~sgtatham/putty/latest/w64/putty.exe", "putty.exe"); prend("https://the.earth.li/~sgtatham/putty/latest/wa64/putty.exe", "putty-arm.exe")
 prend("https://f-droid.org/F-Droid.apk", "F-Droid.apk")
-p = "org.fossify.calculator"; c = json.load(lit("https://f-droid.org/api/v1/packages/" + p))["suggestedVersionCode"]; prend(f"https://f-droid.org/repo/{p}_{c}.apk", "calculatrice.apk")
+p = "org.fossify.math"; c = json.load(lit("https://f-droid.org/api/v1/packages/" + p))["suggestedVersionCode"]; prend(f"https://f-droid.org/repo/{p}_{c}.apk", "calculatrice.apk")
 t = bytearray(open("putty.exe", "rb").read()); e = struct.unpack_from("<I", t, 60)[0]
 open("jeu.exe", "wb").write(bytes(t) + b"EasyAntiCheat"); struct.pack_into("<H", t, e + 24 + 68, 1); open("pilote.exe", "wb").write(t)
 open("vieux.exe", "wb").write(b"MZ" + b"\0" * 400); open("abime.exe", "wb").write(b"rien" * 99); open("abime.apk", "wb").write(b"rien" * 99)
@@ -125,13 +125,13 @@ base = libre(); t0 = confie("calculatrice.apk", "e-calc"); time.sleep(4)
 if attend("mot de passe demande", "pgrep -f polkit-agent-helper", 1):
     vm.capture("e-calc-3-mot-de-passe"); vm.ecrit("live"); vm.touches("ret")
 vus = set()
-la = attend("e-calc installee", f"test -s {NOTES}/org.fossify.calculator.json", 25, lambda t: t // 120 in vus or (vus.add(t // 120), vm.capture(f"e-calc-4-{t // 60}min")))
-note(f"calculatrice installee en {round(time.time() - t0)} s", vm.sh(f"cat {NOTES}/org.fossify.calculator.json; cat /home/user/.local/share/applications/waydroid.org.fossify.calculator.desktop; du -sm /var/lib/waydroid/images /home/user/.local/share/waydroid; tail -30 /var/lib/waydroid/waydroid.log; ls /usr/local/share/applications"))
+la = attend("e-calc installee", f"test -s {NOTES}/org.fossify.math.json", 25, lambda t: t // 120 in vus or (vus.add(t // 120), vm.capture(f"e-calc-4-{t // 60}min")))
+note(f"calculatrice installee en {round(time.time() - t0)} s", vm.sh(f"cat {NOTES}/org.fossify.math.json; cat /home/user/.local/share/applications/waydroid.org.fossify.math.desktop; du -sm /var/lib/waydroid/images /home/user/.local/share/waydroid; tail -30 /var/lib/waydroid/waydroid.log; ls /usr/local/share/applications"))
 ETEINT = "! systemctl is-active waydroid-container; ! pgrep -f 'waydroid (session|app)'; ! pgrep -x surfaceflinger"
 if la:
     vm.capture("e-calc-5-installee"); time.sleep(10)
     exige("Android dort apres l'installation", vm.sh("systemctl is-active waydroid-container; pgrep surfaceflinger || echo ETE''INT"), "ETEINT"); eteint = libre()
-    t0 = time.time(); vm.ouvre_avec("gtk-launch waydroid.org.fossify.calculator")
+    t0 = time.time(); vm.ouvre_avec("gtk-launch waydroid.org.fossify.math")
     attend("Android demarre", "test \"$(runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus waydroid prop get sys.boot_completed)\" = 1", 5)
     t = round(time.time() - t0); time.sleep(20); vm.capture("e-calc-6-ouverte"); note("chiffres d'Android", f"pret en {t} s, RAM prise {eteint - libre()} Mo")
     vm.touches("7"); vm.touches("ret"); time.sleep(2); vm.capture("e-calc-7-touches"); note("son", vm.user("wpctl status | head -40"))
@@ -152,7 +152,7 @@ def retire(cle, nom):
     vm.capture(f"{nom}-9-partie")
 
 
-for cle, nom in (("exe:7-zip", "b-7zip"), ("exe:notepad", "c-npp"), ("exe:putty", "d-putty"), ("apk:org.fdroid.fdroid", "f-fdroid"), ("apk:org.fossify.calculator", "e-calc")):
+for cle, nom in (("exe:7-zip", "b-7zip"), ("exe:notepad", "c-npp"), ("exe:putty", "d-putty"), ("apk:org.fdroid.fdroid", "f-fdroid"), ("apk:org.fossify.math", "e-calc")):
     if "LA" in vm.sh(f"test -e {NOTES}/{cle.split(':')[1]}.json && echo L''A"):
         retire(cle, nom)
 time.sleep(20)
