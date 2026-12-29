@@ -5,36 +5,37 @@ Chaque chiffre est le milieu de 3 démarrages du système **installé**. Pour re
 
 ## Avant / après
 
-| Au repos | 4.2 | 4.3 | 4.4 | 4.5 |
-|---|---|---|---|---|
-| RAM utilisée | 973 Mo | **846 Mo** | 846 Mo | 835 Mo |
-| Programmes en route | 91 | 71 | 71 | 71 |
-| Services en route (système + session) | 66 | 57 | 57 | 57 |
-| Paquets installés | 1409 | 1249 | 1251 | 1261 |
-| Place sur le disque | 4612 Mo | 4067 Mo | 4067 Mo | 4080 Mo |
-| Démarrage jusqu'à l'écran de connexion * | 7,9 s | 7,8 s | voir * | 7,8 s |
-| Du mot de passe au bureau * | 3,5 s | 2,9 s | voir * | 2,9 s |
-| Taille de l'ISO | 1810 Mo | 1669 Mo | 1669 Mo | 1674 Mo |
-| RAM utilisée depuis la clé USB (1 mesure) | 998 Mo | 843 Mo | 874 Mo | 856 Mo |
+| Au repos | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 |
+|---|---|---|---|---|---|
+| RAM utilisée | 973 Mo | **846 Mo** | 846 Mo | 835 Mo | 840 Mo |
+| Programmes en route | 91 | 71 | 71 | 71 | 71 |
+| Services en route (système + session) | 66 | 57 | 57 | 57 | 57 |
+| Paquets installés | 1409 | 1249 | 1251 | 1261 | 1261 |
+| Place sur le disque | 4612 Mo | 4067 Mo | 4067 Mo | 4080 Mo | 4081 Mo |
+| Démarrage jusqu'à l'écran de connexion * | 7,9 s | 7,8 s | voir * | 7,8 s | voir * |
+| Du mot de passe au bureau * | 3,5 s | 2,9 s | voir * | 2,9 s | voir * |
+| Taille de l'ISO | 1810 Mo | 1669 Mo | 1669 Mo | 1674 Mo | 1674 Mo |
+| RAM utilisée depuis la clé USB (1 mesure) | 998 Mo | 843 Mo | 874 Mo | 856 Mo | 842 Mo |
 
 \* Le processeur du serveur de test change d'une fois à l'autre : la même 4.2 a donné de 5,9 à 7,9 s. On ne compare donc que des mesures prises sur le même processeur. Sur un AMD EPYC 7763, 4.2, 4.3 et 4.5 : les chiffres du tableau.
 Sur un Intel Xeon 6975P-C, 4.2 et 4.4 : 5,9 s et 5,9 s jusqu'à l'écran de connexion, puis 2,3 s et 2,1 s jusqu'au bureau. Le démarrage n'est ni plus rapide ni plus lent.
+La 4.6 est tombée sur un AMD EPYC 9V45, plus rapide, jamais vu avant : 6,4 s puis 2,1 s. Ça ne se compare à rien.
 
-| Beaucoup d'applis : 9 applis et 8 onglets | 4.2 | 4.3 | 4.4 | 4.5 |
-|---|---|---|---|---|
-| RAM utilisée | 2965 Mo | 2840 Mo | 2866 Mo | 2825 Mo |
-| Réponse du bureau, en général / au pire | 1 ms / 128 ms | 1 ms / 219 ms | 1 ms / 164 ms | 1 ms / 237 ms |
+| Beaucoup d'applis : 9 applis et 8 onglets | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 |
+|---|---|---|---|---|---|
+| RAM utilisée | 2965 Mo | 2840 Mo | 2866 Mo | 2825 Mo | 2858 Mo |
+| Réponse du bureau, en général / au pire | 1 ms / 128 ms | 1 ms / 219 ms | 1 ms / 164 ms | 1 ms / 237 ms | 1 ms / 118 ms |
 
-| RAM pleine | 4.2 (2 essais) | 4.3 | 4.4 | 4.5 |
-|---|---|---|---|---|
-| Stockage soudé (eMMC) : bureau bloqué au total | 10 à 26 s | **0 s** | **0 s** | **0 s** |
-| Stockage soudé : revenir sur une appli, au pire | 9 à 11,5 s | 2,2 s | 0,1 s | 0,5 s |
-| Vieux disque dur : bureau bloqué au total | 292 à 320 s | **4 s** | 8 s | 7 s |
-| Vieux disque dur : revenir sur une appli, au pire | plus de 15 s | 0,2 s | 0,1 s | 3,7 s (une fois ; sinon 0,2 s) |
-| Firefox après l'essai | fermé de force (soudé) | toujours ouvert | toujours ouvert | toujours ouvert |
+| RAM pleine | 4.2 (2 essais) | 4.3 | 4.4 | 4.5 | 4.6 |
+|---|---|---|---|---|---|
+| Stockage soudé (eMMC) : bureau bloqué au total | 10 à 26 s | **0 s** | **0 s** | **0 s** | **0 s** |
+| Stockage soudé : revenir sur une appli, au pire | 9 à 11,5 s | 2,2 s | 0,1 s | 0,5 s | 1 s |
+| Vieux disque dur : bureau bloqué au total | 292 à 320 s | **4 s** | 8 s | 7 s | 8 s |
+| Vieux disque dur : revenir sur une appli, au pire | plus de 15 s | 0,2 s | 0,1 s | 3,7 s (une fois ; sinon 0,2 s) | 4 s |
+| Firefox après l'essai | fermé de force (soudé) | toujours ouvert | toujours ouvert | toujours ouvert | toujours ouvert |
 
 La 4.4 et la 4.5 n'ont rien changé aux réglages de la mémoire : leurs écarts avec la 4.3 viennent de l'essai, fait une seule fois par version.
-La 4.5 n'est donc pas plus légère que la 4.4, ni plus lourde.
+La 4.5 n'est donc pas plus légère que la 4.4, ni plus lourde. Pareil pour la 4.6.
 
 **Le prix à payer :** quand la RAM est pleine, Teraoctet ferme une appli gourmande plus tôt que la 4.2, au lieu de laisser tout le PC se figer. Depuis la 4.4, un message dit laquelle.
 
@@ -72,6 +73,21 @@ La première appli Android met environ 40 à 50 secondes à s'ouvrir, le temps q
 Ces temps viennent d'une machine virtuelle sans carte graphique, très bien reliée à Internet : à la maison, le téléchargement (environ 1 Go pour Android) sera plus long.
 
 **Installeurs `.msi` :** avant correction, leur fenêtre restait invisible 6 fois sur 20. Après, elle s'est affichée 20 fois sur 20.
+
+## Applis natives `.arc` (4.6)
+
+Rien ne tourne quand aucune appli `.arc` n'est ouverte. L'outil `arc` pèse 1,3 Mo.
+
+| Ce que coûte l'enclos | |
+|---|---|
+| Temps ajouté à l'ouverture d'une appli | 8 ms |
+| RAM, tant qu'elle est ouverte | 1,2 Mo |
+| RAM d'une petite fenêtre d'essai (Slint), à part | 9,2 Mo |
+| Mise à jour d'une appli de 150 Mo | 0,7 s |
+
+Une appli curieuse a essayé 46 choses, d'abord sans aucune permission, puis avec toutes. Chaque fois, elle n'a obtenu que ce qui était accordé.
+Mise à jour coupée : 30 fois en arrêtant l'outil, 3 fois en coupant le courant de la machine. L'appli est toujours restée entière.
+Ces chiffres ne disent pas encore si une appli `.arc` bat son équivalent : la comparaison se fera avec l'Horloge.
 
 ## RAM pleine : les réglages essayés
 
