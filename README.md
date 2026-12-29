@@ -5,7 +5,7 @@ Un Linux léger et beau, basé sur Debian 13 et GNOME, avec son propre bureau.
 - **Bureau** : dock en verre qui s'efface en plein écran, panneau des applis, toutes les fenêtres d'un geste, animations à ressorts entre l'icône et la fenêtre
 - **Fenêtres** blanches (ou noires), coins ronds, boutons rouge, jaune et vert en haut à gauche partout
 - **Applis maison** : Boutique (tout Flathub), Paramètres, Photos
-- **Zone externe** : un `.deb` ou un `.AppImage` s'installe d'un double-clic, à part, sans toucher au système
+- **Zone externe** : un `.deb`, un `.AppImage`, une appli Windows (`.exe`, `.msi`) ou Android (`.apk`) s'installe d'un double-clic, à part, sans toucher au système
 - **Installeur** Calamares avec ses propres pages
 - Tourne sur PC 64 bits, anciens ou récents (4 Go de RAM conseillés) ; sur un vieux PC le dock se passe de flou
 
@@ -20,7 +20,7 @@ Comptez 30 à 60 minutes, puis téléchargez `teraoctet-iso` en bas de la page d
 En local (Debian trixie, en root) : `sh ./build.sh`
 
 Chaque construction est ensuite essayée dans une machine virtuelle (`tests/`) : photos du bureau, installation, démarrage BIOS et UEFI, Boutique,
-fonctions essentielles (accents, Wi-Fi, son, impression, veille, deux écrans), zone externe et consommation. Les chiffres de chaque version sont dans [MESURES.md](MESURES.md).
+fonctions essentielles (accents, Wi-Fi, son, impression, veille, deux écrans), zone externe, applis Windows et Android, consommation. Les chiffres de chaque version sont dans [MESURES.md](MESURES.md).
 
 Un push sur `atelier` greffe les fichiers sur la dernière ISO et la photographie, sans tout reconstruire (`tests/atelier.py`).
 
@@ -41,6 +41,22 @@ Limites connues :
 - les applis de la zone s'affichent par X11 : l'une peut observer le clavier et l'écran des autres applis X11 ouvertes en même temps ;
 - une appli ne peut écrire directement que dans les dossiers visibles ; un fichier posé à la racine du dossier personnel y arrive quand on la ferme.
 
+## Applis Windows et Android
+
+Rien n'est dans l'ISO : Wine ou Android se télécharge avec la première appli et s'en va avec la dernière.
+
+| | Windows (`.exe`, `.msi`) | Android (`.apk`) |
+|---|---|---|
+| Ce qui la fait marcher | Wine, pris sur Flathub | Waydroid, pris chez Debian, et un Android 13 libre, sans Google |
+| Où va l'appli | un faux disque C: par appli | un seul Android, partagé par toutes les applis Android |
+| Ce qu'elle voit | Documents, Images, Musique, Vidéos, Téléchargements, Bureau, Internet, le son | Internet, le son et le micro ; ni les documents, ni les photos |
+| Quand elle est fermée | rien ne tourne | Android s'éteint avec sa dernière fenêtre |
+| Désinstaller | son disque C: va dans la corbeille | l'appli et ses données sont effacées |
+
+La Boutique lit le fichier avant de l'installer et prévient quand ça ne peut pas marcher : pilote Windows, programme d'avant Windows 95, processeur différent,
+appli Android faite seulement pour les téléphones, livrée en plusieurs morceaux ou pour un Android plus récent.
+Elle prévient aussi quand une appli contient un anti-triche, ou dépend des services de Google. Aucune de ces protections n'est contournée.
+
 ## Structure
 
 Tout ce qui finit dans le système est sous `config/includes.chroot/`.
@@ -53,7 +69,7 @@ Tout ce qui finit dans le système est sous `config/includes.chroot/`.
 | `usr/share/teraoctet/preparer.sh` | Fabrique icônes, images et styles, règle l'installeur |
 | `usr/share/teraoctet/icones.py` | Dessine toutes les icônes |
 | `usr/share/teraoctet/interface.css` | Style des fenêtres GTK 4 (`usr/share/themes/Teraoctet` pour GTK 3) |
-| `usr/share/teraoctet/applis/` | Boutique, Paramètres, Photos ; `externe.py` : la zone externe |
+| `usr/share/teraoctet/applis/` | Boutique, Paramètres, Photos ; `externe.py`, `windows.py`, `android.py` : les applis qui ne viennent pas de Flathub |
 | `usr/share/gnome-shell/extensions/teraoctet@teraoctet/` | Dock, panneau des applis, barre, animations ; `feuille.css` pour les couleurs |
 | `usr/share/glib-2.0/schemas/org.teraoctet.gschema.xml` | Réglages propres à Teraoctet |
 | `etc/dconf/db/local.d/00-teraoctet` | Réglages par défaut du bureau |
