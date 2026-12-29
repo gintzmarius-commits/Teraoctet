@@ -119,7 +119,7 @@ impl Bureau {
             m.push(p.image(d, COIN, d.taille, 1.0));
         }
         if let (Some(z), Some(s)) = (self.zone_sortie(), &self.sortie) {
-            let (fond, v) = if self.rapides.claire { (c(self.rapides.couleurs().creux2), 1.0) } else { ([1.0; 4], 0.22) };
+            let (fond, v) = if self.rapides.claire { (c(self.rapides.couleurs().creux2), 1.0_f64) } else { ([1.0; 4], 0.22) };
             m.push(p.image(s, (z.loc.x + 12.0, z.loc.y + (z.size.h - s.taille.h) / 2.0).into(), s.taille, 1.0));
             m.push(p.tuile(z, &Tuile::unie(fond, 12.0), (if self.sortie_appuyee { 1.6 * v } else { v }).min(1.0)));
         }
