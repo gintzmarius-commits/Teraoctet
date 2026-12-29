@@ -44,7 +44,7 @@ impl Bureau {
     fn souris_va(&mut self, pos: Point<f64, Logical>, time: u32) {
         let dock = self.dock.sous(pos);
         // Le bas de l'écran rappelle le dock ; il repart quand la souris le quitte.
-        let rappele = pos.y >= self.ecran.h as f64 - 2.0 || self.dock.rappele && dock.is_some();
+        let rappele = pos.y >= self.ecran.h as f64 - 2.0 && pos.x < self.ecran.w as f64 || self.dock.rappele && dock.is_some();
         if rappele != self.dock.rappele {
             self.dock.rappele = rappele;
             self.sale = true;
@@ -203,8 +203,7 @@ impl Bureau {
             }
             InputEvent::PointerMotion { event } => {
                 let p = self.seat.get_pointer().unwrap().current_location() + event.delta();
-                let pos = (p.x.clamp(0.0, self.ecran.w as f64 - 1.0), p.y.clamp(0.0, self.ecran.h as f64 - 1.0));
-                self.souris_va(pos.into(), event.time_msec());
+                self.souris_va(self.dans_les_ecrans(p), event.time_msec());
             }
             InputEvent::PointerMotionAbsolute { event } => self.souris_va(self.sur_ecran(&event), event.time_msec()),
             InputEvent::PointerButton { event } => {

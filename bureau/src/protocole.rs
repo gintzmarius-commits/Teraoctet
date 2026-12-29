@@ -272,7 +272,7 @@ impl Bureau {
         let genre = PopupKind::Xdg(menu.clone());
         let Some(i) = find_popup_root_surface(&genre).ok().and_then(|r| self.position(&r)) else { return };
         let Some(coin) = self.space.element_location(&self.fens[i].window) else { return };
-        let mut zone = Rectangle::from_size(self.ecran);
+        let mut zone = self.zone_de(i);
         zone.loc -= get_popup_toplevel_coords(&genre);
         zone.loc -= coin;
         menu.with_pending_state(|s| s.geometry = s.positioner.get_unconstrained_geometry(zone));

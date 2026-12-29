@@ -71,6 +71,9 @@ impl Appli {
     }
 }
 
+/// Ce qui montre qu'une appli est ouverte. Son ombre : le dock est transparent, et derrière lui il peut y avoir une fenêtre blanche.
+const TEMOIN: Tuile = Tuile { haut: [1.0; 4], bas: [1.0; 4], rayon: 3.0, marge: 7.0, ombre: 0.38, lisere: 0.0 };
+
 pub const fn c(v: u32) -> [f32; 4] {
     [(v >> 16 & 255) as f32 / 255.0, (v >> 8 & 255) as f32 / 255.0, (v & 255) as f32 / 255.0, 1.0]
 }
@@ -367,13 +370,13 @@ impl Dock {
         let (x, vue) = (&self.barre.0, self.barre.1.v.clamp(0.0, 1.0));
         if vue > 0.01 {
             let l = (20.0 + (x.vitesse.abs() * 0.035).min(34.0)) * vue * u;
-            m.push(p.tuile(cadre(z.loc.x + x.v - l / 2.0, z.loc.y + 70.0 * u, l, 6.0 * u), &Tuile::unie([1.0; 4], 3.0 * u as f32), vue));
+            m.push(p.tuile(cadre(z.loc.x + x.v - l / 2.0, z.loc.y + 70.0 * u, l, 6.0 * u), &TEMOIN, vue));
         }
         for (k, a) in self.applis.iter().enumerate().filter(|(_, a)| a.en.v > 0.01) {
             let i = self.icone_en(l, a.x.v, self.y.v);
             if a.temoin.v > 0.01 {
                 let d = 6.0 * u * a.temoin.v.min(1.0) * a.en.v.min(1.0);
-                m.push(p.tuile(cadre(i.loc.x + (ic - d) / 2.0, i.loc.y + ic + 8.0 * u - d / 2.0, d, d), &Tuile::unie([1.0; 4], 3.0), a.temoin.v.min(1.0)));
+                m.push(p.tuile(cadre(i.loc.x + (ic - d) / 2.0, i.loc.y + ic + 8.0 * u - d / 2.0, d, d), &TEMOIN, a.temoin.v.min(1.0)));
             }
             if a.presente.v > 0.01 {
                 let cote = ic * a.appui.v * a.en.v;

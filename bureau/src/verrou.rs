@@ -100,6 +100,11 @@ impl Bureau {
         self.verrou.as_ref().is_some_and(|v| v.etat != Etat::Ouvert)
     }
 
+    /// 0 : on voit le bureau ; 1 : on ne le voit plus.
+    pub fn verrou_vue(&self) -> f64 {
+        self.verrou.as_ref().map_or(0.0, |v| v.vue.v.clamp(0.0, 1.0))
+    }
+
     /// `tout_de_suite` : le PC s'endort, l'écran doit être caché avant.
     pub fn ferme_a_cle(&mut self, tout_de_suite: bool) {
         self.sale = true;
@@ -191,7 +196,7 @@ impl Bureau {
     pub fn verrou_evenement<I: InputBackend>(&mut self, evenement: InputEvent<I>) {
         let souris = self.seat.get_pointer().unwrap();
         let bouge = |bureau: &mut Bureau, p: Point<f64, Logical>, time: u32| {
-            let location = Point::from((p.x.clamp(0.0, bureau.ecran.w as f64 - 1.0), p.y.clamp(0.0, bureau.ecran.h as f64 - 1.0)));
+            let location = bureau.dans_les_ecrans(p);
             souris.motion(bureau, None, &MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time });
             souris.frame(bureau);
             bureau.au_doigt = false;

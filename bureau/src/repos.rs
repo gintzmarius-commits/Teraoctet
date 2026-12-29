@@ -18,7 +18,7 @@ use smithay::{
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{IsAlive, Logical, Point},
+    utils::{IsAlive, Logical, Point, Size},
     wayland::{compositor::get_parent, idle_inhibit::IdleInhibitHandler},
 };
 
@@ -282,9 +282,9 @@ impl Bureau {
         self.repos.dessin = None;
     }
 
-    pub fn noir_morceau(&self, p: &Pinceau, m: &mut Vec<Morceau>) {
+    pub fn noir_morceau(&self, p: &Pinceau, ecran: Size<f64, Logical>, m: &mut Vec<Morceau>) {
         if self.repos.noir.v > 0.002 {
-            m.push(p.tuile(Cadre::from_size(self.ecran.to_f64()), &Tuile::unie([0.0, 0.0, 0.0, 1.0], 0.0), self.repos.noir.v.clamp(0.0, 1.0)));
+            m.push(p.tuile(Cadre::from_size(ecran), &Tuile::unie([0.0, 0.0, 0.0, 1.0], 0.0), self.repos.noir.v.clamp(0.0, 1.0)));
         }
     }
 

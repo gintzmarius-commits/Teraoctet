@@ -496,7 +496,7 @@ impl Rapides {
         true
     }
 
-    fn oublie(&mut self) {
+    pub fn oublie(&mut self) {
         (self.signes, self.panneau, self.soleil, self.son) = (None, None, None, None);
         if let Some(b) = &mut self.notifs.banniere {
             b.dessin = None;

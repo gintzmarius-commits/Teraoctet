@@ -97,17 +97,16 @@ impl Bureau {
 
     /// L'écran a une nouvelle taille.
     pub fn change_ecran(&mut self, ecran: Size<i32, Logical>) {
+        let siennes: Vec<usize> = self.par_ordre().into_iter().filter(|&i| self.zone_de(i) == self.premier()).collect();
         let avant = std::mem::replace(&mut self.ecran, ecran);
         self.dock.mesure(ecran);
         self.rapides.oublie_panneau();
         self.clavier.oublie();
-        let libre = self.libre();
+        let libre = self.libre(self.premier());
         for f in &mut self.fens {
-            f.bouge(|p, t| place(p, t, avant, ecran));
+            f.bouge(|p, t| if Rectangle::from_size(avant).contains(p) { place(p, t, avant, ecran) } else { p });
         }
-        // Dans l'ordre : celle du dessus reste dessus.
-        let ordre: Vec<usize> = self.space.elements().filter_map(|w| self.de(w)).collect();
-        for i in ordre {
+        for i in siennes {
             let (f, window) = (&self.fens[i], self.fens[i].window.clone());
             let taille = window.geometry().size;
             let coin = self.space.element_location(&window).unwrap_or_default();
@@ -119,20 +118,9 @@ impl Bureau {
                 let t = Size::from((taille.w.min(libre.size.w), taille.h.min(libre.size.h)));
                 Rectangle::new(place(coin, t, avant, ecran), t)
             };
-            if z.size != taille {
-                if let Some(t) = window.toplevel() {
-                    t.with_pending_state(|s| s.size = Some(z.size));
-                    if t.is_initial_configure_sent() {
-                        t.send_pending_configure();
-                    }
-                }
-            }
-            self.space.map_element(window, z.loc, false);
-            if let Some(v) = self.fens[i].vol.as_mut().filter(|v| !v.rentre()) {
-                v.vise(z.to_f64());
-            }
+            self.pose(i, z);
         }
-        self.sale = true;
+        self.range_ecrans();
     }
 
     pub fn tourne_morceau(&self, p: &Pinceau, m: &mut Vec<Morceau>) {

@@ -130,6 +130,7 @@ pub fn options(polices: Arc<usvg::fontdb::Database>) -> usvg::Options<'static> {
 pub struct Pixels {
     octets: Vec<u8>,
     taille: (u32, u32),
+    e: f64,
 }
 
 /// Dessine un SVG à cette taille (en points). 1 point = `e` pixels.
@@ -140,7 +141,7 @@ pub fn dessine(svg: &[u8], taille: (u32, u32), e: f64, options: &usvg::Options) 
     let mut image = tiny_skia::Pixmap::new(taille.0, taille.1)?;
     let (l, h) = (arbre.size().width(), arbre.size().height());
     resvg::render(&arbre, tiny_skia::Transform::from_scale(taille.0 as f32 / l, taille.1 as f32 / h), &mut image.as_mut());
-    Some(Pixels { octets: image.take(), taille })
+    Some(Pixels { octets: image.take(), taille, e })
 }
 
 /// La largeur d'un texte, sans rien dessiner.
@@ -202,6 +203,11 @@ impl Pinceau {
         Ok(Self { e, forme, options: options(Arc::new(polices)) })
     }
 
+    /// Les mêmes couleurs et les mêmes lettres, pour un écran d'une autre finesse.
+    pub fn pour(&self, e: f64) -> Self {
+        Self { e, forme: self.forme.clone(), options: options(self.options.fontdb.clone()) }
+    }
+
     pub fn tuile(&self, zone: Rectangle<f64, Logical>, t: &Tuile, alpha: f64) -> Morceau {
         let m = t.marge as f64;
         let zone = Rectangle::new((zone.loc.x - m, zone.loc.y - m).into(), (zone.size.w + 2.0 * m, zone.size.h + 2.0 * m).into()).upscale(self.e);
@@ -238,7 +244,7 @@ impl Pinceau {
             .ok()
             .map(|tampon| {
                 let pixels = Size::from((pixels.0 as f64, pixels.1 as f64));
-                Dessin { tampon, pixels, taille: pixels.downscale(self.e) }
+                Dessin { tampon, pixels, taille: pixels.downscale(d.e) }
             })
     }
 

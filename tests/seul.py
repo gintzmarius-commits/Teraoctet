@@ -156,7 +156,7 @@ def point(nom, x, y):
 
 
 # Le panneau des applis : a la souris, avec la touche Super, au clavier. Et le dock, qui suit les applis ouvertes.
-panneau = lambda nom: f"panneau {min(point(nom, 565, 760)) > 235}"
+panneau = lambda nom: f"panneau {min(point(nom, 960, 900)) > 235}"
 rouge = lambda nom: (lambda p: f"rouge {p[0] - p[2] > 80}")(point(nom, 1160, 1024))  # l'icone de Documents, apres celles qu'on garde
 FICHE = "/usr/local/share/applications/zebre.desktop"
 vm.souris(X["photos"], 1024); time.sleep(1); exige("le nom de l'appli sous la souris", f"nom {min(point('h0-survol', X['photos'] - 28, 954)) > 235}", "nom True")
@@ -258,7 +258,7 @@ exige("Eteindre eteint le PC", eteint, "OUI")
 vm.fin()
 
 # Un 12 pouces tactile, comme le Lenovo : l'interface prend la bonne taille, et tout se fait au doigt.
-vm = VM("douze", ram="8G", taille=(1920, 1200), options=DISQUE + TACTILE + SON)
+vm = VM("douze", ram="8G", taille=(1920, 1200), ecrans=2, options=DISQUE + TACTILE + SON + ["-device", "virtio-mouse-pci"])
 vm.pret(); time.sleep(20)
 if GREFFE:
     vm.sh(POSER, 240)
@@ -289,7 +289,7 @@ time.sleep(1); vm.capture("c3-tape")
 doigt(320, 421); time.sleep(3); vm.capture("c4-agrandie")
 exige("le bouton vert, au doigt", str(blanc("c4-agrandie", 1400, 900)), "True")
 doigt(768, 957, (768, 860)); time.sleep(1.5); vm.capture("c5-dock-rappele")
-exige("glisser depuis le bas rappelle le dock", f"dock cache {blanc('c4-agrandie', 892, 896)}, puis rappele {not blanc('c5-dock-rappele', 892, 896)}", "dock cache True, puis rappele True")
+exige("glisser depuis le bas rappelle le dock", f"dock cache {blanc('c4-agrandie', 800, 896)}, puis rappele {not blanc('c5-dock-rappele', 800, 896)}", "dock cache True, puis rappele True")
 doigt(1000, 62, (800, 400)); time.sleep(3); vm.capture("c6-decrochee")
 exige("tirer une fenetre agrandie lui rend sa taille", f"coin {blanc('c6-decrochee', 1400, 900)}, sous le doigt {blanc('c6-decrochee', 800, 450)}", "coin False, sous le doigt True")
 icone(7); time.sleep(12); vm.capture("c6-parametres")
@@ -359,6 +359,26 @@ exige("le doigt suit l'image", f"panneau {min(Image.open(SORTIE / 'r2-droit.png'
 vm.sh("echo bottom-up > /tmp/charniere"); time.sleep(3); vm.capture("r3-envers")
 vm.sh("echo ouvert > /tmp/charniere"); time.sleep(3); vm.capture("r4-ouvert")
 note("de nouveau ouvert", dit("portable|tourn|clavier", 12) + vm.sh("journalctl -u charniere --no-pager -o cat | tail -5; pkill xcalc; pkill -f champ.py")); time.sleep(2)
+# Un deuxieme ecran qu'on branche : une fenetre y va avec la souris, et revient quand on le debranche.
+cable = lambda etat: vm.sh(f"echo {etat} > $(ls -d /sys/class/drm/card*-Virtual-2)/status; udevadm trigger --action=change $(ls -d /sys/class/drm/card? | head -1); sleep 3")
+
+
+def bouge(x, y):
+    """La souris, sans position : elle seule passe d'un ecran a l'autre."""
+    for _ in range(20):
+        vm.qmp("input-send-event", events=[{"type": "rel", "data": {"axis": a, "value": int(v / 20)}} for a, v in (("x", x), ("y", y))]); time.sleep(.02)
+
+
+cable("on"); vm.capture("m1-premier"); vm.capture("m1-second", 1); exige("le deuxieme ecran s'allume", dit("cran :", 2), "Virtual-2")
+i = Image.open(SORTIE / "m1-second.png"); note("sa taille", str(i.size))
+exige("il a le fond d'ecran", f"clair {i.convert('L').resize((1, 1)).getpixel((0, 0)) > 60}", "clair True")
+vm.lancer("python3 /tmp/champ.py"); time.sleep(8)
+vm.souris(960, 237); time.sleep(.5); vm.capture("m2-avant"); bouton(True); time.sleep(.3); bouge(900, 0); bouton(False); time.sleep(1.5); vm.capture("m2-premier"); vm.capture("m2-second", 1)
+clairs = lambda nom: sum(min(p) > 235 for p in Image.open(SORTIE / f"{nom}.png").convert("RGB").resize((96, 60)).getdata())
+note("la fenetre", f"premier {clairs('m2-avant')} puis {clairs('m2-premier')}, second {clairs('m1-second')} puis {clairs('m2-second')}")
+exige("une fenetre passe d'un ecran a l'autre", f"partie {clairs('m2-premier') < clairs('m2-avant') - 300}, arrivee {clairs('m2-second') > clairs('m1-second') + 300}", "partie True, arrivee True")
+cable("off"); vm.capture("m3-seul"); exige("debranche, elle revient", f"revenue {clairs('m3-seul') > clairs('m2-premier') + 300}", "revenue True")
+note("les ecrans", dit("cran", 12))
 doigt(500, 500); time.sleep(1); doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 reconnecte()

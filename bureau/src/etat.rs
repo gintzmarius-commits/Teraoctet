@@ -45,6 +45,7 @@ use crate::{
     dessin::{Dessin, Morceau, Pinceau, Tuile},
     dock::{c, Dock, APPLIS, CORBEILLE, FUITE},
     doigt::Doigt,
+    ecrans::Autre,
     reglages::Rapides,
     repos::Repos,
     taille::ResizeEdge,
@@ -73,7 +74,8 @@ pub struct Vol {
     y: Ressort,
     l: Ressort,
     h: Ressort,
-    t: Ressort,
+    /// 0 : dans son icône ; 1 : à sa place.
+    pub t: Ressort,
 }
 
 impl Vol {
@@ -99,7 +101,7 @@ impl Vol {
         (self.x.but, self.y.but, self.l.but, self.h.but) = (r.loc.x, r.loc.y, r.size.w, r.size.h);
     }
 
-    fn cadre(&self) -> Rectangle<f64, Logical> {
+    pub fn cadre(&self) -> Rectangle<f64, Logical> {
         Rectangle::new((self.x.v, self.y.v).into(), (self.l.v.max(1.0), self.h.v.max(1.0)).into())
     }
 
@@ -122,11 +124,13 @@ pub struct Fen {
     pub plein: bool,
     /// Le numéro de son processus, si c'est une appli .arc (pause.rs).
     pub arc: Option<i32>,
+    /// L'agrandissement pour lequel elle dessine.
+    pub finesse: f64,
 }
 
 impl Fen {
     pub fn new(window: Window) -> Self {
-        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, arc: None }
+        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, arc: None, finesse: 0.0 }
     }
 
     /// Les places où elle reviendra changent avec l'écran.
@@ -160,6 +164,8 @@ pub struct Bureau {
     /// L'écran, en points. 1 point = `agrandi` pixels.
     pub ecran: Size<i32, Logical>,
     pub agrandi: f64,
+    /// Les écrans branchés en plus (ecrans.rs).
+    pub autres: Vec<Autre>,
     pub fens: Vec<Fen>,
     /// Les applis .arc cachées, et le « arc pause » qui s'occupe de chacune.
     pub pauses: HashMap<i32, Child>,
@@ -249,6 +255,7 @@ impl Bureau {
             display_handle: dh,
             ecran: (1280, 720).into(),
             agrandi: 1.0,
+            autres: Vec::new(),
             fens: Vec::new(),
             pauses: HashMap::new(),
             copie: None,
@@ -332,7 +339,12 @@ impl Bureau {
 
     /// Celle du dessus, parmi celles qu'on voit.
     pub fn dessus(&self) -> Option<usize> {
-        self.space.elements().rev().filter_map(|w| self.de(w)).find(|&i| !self.fens[i].vol.as_ref().is_some_and(Vol::rentre))
+        self.visibles().next()
+    }
+
+    /// Celles qu'on voit, de haut en bas.
+    pub fn visibles(&self) -> impl Iterator<Item = usize> + '_ {
+        self.space.elements().rev().filter_map(|w| self.de(w)).filter(|&i| !self.fens[i].vol.as_ref().is_some_and(Vol::rentre))
     }
 
     /// Le clavier à l'écran fait monter les fenêtres : où est ce point pour elles.
@@ -384,12 +396,14 @@ impl Bureau {
     }
 
     /// Le cadre où la fenêtre doit finir.
-    fn but(&self, i: usize) -> Rectangle<f64, Logical> {
+    pub fn but(&self, i: usize) -> Rectangle<f64, Logical> {
         let f = &self.fens[i];
         let taille = f.window.geometry().size;
         let coin = self.space.element_location(&f.window).unwrap_or_else(|| {
-            let libre = self.ecran.h - BARRE - 100;
-            ((self.ecran.w - taille.w) / 2, BARRE + ((libre - taille.h) / 2).max(0)).into()
+            let z = self.zone_ici();
+            // Elle laisse sa place au dock.
+            let (l, dock) = (self.libre(z), if z == self.premier() { 100 } else { 0 });
+            (l.loc.x + (l.size.w - taille.w) / 2, l.loc.y + ((l.size.h - dock - taille.h) / 2).max(0)).into()
         });
         Rectangle::new(coin, taille).to_f64()
     }
@@ -425,14 +439,13 @@ impl Bureau {
         (self.fens[i].icone, self.fens[i].etat) = (icone, Etat::Posee);
         self.range_dock();
         let but = if self.fens[i].plein {
-            Rectangle::from_size(self.ecran).to_f64()
+            self.zone_de(i).to_f64()
         } else if self.fens[i].agrandie {
-            self.libre().to_f64()
+            self.libre(self.zone_de(i)).to_f64()
         } else {
             self.but(i)
         };
-        let window = self.fens[i].window.clone();
-        self.space.map_element(window, but.loc.to_i32_round(), true);
+        self.pose(i, but.to_i32_round());
         self.fens[i].vol = Some(Vol::new(self.nid(i), 0.0));
         self.fens[i].vol.as_mut().unwrap().va(but, 1.0, OUVRE);
         self.donne_la_main(Some(i));
@@ -461,10 +474,6 @@ impl Bureau {
         self.donne_la_main(Some(i));
     }
 
-    pub fn libre(&self) -> Rectangle<i32, Logical> {
-        Rectangle::new((0, BARRE).into(), (self.ecran.w, self.ecran.h - BARRE).into())
-    }
-
     /// Agrandie, plein écran, ou de retour à sa taille.
     pub fn change(&mut self, t: &ToplevelSurface, agrandie: bool, plein: bool) {
         let Some(i) = self.position(t.wl_surface()) else { return };
@@ -476,9 +485,9 @@ impl Bureau {
         self.fens[i].agrandie = agrandie;
         self.fens[i].plein = plein;
         let but = if plein {
-            Some(Rectangle::from_size(self.ecran))
+            Some(self.zone_de(i))
         } else if agrandie {
-            Some(self.libre())
+            Some(self.libre(self.zone_de(i)))
         } else {
             self.fens[i].avant.take()
         };
@@ -513,8 +522,9 @@ impl Bureau {
         // La taille demandée : l'appli n'a pas encore eu le temps de la prendre.
         let taille = t.with_pending_state(|s| s.size).unwrap_or_else(|| window.geometry().size);
         if !Rectangle::new(coin, taille).to_f64().contains(main) {
-            let part = main.x / self.ecran.w as f64;
-            let coin = Point::from((main.x - part * taille.w as f64, (main.y - 24.0).max(BARRE as f64)));
+            let libre = self.libre(self.zone_en(main)).to_f64();
+            let part = (main.x - libre.loc.x) / libre.size.w;
+            let coin = Point::from((main.x - part * taille.w as f64, (main.y - 24.0).max(libre.loc.y)));
             self.space.map_element(window, coin.to_i32_round(), true);
         }
     }
@@ -642,7 +652,7 @@ impl Bureau {
             self.fens[i].vol = None;
         }
         let dessus = self.dessus();
-        let plein = dessus.is_some_and(|i| self.fens[i].agrandie || self.fens[i].plein);
+        let plein = self.dessus_du_premier().is_some_and(|i| self.fens[i].agrandie || self.fens[i].plein);
         let accueille = self.fens.iter().any(|f| f.vol.as_ref().is_some_and(Vol::rentre));
         self.dock.reste = if accueille { 0.45 } else { self.dock.reste - dt };
         bouge |= plein && self.dock.reste > 0.0;
@@ -664,8 +674,8 @@ impl Bureau {
     /// Tout ce qu'il y a à l'écran, de haut en bas.
     pub fn morceaux(&self, r: &mut GlesRenderer, p: &Pinceau) -> Vec<Morceau> {
         let mut m = Vec::new();
-        self.noir_morceau(p, &mut m);
-        self.souris(r, p, &mut m);
+        self.noir_morceau(p, self.ecran.to_f64(), &mut m);
+        self.souris(r, p, Point::default(), &mut m);
         self.tourne_morceau(p, &mut m);
         self.menu_morceaux(p, &mut m);
         self.clavier_morceaux(p, &mut m);
@@ -676,7 +686,7 @@ impl Bureau {
         // Les fenêtres en vol passent devant le dock : elles entrent dans leur icône.
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
             if f.vol.as_ref().is_some_and(|v| v.t.but == 0.0 || v.t.v < 0.999) {
-                self.vol(r, p, f, &mut m);
+                self.vol(r, p, f, Point::default(), &mut m);
             }
         }
         if let (Some(z), Some(s)) = (self.zone_sortie(), &self.sortie) {
@@ -712,13 +722,13 @@ impl Bureau {
     }
 
     pub fn en_plein_ecran(&self) -> bool {
-        self.dessus().is_some_and(|i| self.fens[i].plein && self.fens[i].vol.is_none())
+        self.dessus_du_premier().is_some_and(|i| self.fens[i].plein && self.fens[i].vol.is_none())
     }
 
-    /// La souris : le dessin que l'appli demande, ou notre flèche.
-    fn souris(&self, r: &mut GlesRenderer, pinceau: &Pinceau, m: &mut Vec<Morceau>) {
+    /// La souris : le dessin que l'appli demande, ou notre flèche. `ecran` : le coin de l'écran qu'on dessine.
+    pub fn souris(&self, r: &mut GlesRenderer, pinceau: &Pinceau, ecran: Point<f64, Logical>, m: &mut Vec<Morceau>) {
         let Some(fleche) = self.fleche.as_ref().filter(|_| !self.au_doigt) else { return };
-        let p = self.seat.get_pointer().expect("souris").current_location();
+        let p = self.seat.get_pointer().expect("souris").current_location() - ecran;
         match &self.curseur {
             CursorImageStatus::Hidden => {}
             CursorImageStatus::Surface(s) if s.alive() => {
@@ -735,7 +745,7 @@ impl Bureau {
     }
 
     /// Le contenu d'une fenêtre, étiré dans un cadre.
-    fn contenu(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, cadre: Rectangle<f64, Logical>, alpha: f64, m: &mut Vec<Morceau>) {
+    pub fn contenu(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, cadre: Rectangle<f64, Logical>, alpha: f64, m: &mut Vec<Morceau>) {
         let g = f.window.geometry();
         let zoom = Scale::from((cadre.size.w / g.size.w.max(1) as f64, cadre.size.h / g.size.h.max(1) as f64));
         let coin = Point::from((-g.loc.x, -g.loc.y));
@@ -744,9 +754,10 @@ impl Bureau {
     }
 
     /// De l'icône à la fenêtre : la couleur de l'icône s'efface pendant que l'appli apparaît.
-    fn vol(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, m: &mut Vec<Morceau>) {
+    pub fn vol(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, ecran: Point<f64, Logical>, m: &mut Vec<Morceau>) {
         let v = f.vol.as_ref().unwrap();
-        let (cadre, t) = (v.cadre(), v.t.v.clamp(0.0, 1.0));
+        let (c, t) = (v.cadre(), v.t.v.clamp(0.0, 1.0));
+        let cadre = Rectangle::new(c.loc - ecran, c.size);
         if let Some(k) = f.icone {
             let c = cadre.size.w.min(cadre.size.h);
             let coin = (cadre.loc.x + (cadre.size.w - c) / 2.0, cadre.loc.y + (cadre.size.h - c) / 2.0);

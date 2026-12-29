@@ -8,6 +8,7 @@ mod deplace;
 mod dessin;
 mod dock;
 mod doigt;
+mod ecrans;
 mod entree;
 mod etat;
 mod notifs;
@@ -110,6 +111,7 @@ impl Peintre {
             w.send_frame(sortie, bureau.depart.elapsed(), Some(Duration::ZERO), |_, _| Some(sortie.clone()));
         }
         bureau.space.refresh();
+        bureau.suit_les_ecrans();
         bureau.popups.cleanup();
         bureau.sale |= bouge;
     }

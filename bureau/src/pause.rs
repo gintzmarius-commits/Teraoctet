@@ -5,7 +5,10 @@ use std::{
     process::{Command, Stdio},
 };
 
-use smithay::reexports::wayland_server::Resource;
+use smithay::{
+    reexports::wayland_server::Resource,
+    utils::{Logical, Rectangle},
+};
 
 use crate::etat::{Bureau, Etat, Fen};
 
@@ -23,10 +26,15 @@ impl Bureau {
         }
         // Du dessus vers le dessous : derrière une fenêtre agrandie, on ne voit plus rien.
         let mut vues: HashSet<i32> = self.fens.iter().filter(|f| f.etat == Etat::Attend).filter_map(|f| f.arc).chain(self.copie).collect();
-        for f in self.space.elements().rev().filter_map(|w| self.fens.iter().find(|f| &f.window == w)) {
+        let mut couverts = Vec::new();
+        for i in self.par_ordre().into_iter().rev() {
+            let (f, z) = (&self.fens[i], self.but(i).to_i32_round());
+            if couverts.iter().any(|c: &Rectangle<i32, Logical>| c.contains_rect(z)) {
+                continue;
+            }
             vues.extend(f.arc);
             if (f.agrandie || f.plein) && f.vol.is_none() {
-                break;
+                couverts.push(z);
             }
         }
         let cachees: HashSet<i32> = self.fens.iter().filter_map(|f| f.arc).filter(|p| !vues.contains(p)).collect();
