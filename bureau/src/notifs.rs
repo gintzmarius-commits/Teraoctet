@@ -272,6 +272,7 @@ impl Bureau {
         }
         n.retire(id, 2);
         self.rapides.oublie_panneau();
+        self.reveille(&appli);
         // Un bouton agit sans rien ouvrir ; la bannière elle-même ouvre l'appli.
         if cle == "default" && !appli.is_empty() && !self.montre_appli(&appli) && !connue {
             self.lance(&format!("gtk-launch {appli}"));

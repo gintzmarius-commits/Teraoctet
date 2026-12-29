@@ -1,5 +1,5 @@
 //! Les fenêtres : où elles sont, ce qu'elles font, et leurs vols entre l'icône et l'écran.
-use std::{ffi::OsString, sync::Arc, time::Instant};
+use std::{collections::HashMap, ffi::OsString, process::Child, sync::Arc, time::Instant};
 
 use smithay::{
     backend::{
@@ -103,11 +103,13 @@ pub struct Fen {
     /// Agrandie (sous la barre) ou en plein écran (par-dessus tout).
     pub agrandie: bool,
     pub plein: bool,
+    /// Le numéro de son processus, si c'est une appli .arc (pause.rs).
+    pub arc: Option<i32>,
 }
 
 impl Fen {
     pub fn new(window: Window) -> Self {
-        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false }
+        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, arc: None }
     }
 }
 
@@ -131,6 +133,10 @@ pub struct Bureau {
     pub ecran: Size<i32, Logical>,
     pub agrandi: f64,
     pub fens: Vec<Fen>,
+    /// Les applis .arc cachées, et le « arc pause » qui s'occupe de chacune.
+    pub pauses: HashMap<i32, Child>,
+    /// Celle qui tient le dernier « copier » : en pause, elle bloquerait le « coller » des autres.
+    pub copie: Option<i32>,
     pub dock: Dock,
     pub fond: Option<Dessin>,
     pub heure: Option<Dessin>,
@@ -181,6 +187,8 @@ impl Bureau {
             ecran: (1280, 720).into(),
             agrandi: 1.0,
             fens: Vec::new(),
+            pauses: HashMap::new(),
+            copie: None,
             dock: Dock::new(),
             fond: None,
             heure: None,
@@ -426,12 +434,22 @@ impl Bureau {
 
     /// La dernière fenêtre de cette appli passe devant. Dit s'il y en a une.
     pub fn montre_appli(&mut self, id: &str) -> bool {
-        let sienne = |f: &Fen| {
+        self.fenetre(id).map(|i| self.montre(i)).is_some()
+    }
+
+    fn fenetre(&self, id: &str) -> Option<usize> {
+        self.fens.iter().rposition(|f| {
             let nom = f.window.toplevel().and_then(|t| with_states(t.wl_surface(), |e| e.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().app_id.clone())));
             f.etat != Etat::Attend && nom.as_deref() == Some(id)
-        };
-        let i = self.fens.iter().rposition(sienne);
-        i.map(|i| self.montre(i)).is_some()
+        })
+    }
+
+    /// Une appli en pause ne peut pas répondre à un bouton : elle se réveille, puis se rendormira.
+    pub fn reveille(&mut self, id: &str) {
+        if let Some(mut arc) = self.fenetre(id).and_then(|i| self.fens[i].arc).and_then(|p| self.pauses.remove(&p)) {
+            drop(arc.stdin.take());
+            std::thread::spawn(move || arc.wait());
+        }
     }
 
     fn montre(&mut self, i: usize) {
@@ -514,6 +532,7 @@ impl Bureau {
             }
             bouge |= a.appui.avance(dt, 0.002);
         }
+        self.pauses();
         bouge | self.rapides.avance(dt)
     }
 

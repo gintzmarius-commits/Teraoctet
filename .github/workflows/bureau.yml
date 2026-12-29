@@ -3,11 +3,11 @@ name: Bureau 5.0
 # Fabrique notre bureau, puis l'essaie sur la derniere ISO : seul a l'ecran, et dans une fenetre de GNOME.
 on:
   push:
-    branches: ["5.0"]
+    branches: ["5.0", "arc-2"]
     paths: ["bureau/**", "outils/bureau.sh", "tests/bureau.py", "tests/seul.py", ".github/workflows/bureau.yml"]
 
 concurrency:
-  group: bureau
+  group: bureau-${{ github.ref }}
   cancel-in-progress: true
 
 env:

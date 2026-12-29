@@ -3,6 +3,7 @@
 
 use crate::installe::{lis_installee, racine, verrou};
 use crate::paquet::{DOSSIERS, R, dit, dossier};
+use crate::pause;
 use landlock::{CompatLevel, Compatible, Ruleset, RulesetAttr, Scope};
 use rustix::fs::{FlockOperation, MemfdFlags};
 use rustix::io::FdFlags;
@@ -137,6 +138,7 @@ pub fn ouvre(ident: &str) -> R<()> {
         return Err("Cette appli n'est pas installée.".into());
     }
     let _verrou = verrou(ident, false)?; // bubblewrap prend le relais avec --lock-file
+    pause::range(ident);
     let oui = |p: &str| n.accordees.iter().any(|a| a == p);
     let marche = var("XDG_RUNTIME_DIR").map_err(|_| "Aucune session de bureau n'est ouverte.")?;
     let chez = PathBuf::from(var("HOME").map_err(dit("Dossier personnel"))?);

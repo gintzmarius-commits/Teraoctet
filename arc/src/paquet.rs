@@ -78,7 +78,8 @@ impl Fiche {
         let t: toml::Table = texte.parse().map_err(dit("La fiche est illisible"))?;
         // En premier : une fiche faite pour un Teraoctet plus recent peut contenir des lignes inconnues ici.
         if let (Some(ici), Some(min)) = (systeme, t.get("teraoctet-minimum").and_then(|m| m.as_str())) {
-            if version(min)? > version(ici)? {
+            // « 5.0-essai » est deja une 5.0.
+            if version(min)? > version(ici.split('-').next().unwrap_or(ici))? {
                 return Err(format!("Cette appli demande Teraoctet {min} ou plus récent. Ce PC a la {ici}."));
             }
         }
@@ -183,7 +184,7 @@ pub fn cree(dossier: &Path, sortie: &Path) -> R<Fiche> {
 /// Signe un .arc, et remplace sa signature s'il en avait une.
 pub fn signe(chemin: &Path, cle: &SecretKey) -> R<Fiche> {
     let (mut f, debut, _) = entete(chemin)?;
-    let fiche = Arc { f: f.try_clone().map_err(dit("Lecture"))?, debut, cle: String::new() }.fiche(None)?;
+    let fiche = Arc { f: f.try_clone().map_err(dit("Lecture"))?, debut, cle: String::new(), sceau: String::new() }.fiche(None)?;
     let publique = PublicKey::from_secret_key(cle).map_err(dit("Clé"))?;
     f.seek(SeekFrom::Start(debut)).map_err(dit("Lecture"))?;
     let sceau = minisign::sign(Some(&publique), cle, &mut f, Some("arc"), Some("signature")).map_err(dit("Signature"))?;
@@ -219,6 +220,8 @@ pub struct Arc {
     debut: u64,
     /// La cle publique de celui qui a signe.
     pub cle: String,
+    /// Sa signature : deux fichiers differents n'ont jamais la meme.
+    pub sceau: String,
 }
 
 impl Arc {
@@ -235,7 +238,7 @@ impl Arc {
         let sceau = SignatureBox::from_string(&l[2..].join("\n")).map_err(|_| MODIFIE)?;
         f.seek(SeekFrom::Start(debut)).map_err(dit("Lecture"))?;
         minisign::verify(&cle, &sceau, &mut f, true, false, false).map_err(|_| MODIFIE)?;
-        Ok(Arc { f, debut, cle: cle.to_base64() })
+        Ok(Arc { f, debut, cle: cle.to_base64(), sceau: l[3].clone() })
     }
 
     fn archive(&self) -> R<tar::Archive<zstd::Decoder<'static, BufReader<File>>>> {
@@ -245,11 +248,16 @@ impl Arc {
     }
 
     pub fn fiche(&self, systeme: Option<&str>) -> R<Fiche> {
+        self.fiche_et_icone(systeme).map(|x| x.0)
+    }
+
+    pub fn fiche_et_icone(&self, systeme: Option<&str>) -> R<(Fiche, Vec<u8>)> {
         let mut a = self.archive()?;
         let mut e = a.entries().map_err(dit("Archive"))?;
         let texte = petit(e.next(), "fiche.toml", 64 << 10)?;
-        verifie_icone(&petit(e.next(), "icone.png", 4 << 20)?)?;
-        Fiche::lis(std::str::from_utf8(&texte).map_err(dit("La fiche est illisible"))?, systeme)
+        let icone = petit(e.next(), "icone.png", 4 << 20)?;
+        verifie_icone(&icone)?;
+        Ok((Fiche::lis(std::str::from_utf8(&texte).map_err(dit("La fiche est illisible"))?, systeme)?, icone))
     }
 
     /// Sort tout dans un dossier vide. Seulement de vrais fichiers et dossiers : pas de raccourci, qui pourrait mener ailleurs.

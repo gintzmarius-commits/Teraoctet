@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Les applis .arc : le format et l'outil (tests/arc/outil.sh), puis l'enclos mis a l'epreuve par une appli curieuse (tests/arc/sonde.py),
-sans aucune permission puis avec toutes, un vrai programme compile, et le courant coupe pendant une mise a jour."""
-import pathlib, re, shlex, subprocess, time
+sans aucune permission puis avec toutes, un vrai programme compile, l'installation a la souris, la mise en pause, et le courant coupe pendant une mise a jour."""
+import pathlib, re, shlex, subprocess, sys, time
 
 from vm import SORTIE, VM, charger, greffe
 
 E = pathlib.Path("/tmp/essais"); E.mkdir(exist_ok=True)
 subprocess.run(["docker", "run", "--rm", "-v", f"{pathlib.Path('tests/arc/fenetre').resolve()}:/src:ro", "-v", f"{E}:/sortie", "rust:1-trixie", "sh", "-c",
                 "apt-get update -qq && apt-get install -y -qq --no-install-recommends pkg-config libfontconfig-dev libxkbcommon-dev libwayland-dev > /dev/null; cp -r /src /tmp/src && cd /tmp/src && cargo build -q --release && cp target/release/fenetre /sortie/"], check=True)
-subprocess.run(["cp", "tests/arc/outil.sh", "tests/arc/sonde.py", "tests/arc/choisir.py", str(E)], check=True)
+subprocess.run(["cp", "tests/arc/outil.sh", "tests/arc/sonde.py", "tests/arc/choisir.py", "tests/arc/compte.py", str(E)], check=True)
 subprocess.run(["tar", "cf", "/tmp/essais.tar", "--owner=0", "--group=0", "-C", str(E), "."], check=True)
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/d.qcow2", "10G"], check=True)
 OPTIONS = [*greffe(), "-drive", "file=/tmp/essais.tar,format=raw,if=virtio,readonly=on", "-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"]
@@ -34,7 +34,7 @@ def toi(cmd, delai=60):
                  f"XDG_DATA_DIRS=/usr/local/share:/usr/share bash -c {shlex.quote(cmd)} </dev/null", delai)
 
 
-greffee = "ABSENT" in vm.sh("test -x /usr/bin/arc || echo ABS''ENT")
+greffee = "greffe" in sys.argv or "ABSENT" in vm.sh("test -x /usr/bin/arc || echo ABS''ENT")
 if greffee:
     note("greffe", vm.sh(charger(), 600)); time.sleep(10); vm.pret(); time.sleep(20)
     note("son", vm.sh("systemctl --global enable teraoctet-son@arc.socket teraoctet-son@arc-micro.socket") + toi("systemctl --user daemon-reload; systemctl --user start teraoctet-son@arc.socket teraoctet-son@arc-micro.socket"))
@@ -102,11 +102,70 @@ exige("fermee : il ne reste rien", vm.sh("pgrep -a 'bwrap|xdg-dbus-proxy|fenetre
 FOND = "gdbus call --session --dest org.freedesktop.background.Monitor --object-path /org/freedesktop/background/monitor --method org.freedesktop.DBus.Properties.Get org.freedesktop.background.Monitor BackgroundApps"
 exige("fermee : le bureau ne la croit plus ouverte", toi(f"sleep 16; ls $XDG_RUNTIME_DIR/.flatpak; {FOND}"), "(<", sans=("exemple",))
 exige("mise a jour une fois fermee", toi("arc met-a-jour fenetre2.arc; arc liste"), "1.0 → 2.0", "Fenetre\t2.0")
+
+# 4 bis. A la souris : un double-clic, la fenetre d'installation, et une place a part dans la Boutique.
+CHOIX, BLEU, ROUGE = (230, 238, 254), (27, 102, 245), (246, 217, 217)
+exige("applis qui comptent", toi("for i in Compte Joue Telecharge Calcule Lecteur Attend Copie; do /opt/essais/fabrique $i /opt/essais/compte.py fr.exemple.$i 1.0 '\"internet\", \"images:lecture\", \"micro\"' $i; done; "
+      "python3 -c \"t = bytearray(open('Compte.arc', 'rb').read()); t[-40] ^= 1; open('Modifiee.arc', 'wb').write(t)\"; arc cree Compte Sans-signature.arc", 120), "Copie 1.0 est signée")
+exige("type des .arc", toi("gio info -a standard::content-type Compte.arc; gio mime application/x-teraoctet-arc"), "standard::content-type: application/x-teraoctet-arc", "org.teraoctet.Boutique.desktop")
+for i in ("Modifiee", "Sans-signature"):
+    vm.ouvre_avec(f"gio open /home/user/{i}.arc"); time.sleep(9); vm.capture(f"boutique-1-{i}")
+vm.ouvre_avec("gio open /home/user/Compte.arc"); time.sleep(6); vm.capture("boutique-2-fenetre")
+vm.clique(CHOIX, (), 20); time.sleep(2); vm.capture("boutique-3-confiance"); vm.clique(BLEU); time.sleep(5); vm.capture("boutique-4-installee")
+exige("installee a la souris, sans rien accorder", toi("arc liste | cat -A"), "fr.exemple.Compte^I1.0^ICompte^I$")
+vm.sh("mkdir -p /home/user/.local/share/teraoctet/externe/applis; echo '{\"genre\": \"appimage\", \"id\": \"essai\", \"nom\": \"Essai externe\", \"version\": \"1\", \"auteur\": \"\", \"detail\": \"Une appli externe\", \"origine\": \"\", \"lanceurs\": {}, \"image\": \"\", \"bus\": []}' > /home/user/.local/share/teraoctet/externe/applis/essai.json; chown -R user:user /home/user/.local/share/teraoctet")
+vm.lancer("teraoctet-boutique installees"); time.sleep(5); vm.capture("boutique-5-installees")
+vm.sh("rm -r /home/user/.local/share/teraoctet/externe/applis/essai.json")
+vm.touches("alt", "f4"); time.sleep(2)
+
+# 4 ter. En arriere-plan : en pause si elle ne fait rien, jamais si elle travaille, et de retour aussitot.
+GROUPES = "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-arc-fr.exemple."
+ETAT = f"for g in {GROUPES}*; do echo $(basename $g | cut -d. -f3 | cut -d- -f1)=$(cat $g/cgroup.freeze); done | tr '\\n' ' '; echo; C=/home/user/.local/share/teraoctet-arc/donnees/fr.exemple.Compte/compte.txt; a=$(cat $C); sleep 3; b=$(cat $C); [ $a = $b ] && echo COMPTE-ARR''ETE || echo COMPTE-AV''ANCE; grep ^usage_usec {GROUPES}Compte*/cpu.stat"
+toi("for i in Joue Telecharge Calcule Lecteur Attend Copie; do printf 'o\\no\\nn\\nn\\n' | arc installe $i.arc; done")
+time.sleep(8)
+vm.lancer("python3 -c \"import socket, time; s = socket.create_server(('127.0.0.1', 8099)); c = s.accept()[0]; [(c.sendall(bytes(5000)), time.sleep(.5)) for _ in range(9999)]\"")
+vm.ouvre_avec("gtk-launch fr.exemple.Compte"); time.sleep(8); vm.capture("pause-1-ouverte")
+exige("visible : elle tourne", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE")
+vm.touches("meta_l", "h"); time.sleep(3)
+exige("reduite depuis 3 secondes : elle tourne encore", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE")
+time.sleep(22)
+exige("reduite, sans rien a faire : en pause", vm.sh(ETAT), "Compte=1", "COMPTE-ARRETE")
+vm.touches("alt", "tab"); time.sleep(.7)
+exige("de retour : elle repart", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE"); vm.capture("pause-2-revenue")
+vm.ouvre_avec("gtk-launch org.gnome.TextEditor"); time.sleep(8); vm.touches("meta_l", "up"); time.sleep(25); vm.capture("pause-3-couverte")
+exige("cachee derriere une fenetre agrandie : en pause", vm.sh(ETAT), "Compte=1", "COMPTE-ARRETE")
+vm.ouvre_avec("gtk-launch fr.exemple.Compte"); time.sleep(2)
+exige("ouverte une deuxieme fois pendant sa pause : elle repond", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE"); vm.capture("pause-4-rouverte")
+for i in ("Joue", "Telecharge", "Calcule", "Lecteur", "Attend", "Copie"):
+    vm.ouvre_avec(f"gtk-launch fr.exemple.{i}"); time.sleep(6)
+    if i == "Copie":
+        vm.touches("spc"); time.sleep(1); vm.capture("pause-5-copie")
+    vm.touches("meta_l", "h"); time.sleep(1)
+time.sleep(45)
+exige("celles qui ont une raison continuent", vm.sh(ETAT) + vm.sh("journalctl -b --no-pager -o cat | grep -aE '^fr.exemple[.][A-Z][a-z]+ ' | sort | uniq -c"), "Joue=0", "Telecharge=0", "Calcule=0", "Lecteur=0", "Attend=0", "Copie=0",
+      "Joue joue du son", "Telecharge télécharge", "Calcule travaille", "Lecteur attend la touche lecture", "Attend a demandé à continuer")
+vm.sh("pkill -9 -f /app/compte"); time.sleep(4)
+note("le bureau n'a rien dit", vm.sh("journalctl -b --no-pager -o cat | grep -iE 'pause[.]js|JS ERROR' | tail -10; pgrep -a arc"))
+
+# La meme chose sur le nouveau bureau, dans une fenetre de GNOME.
+vm.lancer("--unit=bureau teraoctet-bureau --plein-ecran 'arc ouvre fr.exemple.Compte'"); time.sleep(20); vm.capture("pause-6-nouveau-bureau")
+exige("nouveau bureau, visible : elle tourne", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE")
+vm.clic(732 + 65 * 7, 1024); time.sleep(10); vm.clic(600, 255); time.sleep(20); vm.capture("pause-7-nouveau-couverte")
+exige("nouveau bureau, cachee : en pause", vm.sh(ETAT), "Compte=1", "COMPTE-ARRETE")
+vm.clic(47, 61); time.sleep(1.5); vm.capture("pause-8-nouveau-revenue")
+exige("nouveau bureau, de retour : elle repart", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE")
+toi("systemctl --user stop bureau"); time.sleep(4)
+exige("nouveau bureau ferme : il ne reste rien", vm.sh("pgrep -a 'bwrap|xdg-dbus-proxy|^arc$' || echo RI''EN"), "RIEN")
+# Desinstaller depuis la Boutique.
+vm.lancer("teraoctet-boutique enleve:arc:fr.exemple.Compte"); time.sleep(6); vm.capture("boutique-6-desinstaller"); vm.clique(ROUGE); time.sleep(5); vm.capture("boutique-7-desinstallee")
+exige("desinstallee depuis la Boutique", toi("arc liste; ls .local/share/applications .local/share/teraoctet-arc/applis"), "fr.exemple.Copie", sans=("Compte",))
+vm.touches("alt", "f4"); time.sleep(2)
+
 exige("vide, installation", toi("printf 'o\\n' | arc installe vide.arc"), "est installée")
 note("temps ajoute par l'enclos", toi("t() { d=$(date +%s%N); for i in $(seq 20); do \"$@\"; done; echo \"$* : $(( ($(date +%s%N) - d) / 20000000 )) ms\"; }; t /usr/bin/true; t bwrap --ro-bind / / true; t arc ouvre fr.exemple.Vide; t arc ouvre fr.exemple.Vide; grep -m1 'model name' /proc/cpuinfo", 120))
 
 # 5. Desinstaller sans laisser de trace.
-exige("desinstallations", toi("for i in Sonde Choisir Fenetre Vide; do arc desinstalle fr.exemple.$i; done; arc liste; gio trash --list; sleep 25"), "Sonde est désinstallée", "Vide est désinstallée", "fr.exemple.Sonde", sans=("ouverte",))
+exige("desinstallations", toi("for i in Sonde Choisir Fenetre Vide Joue Telecharge Calcule Lecteur Attend Copie; do arc desinstalle fr.exemple.$i; done; arc liste; gio trash --list; sleep 25"), "Sonde est désinstallée", "Vide est désinstallée", "fr.exemple.Sonde", sans=("ouverte",))
 # (gvfs-metadata : le journal de la corbeille elle-meme)
 exige("traces", toi("rm -rf .local/share/Trash; echo; echo TROUVE; find . -name '*exemple*' -not -path './sonde/*'; grep -raoE '.{0,60}exemple.{0,40}' .config .local .cache --exclude-dir=gvfs-metadata | tr -cd '[:print:]\\n' | head -20; dconf dump / | grep -i exemple; "
                     "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup devices camera; ls .local/share/teraoctet-arc/*; echo FINI").partition("\nTROUVE")[2], "FINI", sans=("emple",))
@@ -129,3 +188,4 @@ for i, part in enumerate((.35, .8, .97)):
                                              f"{ARC} met-a-jour /opt/disque/g2.0.arc; ls -A; {ARC} desinstalle fr.exemple.Grosse; printf 'o\\n' | {ARC} installe /opt/disque/g1.0.arc; sync", 120), "ENTIERE", "2.0 est installée", "1.0 est installée")
 vm.fin()
 print("RATE :", rate or "rien", flush=True)
+sys.exit(bool(rate))

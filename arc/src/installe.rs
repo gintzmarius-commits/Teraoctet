@@ -118,10 +118,11 @@ fn deja_pris(ident: &str) -> R<bool> {
     Ok(d.iter().any(|d| pris(d.join(format!("applications/{ident}.desktop"))) || pris(d.join(format!("dbus-1/services/{ident}.service")))))
 }
 
-pub fn installe(chemin: &Path, seulement_maj: bool) -> R<()> {
+/// `accord` : la signature du fichier montre par la Boutique, et les permissions acceptees dans sa fenetre. Sinon, les questions se posent ici.
+pub fn installe(chemin: &Path, seulement_maj: bool, accord: Option<(&str, &[&str])>) -> R<()> {
     let (tour, applis) = tour()?;
     let neuf = applis.join(".neuf");
-    let r = prepare(chemin, seulement_maj, &applis, &neuf);
+    let r = prepare(chemin, seulement_maj, accord, &applis, &neuf);
     if neuf.exists() {
         // L'ancienne version, ou le brouillon d'une installation refusee.
         fs::remove_dir_all(&neuf).map_err(dit("Ménage"))?;
@@ -131,23 +132,27 @@ pub fn installe(chemin: &Path, seulement_maj: bool) -> R<()> {
     Ok(())
 }
 
-fn prepare(chemin: &Path, seulement_maj: bool, applis: &Path, neuf: &Path) -> R<String> {
-    // Une copie a nous : le fichier d'origine pourrait changer entre la verification et l'installation.
-    fs::create_dir(neuf).map_err(dit(neuf.display()))?;
-    let copie = neuf.join("paquet");
-    fs::copy(chemin, &copie).map_err(dit(chemin.display()))?;
-    let arc = Arc::verifie(&copie)?;
-    let f = arc.fiche(Some(&systeme()?))?;
-    let nom_auteur = auteur(&arc.cle)?;
+/// Un fichier dont tout est verifie, et la version deja installee.
+struct Controle {
+    arc: Arc,
+    f: Fiche,
+    icone: Vec<u8>,
+    /// Rien : inconnu de Teraoctet.
+    auteur: Option<String>,
+    ancienne: Option<(Fiche, Note)>,
+}
+
+fn controle(chemin: &Path) -> R<Controle> {
+    let arc = Arc::verifie(chemin)?;
+    let (f, icone) = arc.fiche_et_icone(Some(&systeme()?))?;
+    let auteur = auteur(&arc.cle)?;
     let ident = &f.identifiant;
-    if nom_auteur.is_none() && ident.to_lowercase().starts_with("org.teraoctet.") {
+    if auteur.is_none() && ident.to_lowercase().starts_with("org.teraoctet.") {
         return Err("Cette appli se fait passer pour une appli de Teraoctet. Elle est refusée.".into());
     }
-
-    let place = applis.join(ident);
+    let place = racine()?.join("applis").join(ident);
     let ancienne = place.exists().then(|| lis_installee(&place)).transpose()?;
     match &ancienne {
-        None if seulement_maj => return Err("Cette appli n'est pas installée : il n'y a rien à mettre à jour.".into()),
         None if deja_pris(ident)? => return Err(format!("Une autre appli s'appelle déjà {ident}. Celle-ci est refusée.")),
         Some((_, n)) if n.cle != arc.cle => return Err("Cette mise à jour n'est pas signée par l'auteur de l'appli installée. Elle est refusée.".into()),
         Some((v, _)) if version(&f.version)? < version(&v.version)? => {
@@ -155,18 +160,35 @@ fn prepare(chemin: &Path, seulement_maj: bool, applis: &Path, neuf: &Path) -> R<
         }
         _ => {}
     }
+    Ok(Controle { arc, f, icone, auteur, ancienne })
+}
+
+fn prepare(chemin: &Path, seulement_maj: bool, accord: Option<(&str, &[&str])>, applis: &Path, neuf: &Path) -> R<String> {
+    // Une copie a nous : le fichier d'origine pourrait changer entre la verification et l'installation.
+    fs::create_dir(neuf).map_err(dit(neuf.display()))?;
+    let copie = neuf.join("paquet");
+    fs::copy(chemin, &copie).map_err(dit(chemin.display()))?;
+    let Controle { arc, f, auteur, ancienne, .. } = controle(&copie)?;
+    if accord.is_some_and(|(sceau, _)| sceau != arc.sceau) {
+        return Err("Ce fichier a changé depuis que tu l'as ouvert. Ouvre-le à nouveau.".into());
+    }
+    let ident = &f.identifiant;
+    let place = applis.join(ident);
     let maj = ancienne.is_some();
+    if seulement_maj && !maj {
+        return Err("Cette appli n'est pas installée : il n'y a rien à mettre à jour.".into());
+    }
     let _verrou = maj.then(|| verrou(ident, true)).transpose()?;
 
     match &ancienne {
         Some((v, _)) => println!("{} {} → {}", f.nom, v.version, f.version),
         None => println!("{} {}\n{}", f.nom, f.version, f.resume),
     }
-    match &nom_auteur {
+    match &auteur {
         Some(a) => println!("Auteur : {a} (vérifié)"),
         None => {
             println!("ATTENTION, auteur inconnu. Sa clé : {}", arc.cle);
-            if ancienne.is_none() && !demande("Teraoctet ne connaît pas cet auteur. Installer quand même ?") {
+            if accord.is_none() && !maj && !demande("Teraoctet ne connaît pas cet auteur. Installer quand même ?") {
                 return Err("Installation annulée.".into());
             }
         }
@@ -174,9 +196,12 @@ fn prepare(chemin: &Path, seulement_maj: bool, applis: &Path, neuf: &Path) -> R<
     let avant = ancienne.map(|(_, n)| n).unwrap_or_default();
     let mut n = Note { cle: arc.cle.clone(), demandees: f.permissions.clone(), accordees: vec![] };
     for p in &f.permissions {
-        // Une permission deja demandee garde sa reponse.
-        let deja = avant.demandees.contains(p);
-        if (deja && avant.accordees.contains(p)) || (!deja && demande(&format!("{}. Autoriser ?", phrase(p).unwrap_or_default()))) {
+        let oui = match accord {
+            Some((_, permissions)) => permissions.contains(&p.as_str()),
+            None if avant.demandees.contains(p) => avant.accordees.contains(p), // une permission deja demandee garde sa reponse
+            None => demande(&format!("{}. Autoriser ?", phrase(p).unwrap_or_default())),
+        };
+        if oui {
             n.accordees.push(p.clone());
         }
     }
@@ -312,15 +337,80 @@ pub fn desinstalle(ident: &str) -> R<()> {
     Ok(())
 }
 
-pub fn liste() -> R<()> {
-    let Ok(d) = fs::read_dir(racine()?.join("applis")) else { return Ok(()) };
+fn toutes() -> R<Vec<(PathBuf, Fiche, Note)>> {
+    let Ok(d) = fs::read_dir(racine()?.join("applis")) else { return Ok(vec![]) };
     let mut l: Vec<PathBuf> = d.filter_map(|e| Some(e.ok()?.path())).filter(|p| !p.ends_with(".neuf")).collect();
     l.sort();
-    for p in l {
-        match lis_installee(&p) {
-            Ok((f, n)) => println!("{}\t{}\t{}\t{}", f.identifiant, f.version, f.nom, n.accordees.join(",")),
-            Err(e) => eprintln!("{} : {e}", p.display()),
+    let lis = |p: PathBuf| match lis_installee(&p) {
+        Ok((f, n)) => Some((p, f, n)),
+        Err(e) => {
+            eprintln!("{} : {e}", p.display());
+            None
         }
+    };
+    Ok(l.into_iter().filter_map(lis).collect())
+}
+
+pub fn liste() -> R<()> {
+    for (_, f, n) in toutes()? {
+        println!("{}\t{}\t{}\t{}", f.identifiant, f.version, f.nom, n.accordees.join(","));
     }
+    Ok(())
+}
+
+// --- Pour la Boutique, en TOML ---
+
+#[derive(Serialize)]
+struct Vue {
+    identifiant: String,
+    nom: String,
+    version: String,
+    resume: String,
+    /// Vide : inconnu de Teraoctet.
+    auteur: String,
+    /// La version deja installee. Vide : aucune.
+    installee: String,
+    /// A redonner a « installe --accord » : l'accord ne vaut que pour ce fichier-la.
+    sceau: String,
+    /// Le chemin de l'image d'une appli installee ; celle d'un fichier, en hexadecimal.
+    icone: String,
+    permission: Vec<Permission>,
+}
+
+#[derive(Serialize)]
+struct Permission {
+    cle: String,
+    phrase: String,
+    accordee: bool,
+    /// Pas encore demandee par la version installee.
+    nouvelle: bool,
+}
+
+#[derive(Serialize)]
+struct Vues {
+    appli: Vec<Vue>,
+}
+
+fn vue(f: Fiche, n: &Note, auteur: Option<String>, installee: String, sceau: String, icone: String) -> Vue {
+    let permission = f.permissions.into_iter().map(|p| Permission { phrase: phrase(&p).unwrap_or_default(), accordee: n.accordees.contains(&p), nouvelle: !n.demandees.contains(&p), cle: p }).collect();
+    Vue { identifiant: f.identifiant, nom: f.nom, version: f.version, resume: f.resume, auteur: auteur.unwrap_or_default(), installee, sceau, icone, permission }
+}
+
+/// Un fichier .arc avant de l'installer : tout est deja verifie, une appli refusee l'est ici.
+pub fn examine(chemin: &Path) -> R<()> {
+    let c = controle(chemin)?;
+    let (avant, note) = c.ancienne.map(|(v, n)| (v.version, n)).unwrap_or_default();
+    let icone = c.icone.iter().map(|o| format!("{o:02x}")).collect();
+    print!("{}", toml::to_string(&vue(c.f, &note, c.auteur, avant, c.arc.sceau.clone(), icone)).map_err(dit("Fiche"))?);
+    Ok(())
+}
+
+pub fn installees() -> R<()> {
+    let mut appli = vec![];
+    for (p, f, n) in toutes()? {
+        let (icone, v) = (p.join("icone.png").display().to_string(), f.version.clone());
+        appli.push(vue(f, &n, auteur(&n.cle).ok().flatten(), v, String::new(), icone));
+    }
+    print!("{}", toml::to_string(&Vues { appli }).map_err(dit("Liste"))?);
     Ok(())
 }

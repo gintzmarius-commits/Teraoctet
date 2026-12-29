@@ -8,6 +8,7 @@ mod doigt;
 mod entree;
 mod etat;
 mod notifs;
+mod pause;
 mod protocole;
 mod reglages;
 mod seul;
