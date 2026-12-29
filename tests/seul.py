@@ -58,9 +58,9 @@ exige("faux materiel", vm.sh(FAUX, 120), "successfully activated")
 time.sleep(2); vm.capture("d0-capsule")
 bouton = lambda bas: vm.qmp("input-send-event", events=[{"type": "btn", "data": {"down": bas, "button": "left"}}])
 vm.souris(1870, 16); time.sleep(.5); bouton(True); vm.film("d1-ouvre", 24, 4); bouton(False); vm.souris(1200, 700); time.sleep(1); vm.capture("d1-panneau")
-vm.clic(1740, 214); time.sleep(1)
+vm.clic(1740, 284); time.sleep(1)
 exige("volume a la souris", vm.user(VOLUME), "Volume: 0.5")
-vm.clic(1566, 214); time.sleep(1); vm.capture("d2-muet")
+vm.clic(1566, 284); time.sleep(1); vm.capture("d2-muet")
 exige("couper le son", vm.user(VOLUME), "[MUTED]")
 vm.touches("volumeup"); time.sleep(1)
 exige("la touche + remet le son", vm.user(VOLUME), "Volume: 0.55")
@@ -74,7 +74,43 @@ exige("la touche -", vm.user(VOLUME), "Volume: 0.50")
 vm.sh("echo 9 > /tmp/bat/BAT0/capacity; udevadm trigger -s net"); vm.user("gsettings set org.gnome.desktop.interface color-scheme prefer-dark")
 time.sleep(1); vm.clic(1870, 16); time.sleep(2); vm.capture("d6-sombre")
 vm.user("gsettings set org.gnome.desktop.interface color-scheme default"); time.sleep(3)
-vm.clic(1840, 90); time.sleep(9); vm.capture("d7-parametres"); vm.clic(47, 61); time.sleep(1)
+vm.clic(1840, 160); time.sleep(9); vm.capture("d7-parametres"); vm.clic(47, 61); time.sleep(1)
+# Les notifications : la banniere, son bouton, la liste, le silence.
+DIT = "gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications."
+
+
+def dit(titre, corps="", actions="[]", appli="org.teraoctet.Photos", plus=""):
+    options = "{'desktop-entry': <'%s'>%s}" % (appli, plus)
+    return vm.user(DIT + f"""Notify Essai 0 '' '{titre}' '{corps}' "{actions}" "{options}" -- -1""")
+
+
+def banniere(nom):
+    vm.capture(nom)
+    return f"banniere {min(Image.open(SORTIE / f'{nom}.png').convert('RGB').getpixel((1700, 48))) > 235}"
+
+
+exige("c'est nous qui affichons", vm.user(DIT + "GetServerInformation"), "Teraoctet")
+vm.lancer("--unit=ecoute sh -c 'gdbus monitor --session --dest org.freedesktop.Notifications > /tmp/ecoute'"); time.sleep(2)
+vm.lancer(f"""sh -c 'sleep 2; {DIT}Notify Essai 0 "" "Import terminé" "128 photos de ton téléphone ont été rangées dans ta bibliothèque." "[\\"voir\\", \\"Voir les photos\\", \\"tard\\", \\"Plus tard\\"]" "{{\\"desktop-entry\\": <\\"org.teraoctet.Photos\\">}}" -- -1'""")
+vm.film("n1-arrive", 24, 5); exige("une banniere arrive", banniere("n1-banniere"), "banniere True")
+vm.clic(1675, 139); time.sleep(1)
+exige("son bouton repond a l'appli", vm.sh("cat /tmp/ecoute") + banniere("n2-repondu"), "ActionInvoked"); exige("puis elle s'en va", banniere("n2-repondu"), "banniere False")
+exige("elle rend un numero", dit("Sauvegarde finie", "Tout est à jour"), "uint32"); time.sleep(1); exige("deuxieme banniere", banniere("n3-courte"), "banniere True")
+vm.souris(1200, 700); time.sleep(6); exige("elle part toute seule", banniere("n3-partie"), "banniere False")
+dit("Un titre vraiment très long pour voir comment il se coupe au bord", "Et un texte <b>sans fin</b> " + "qui continue encore " * 20, appli="inconnue"); time.sleep(1); vm.capture("n4-longue")
+vm.souris(1600, 90); time.sleep(.3); bouton(True)
+for x in range(1600, 1760, 16):
+    vm.souris(x, 90); time.sleep(.02)
+vm.capture("n5-poussee"); bouton(False); time.sleep(1); exige("poussee, elle part", banniere("n5-partie"), "banniere False")
+vm.clic(1870, 16); time.sleep(1); vm.capture("n6-liste")
+vm.clic(1750, 90); time.sleep(1); vm.capture("n7-silence"); exige("silence", vm.user("gsettings get org.gnome.desktop.notifications show-banners"), "false"); vm.touches("esc"); time.sleep(1)
+dit("En silence", "Je ne me montre pas"); time.sleep(1); exige("en silence, rien ne s'affiche", banniere("n8-silence"), "banniere False")
+dit("Urgent", "Batterie presque vide", plus=", 'urgency': <byte 2>"); time.sleep(1); exige("sauf si c'est urgent", banniere("n8-urgent"), "banniere True")
+vm.clic(1870, 16); time.sleep(1); vm.clic(1750, 90); time.sleep(1); vm.capture("n9-liste-pleine")
+vm.clic(1860, 380); time.sleep(1); vm.capture("n9-effacee"); vm.touches("esc"); time.sleep(1)
+dit("Photos t'attend", "Clique pour ouvrir"); time.sleep(1); vm.clic(1700, 60); time.sleep(8); vm.capture("n10-ouvre-photos")
+exige("cliquer ouvre l'appli", vm.sh("pgrep -af photos.py"), "photos"); vm.clic(47, 61); time.sleep(1); vm.capture("n10-fin")
+note("ce que les applis ont entendu", vm.sh("cat /tmp/ecoute; pkill gdbus"))
 exige("repos, apres les reglages rapides", vm.sh(REPOS, 60), "CPU-REPOS")
 vm.sh("umount /sys/class/power_supply /sys/class/backlight; modprobe -r mac80211_hwsim");
 
@@ -143,7 +179,7 @@ i = next(i for i, v in enumerate(bas) if v < 235)  # la demi-ligne du bord laiss
 exige("pas de trait sombre au bas d'une fenetre", f"bord {bas[i]}, dessous {bas[i + 1]}, melange {bas[i] > 123 + .3 * bas[i + 1]}", "melange True")
 note("journal du 12 pouces", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -40"))
 doigt(1490, 16); time.sleep(1.5); vm.capture("c8-rapides")
-doigt(1300, 150, (1450, 150)); time.sleep(1); vm.capture("c8-curseur"); doigt(500, 500); time.sleep(1)
+doigt(1300, 226, (1450, 226)); time.sleep(1); vm.capture("c8-curseur"); doigt(500, 500); time.sleep(1)
 doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 vm.fin()

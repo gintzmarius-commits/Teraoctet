@@ -14,7 +14,7 @@ use smithay::{
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
     input::{pointer::{CursorImageStatus, CursorImageSurfaceData}, Seat, SeatState},
     reexports::{
-        calloop::{generic::Generic, EventLoop, Interest, LoopSignal, Mode, PostAction},
+        calloop::{generic::Generic, EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction},
         wayland_protocols::xdg::shell::server::xdg_toplevel::State,
         wayland_server::{
             backend::{ClientData, ClientId, DisconnectReason},
@@ -117,6 +117,7 @@ pub struct Bureau {
     pub display_handle: DisplayHandle,
     pub space: Space<Window>,
     pub loop_signal: LoopSignal,
+    pub boucle: LoopHandle<'static, Bureau>,
     pub compositor_state: CompositorState,
     pub xdg_shell_state: XdgShellState,
     pub shm_state: ShmState,
@@ -153,7 +154,7 @@ pub struct Bureau {
 }
 
 impl Bureau {
-    pub fn new(boucle: &mut EventLoop<Self>, display: Display<Self>) -> Self {
+    pub fn new(boucle: &mut EventLoop<'static, Self>, display: Display<Self>) -> Self {
         let dh = display.handle();
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "bureau");
@@ -167,6 +168,7 @@ impl Bureau {
             prise: Self::ecoute(display, boucle),
             space: Space::default(),
             loop_signal: boucle.get_signal(),
+            boucle: boucle.handle(),
             compositor_state: CompositorState::new::<Self>(&dh),
             xdg_shell_state: XdgShellState::new::<Self>(&dh),
             shm_state: ShmState::new::<Self>(&dh, vec![]),
@@ -196,7 +198,7 @@ impl Bureau {
         }
     }
 
-    fn ecoute(display: Display<Self>, boucle: &mut EventLoop<Self>) -> OsString {
+    fn ecoute(display: Display<Self>, boucle: &mut EventLoop<'static, Self>) -> OsString {
         let prise = ListeningSocketSource::new_auto().expect("aucune prise Wayland libre");
         let nom = prise.socket_name().to_os_string();
         let poignee = boucle.handle();
@@ -417,7 +419,22 @@ impl Bureau {
     pub fn parametres(&mut self, page: &str) {
         self.lance(&format!("teraoctet-parametres {page}"));
         let k = self.dock.trouve("org.teraoctet.Parametres");
-        let Some(i) = self.fens.iter().rposition(|f| f.icone == k && f.etat != Etat::Attend) else { return };
+        if let Some(i) = self.fens.iter().rposition(|f| f.icone == k && f.etat != Etat::Attend) {
+            self.montre(i);
+        }
+    }
+
+    /// La dernière fenêtre de cette appli passe devant. Dit s'il y en a une.
+    pub fn montre_appli(&mut self, id: &str) -> bool {
+        let sienne = |f: &Fen| {
+            let nom = f.window.toplevel().and_then(|t| with_states(t.wl_surface(), |e| e.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().app_id.clone())));
+            f.etat != Etat::Attend && nom.as_deref() == Some(id)
+        };
+        let i = self.fens.iter().rposition(sienne);
+        i.map(|i| self.montre(i)).is_some()
+    }
+
+    fn montre(&mut self, i: usize) {
         if self.fens[i].etat == Etat::Cachee || self.fens[i].vol.as_ref().is_some_and(Vol::rentre) {
             self.ressort(i);
         } else {

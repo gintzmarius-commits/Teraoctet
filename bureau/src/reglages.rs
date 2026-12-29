@@ -21,19 +21,20 @@ use crate::{
     dessin::{xml, Dessin, Morceau, Pinceau, Tuile},
     dock::c,
     etat::Bureau,
+    notifs::{icone, tient, Notifs},
 };
 
-type Cadre = Rectangle<f64, Logical>;
+pub type Cadre = Rectangle<f64, Logical>;
 
 // Les mêmes mesures que le panneau actuel (feuille.css).
-const LARGE: f64 = 372.0;
+pub const LARGE: f64 = 372.0;
 const BORD: f64 = 18.0;
 const TUILE: f64 = 60.0;
 const ECART: f64 = 10.0;
 const BARRE: f64 = 44.0;
 /// L'icône d'un curseur, et l'espace qui la suit.
 const SIGNE: f64 = 32.0;
-const BLEU: u32 = 0x1b66f5;
+pub const BLEU: u32 = 0x1b66f5;
 /// En dessous, l'écran serait noir.
 const LUEUR: f64 = 0.05;
 
@@ -42,6 +43,7 @@ const WIFI: &str = "M3 9.5a13 13 0 0 1 18 0M6.2 13a8.5 8.5 0 0 1 11.6 0M9.5 16.5
 const FIL: &str = "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17";
 const BLUETOOTH: &str = "M7 8l10 8-5 4V4l5 4L7 16";
 const REGLAGES: &str = "M4 7.500h9M17.500 7.500H20M4 16.500h2.500M11 16.500h9M15.250 5.250a2.250 2.250 0 1 0 0 4.500 2.250 2.250 0 0 0 0-4.500zM8.750 14.250a2.250 2.250 0 1 0 0 4.500 2.250 2.250 0 0 0 0-4.500z";
+const SILENCE: &str = "M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4M4 4l16 16";
 const SOLEIL: &str = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1 1M17.400 17.400l1 1M18.400 5.600l-1 1M6.600 17.400l-1 1";
 const SON: &str = "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11";
 const MUET: &str = "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5";
@@ -67,6 +69,8 @@ struct Valeurs {
     /// Le pourcentage, et si le PC est branché.
     batterie: Option<(u8, bool)>,
     sombre: bool,
+    /// « Silence » : les notifications vont dans la liste sans s'afficher.
+    silence: bool,
 }
 
 enum Ordre {
@@ -78,6 +82,7 @@ enum Ordre {
     Regle(Quoi, f64),
     Pas(Quoi, f64),
     Muet,
+    Silence(bool),
 }
 
 impl Ordre {
@@ -149,6 +154,7 @@ impl Valeurs {
 
     fn services(&mut self) {
         self.nom = reseau(&dit("nmcli", &["-t", "-f", "TYPE,STATE,CONNECTION", "device"]));
+        self.silence = dit("gsettings", &["get", "org.gnome.desktop.notifications", "show-banners"]).contains("false");
         self.sombre = dit("gsettings", &["get", "org.gnome.desktop.interface", "color-scheme"]).contains("dark");
         self.ecoute();
     }
@@ -222,6 +228,10 @@ fn travaille(ordres: mpsc::Receiver<Ordre>, retour: channel::Sender<Valeurs>) {
                         v.regle(quoi, x + pas);
                     }
                 }
+                Ordre::Silence(oui) => {
+                    dit("gsettings", &["set", "org.gnome.desktop.notifications", "show-banners", if oui { "false" } else { "true" }]);
+                    v.silence = oui;
+                }
                 Ordre::Muet => {
                     dit("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
                     v.ecoute();
@@ -256,17 +266,23 @@ fn annonces(famille: i32, groupes: u32) -> std::io::Result<OwnedFd> {
 enum Genre {
     Reseau,
     Bluetooth,
+    Silence,
     Parametres,
 }
 
 /// Ce que la souris ou le doigt tient.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 enum Appui {
     Rien,
     Muet,
     Curseur(Quoi),
     /// Une tuile, et si c'est son rond : lui allume ou éteint, le reste ouvre la page.
     Tuile(Genre, bool),
+    /// Une notification de la liste, ou toutes.
+    Rangee(u32),
+    Efface,
+    /// La bannière : d'où le doigt est parti, et ce qu'il fera s'il ne glisse pas.
+    Banniere(Point<f64, Logical>, u32, String),
 }
 
 struct Plan {
@@ -274,18 +290,22 @@ struct Plan {
     tuiles: Vec<(Genre, Cadre)>,
     /// L'icône et la barre, ensemble.
     curseurs: Vec<(Quoi, Cadre)>,
+    /// La ligne « Notifications », puis les rangées.
+    entete: Cadre,
+    rangees: Vec<(u32, Cadre)>,
 }
 
-struct Couleurs {
-    blanc: u32,
-    encre: u32,
-    encre2: u32,
-    creux: u32,
-    creux2: u32,
-    puce: u32,
+pub struct Couleurs {
+    pub blanc: u32,
+    pub encre: u32,
+    pub encre2: u32,
+    pub creux: u32,
+    pub creux2: u32,
+    pub puce: u32,
 }
 
 pub struct Rapides {
+    pub notifs: Notifs,
     v: Valeurs,
     ordres: mpsc::Sender<Ordre>,
     ouvre: Ressort,
@@ -302,12 +322,22 @@ pub struct Rapides {
     son: Option<Dessin>,
 }
 
-fn cadre(x: f64, y: f64, l: f64, h: f64) -> Cadre {
+pub fn cadre(x: f64, y: f64, l: f64, h: f64) -> Cadre {
     Rectangle::new((x, y).into(), (l, h).into())
 }
 
-fn trait_(d: &str, x: f64, y: f64, cote: f64, couleur: &str, opacite: f64) -> String {
+pub fn hex(c: u32) -> String {
+    format!("#{c:06x}")
+}
+
+pub fn trait_(d: &str, x: f64, y: f64, cote: f64, couleur: &str, opacite: f64) -> String {
     format!(r#"<path transform="translate({x} {y}) scale({})" d="{d}" fill="none" stroke="{couleur}" stroke-opacity="{opacite}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"#, cote / 24.0)
+}
+
+/// Un panneau qui sort de la capsule : où va chaque morceau, l'échelle et la transparence.
+fn sort(z: Cadre, v: f64) -> (impl Fn(Cadre) -> Cadre, f64, f64) {
+    let (e, x, y) = (0.7 + 0.3 * v, z.loc.x + z.size.w * 0.88, z.loc.y);
+    (move |q: Cadre| cadre(x + (q.loc.x - x) * e, y + (q.loc.y - y) * e - 26.0 * (1.0 - v), q.size.w * e, q.size.h * e), e, lisse(v, 0.0, 0.55))
 }
 
 fn coupe(mots: &str, n: usize) -> String {
@@ -315,7 +345,7 @@ fn coupe(mots: &str, n: usize) -> String {
 }
 
 impl Rapides {
-    pub fn new(boucle: &LoopHandle<Bureau>) -> Self {
+    pub fn new(boucle: &LoopHandle<'static, Bureau>) -> Self {
         let (ordres, recus) = mpsc::channel();
         let (retour, retours) = channel::channel();
         std::thread::spawn(move || travaille(recus, retour));
@@ -343,6 +373,7 @@ impl Rapides {
             }
         }
         Self {
+            notifs: Notifs::new(boucle),
             v: Valeurs::default(),
             ordres,
             ouvre: Ressort::new(0.0),
@@ -364,7 +395,7 @@ impl Rapides {
 
     fn recois(&mut self, mut v: Valeurs) -> bool {
         // Pendant qu'on tient un curseur, c'est le doigt qui a raison.
-        match self.appui {
+        match &self.appui {
             Some(Appui::Curseur(Quoi::Son)) => (v.son, v.muet) = (self.v.son, self.v.muet),
             Some(Appui::Curseur(Quoi::Lumiere)) => v.lumiere = self.v.lumiere,
             _ => {}
@@ -379,6 +410,21 @@ impl Rapides {
 
     fn oublie(&mut self) {
         (self.signes, self.panneau, self.soleil, self.son) = (None, None, None, None);
+        if let Some(b) = &mut self.notifs.banniere {
+            b.dessin = None;
+        }
+    }
+
+    pub fn oublie_panneau(&mut self) {
+        self.panneau = None;
+    }
+
+    pub fn silence(&self) -> bool {
+        self.v.silence
+    }
+
+    pub fn tient_banniere(&self) -> bool {
+        matches!(self.appui, Some(Appui::Banniere(..)))
     }
 
     pub fn ouvert(&self) -> bool {
@@ -389,6 +435,7 @@ impl Rapides {
         self.ouvre.va(oui as u8 as f64, if oui { OUVRE } else { ACCUEIL });
         self.dis(Ordre::Ouvert(oui));
         self.reste = 0.0;
+        self.notifs.range();
     }
 
     fn valeur(&self, quoi: Quoi) -> Option<f64> {
@@ -436,7 +483,7 @@ impl Rapides {
         if self.vu.but != vu as u8 as f64 {
             self.vu.va(vu as u8 as f64, UI);
         }
-        self.tenue.is_some() | vu | self.vu.avance(dt, 0.004) | self.ouvre.avance(dt, 0.002)
+        self.tenue.is_some() | vu | self.vu.avance(dt, 0.004) | self.ouvre.avance(dt, 0.002) | self.notifs.avance(dt)
     }
 
     fn couleurs(&self) -> Couleurs {
@@ -451,7 +498,7 @@ impl Rapides {
     fn plan(&self, ecran: Size<i32, Logical>) -> Plan {
         let (x, y, dedans) = (ecran.w as f64 - 10.0 - LARGE, 42.0, LARGE - 2.0 * BORD);
         let v = &self.v;
-        let genres: Vec<Genre> = [(Genre::Reseau, v.wifi.is_some() || v.fil), (Genre::Bluetooth, v.bluetooth.is_some()), (Genre::Parametres, true)].into_iter().filter(|g| g.1).map(|g| g.0).collect();
+        let genres: Vec<Genre> = [(Genre::Reseau, v.wifi.is_some() || v.fil), (Genre::Bluetooth, v.bluetooth.is_some()), (Genre::Silence, true), (Genre::Parametres, true)].into_iter().filter(|g| g.1).map(|g| g.0).collect();
         let n = genres.len();
         let demi = (dedans - ECART) / 2.0;
         let place = |(i, g): (usize, Genre)| {
@@ -468,7 +515,16 @@ impl Rapides {
                 bas += 14.0 + BARRE;
             }
         }
-        Plan { panneau: cadre(x, y, LARGE, bas + BORD - y), tuiles, curseurs }
+        let entete = cadre(x + BORD, bas + 14.0, dedans, 36.0);
+        bas += 50.0;
+        // Les dernières, autant que l'écran en montre.
+        let combien = ((ecran.h as f64 - 130.0 - bas) / 68.0).clamp(1.0, 4.0) as usize;
+        let mut rangees = Vec::new();
+        for a in self.notifs.liste.iter().rev().take(combien) {
+            rangees.push((a.id, cadre(x + BORD, bas + 4.0, dedans, 60.0)));
+            bas += 68.0;
+        }
+        Plan { panneau: cadre(x, y, LARGE, bas + if rangees.is_empty() { 6.0 } else { BORD - 4.0 } - y), tuiles, curseurs, entete, rangees }
     }
 
     fn svg_signes(&self) -> (String, u32) {
@@ -499,9 +555,8 @@ impl Rapides {
         (format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="24">{s}</svg>"#), l)
     }
 
-    fn svg_panneau(&self, plan: &Plan) -> String {
+    fn svg_panneau(&self, p: &Pinceau, plan: &Plan) -> String {
         let (k, v) = (self.couleurs(), &self.v);
-        let hex = |c: u32| format!("#{c:06x}");
         let mut s = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}">"#, plan.panneau.size.w, plan.panneau.size.h);
         for (genre, z) in &plan.tuiles {
             let coin = z.loc - plan.panneau.loc;
@@ -518,9 +573,10 @@ impl Rapides {
                     (WIFI, "Wi-Fi", detail, v.wifi == Some(true))
                 }
                 Genre::Bluetooth => (BLUETOOTH, "Bluetooth", (if v.bluetooth == Some(true) { "Activé" } else { "Désactivé" }).to_string(), v.bluetooth == Some(true)),
+                Genre::Silence => (SILENCE, "Silence", String::new(), v.silence),
                 Genre::Parametres => (REGLAGES, "Paramètres", String::new(), false),
             };
-            let appuyee = matches!(self.appui, Some(Appui::Tuile(g, _)) if g == *genre);
+            let appuyee = matches!(&self.appui, Some(Appui::Tuile(g, _)) if g == genre);
             let _ = write!(
                 s,
                 r#"<rect x="{}" y="{}" width="{}" height="{TUILE}" rx="30" fill="{}"/><circle cx="{}" cy="{}" r="21" fill="{}"/>"#,
@@ -542,6 +598,33 @@ impl Rapides {
                 ligne(&mut s, 43.0, 12, 400, k.encre2, &coupe(&detail, if z.size.w > 200.0 { 40 } else { 15 }));
             }
         }
+        let e = plan.entete.loc - plan.panneau.loc;
+        let _ = write!(s, r#"<path d="M{} {}h{}" stroke="{}"/>"#, e.x, e.y + 0.5, plan.entete.size.w, hex(k.creux2));
+        let vide = plan.rangees.is_empty();
+        let _ = write!(s, r#"<text x="{}" y="{}" font-size="13" font-weight="600" fill="{}">{}</text>"#, e.x + 4.0, e.y + 25.0, hex(k.encre2), if vide { "Aucune notification" } else { "Notifications" });
+        if !vide {
+            let _ = write!(s, r#"<text x="{}" y="{}" text-anchor="end" font-size="13" font-weight="600" fill="{}">Tout effacer</text>"#, e.x + plan.entete.size.w - 4.0, e.y + 25.0, if self.v.sombre { "#7fb0ff".into() } else { hex(BLEU) });
+        }
+        for (id, z) in &plan.rangees {
+            let Some(a) = self.notifs.liste.iter().find(|a| a.id == *id) else { continue };
+            let q = z.loc - plan.panneau.loc;
+            let fond = if matches!(self.appui, Some(Appui::Rangee(i)) if i == *id) { k.creux2 } else { k.creux };
+            let large = z.size.w - 80.0;
+            let corps = tient(p, &a.corps, 12, 400, large);
+            let _ = write!(s, r#"<rect x="{}" y="{}" width="{}" height="60" rx="22" fill="{}"/>"#, q.x, q.y, z.size.w, hex(fond));
+            s += &icone(a, q.x + 12.0, q.y + 11.0, 38.0, &k);
+            let _ = write!(
+                s,
+                r#"<text x="{0}" y="{1}" font-size="14" font-weight="600" fill="{2}">{3}</text><text x="{0}" y="{4}" font-size="12" fill="{5}">{6}</text>"#,
+                q.x + 62.0,
+                q.y + if corps.is_empty() { 35.0 } else { 27.0 },
+                hex(k.encre),
+                xml(&tient(p, &a.titre, 14, 600, large)),
+                q.y + 43.0,
+                hex(k.encre2),
+                xml(&corps),
+            );
+        }
         s + "</svg>"
     }
 
@@ -553,10 +636,12 @@ impl Rapides {
         }
         if (self.ouvre.v > 0.0 || self.ouvert()) && self.panneau.is_none() {
             let plan = self.plan(ecran);
-            self.panneau = p.svg(r, self.svg_panneau(&plan).as_bytes(), (plan.panneau.size.w as u32, plan.panneau.size.h as u32));
+            self.panneau = p.svg(r, self.svg_panneau(p, &plan).as_bytes(), (plan.panneau.size.w as u32, plan.panneau.size.h as u32));
         }
+        let k = self.couleurs();
+        self.notifs.prepare(&k, p, r);
         if self.son.is_none() {
-            let encre = format!("#{:06x}", self.couleurs().encre2);
+            let encre = hex(k.encre2);
             let icone = |d| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">{}</svg>"#, trait_(d, 0.0, 0.0, 20.0, &encre, 1.0));
             self.soleil = p.svg(r, icone(SOLEIL).as_bytes(), (20, 20));
             self.son = p.svg(r, icone(if self.v.muet { MUET } else { SON }).as_bytes(), (20, 20));
@@ -596,10 +681,14 @@ impl Bureau {
 
     /// L'endroit est à nous : l'appli dessous ne voit pas la souris.
     pub fn rapides_sous(&self, pos: Point<f64, Logical>) -> bool {
-        self.rapides.appui.is_some() || self.capsule().is_some_and(|z| z.contains(pos)) || self.rapides.ouvert() && self.rapides.plan(self.ecran).panneau.contains(pos)
+        self.rapides.appui.is_some() || self.zone_banniere().is_some_and(|z| z.contains(pos)) || self.capsule().is_some_and(|z| z.contains(pos)) || self.rapides.ouvert() && self.rapides.plan(self.ecran).panneau.contains(pos)
     }
 
     pub fn rapides_appuie(&mut self, pos: Point<f64, Logical>) -> bool {
+        if let Some((id, cle)) = self.action_banniere(pos) {
+            self.rapides.appui = Some(Appui::Banniere(pos, id, cle));
+            return true;
+        }
         let (dessus, ouvert) = (self.capsule().is_some_and(|z| z.contains(pos)), self.rapides.ouvert());
         if !dessus && !ouvert {
             return false;
@@ -613,6 +702,11 @@ impl Bureau {
         } else if let Some((genre, z)) = plan.tuiles.iter().find(|(_, z)| z.contains(pos)) {
             appui = Appui::Tuile(*genre, pos.x < z.loc.x + 56.0);
             self.rapides.panneau = None;
+        } else if let Some((id, _)) = plan.rangees.iter().find(|(_, z)| z.contains(pos)) {
+            appui = Appui::Rangee(*id);
+            self.rapides.panneau = None;
+        } else if !plan.rangees.is_empty() && plan.entete.contains(pos) && pos.x > plan.entete.loc.x + plan.entete.size.w - 110.0 {
+            appui = Appui::Efface;
         }
         self.rapides.appui = Some(appui);
         self.rapides_glisse(pos);
@@ -621,6 +715,14 @@ impl Bureau {
 
     /// Le curseur suit la souris ou le doigt.
     pub fn rapides_glisse(&mut self, pos: Point<f64, Logical>) {
+        if let Some(Appui::Banniere(depart, ..)) = &self.rapides.appui {
+            let dx = (pos.x - depart.x).max(0.0);
+            if let Some(b) = &mut self.rapides.notifs.banniere {
+                b.x.v = dx;
+                self.sale = true;
+            }
+            return;
+        }
         let Some(Appui::Curseur(quoi)) = self.rapides.appui else { return };
         let Some((_, z)) = self.rapides.plan(self.ecran).curseurs.into_iter().find(|(q, _)| *q == quoi) else { return };
         let v = ((pos.x - z.loc.x - SIGNE - BARRE / 2.0) / (z.size.w - SIGNE - BARRE)).clamp(0.0, 1.0);
@@ -643,6 +745,34 @@ impl Bureau {
         match appui {
             Appui::Rien | Appui::Curseur(_) => {}
             Appui::Muet => r.dis(Ordre::Muet),
+            Appui::Rangee(id) => {
+                r.panneau = None;
+                if r.plan(self.ecran).rangees.iter().any(|(i, z)| *i == id && z.contains(pos)) {
+                    r.ouvre(false);
+                    self.repond(id, "default");
+                }
+            }
+            Appui::Efface => {
+                r.panneau = None;
+                let toutes: Vec<u32> = r.notifs.liste.iter().map(|a| a.id).collect();
+                toutes.into_iter().for_each(|id| r.notifs.retire(id, 2));
+            }
+            Appui::Banniere(depart, id, cle) => {
+                let d = pos - depart;
+                if let Some(b) = r.notifs.banniere.as_mut().filter(|_| d.x.abs() + d.y.abs() > 12.0) {
+                    // Poussée vers la droite, elle part ; vers le haut, elle rentre dans la capsule ; sinon elle revient.
+                    if d.x > 80.0 {
+                        b.x.va(LARGE + 60.0, UI);
+                    } else {
+                        b.x.va(0.0, UI);
+                        if d.y < -24.0 {
+                            r.notifs.range();
+                        }
+                    }
+                } else {
+                    self.repond(id, &cle);
+                }
+            }
             Appui::Tuile(genre, rond) => {
                 r.panneau = None;
                 if !r.plan(self.ecran).tuiles.iter().any(|(g, z)| *g == genre && z.contains(pos)) {
@@ -658,9 +788,14 @@ impl Bureau {
                         r.v.bluetooth = Some(!oui);
                         r.dis(Ordre::Bluetooth(!oui));
                     }
+                    (Genre::Silence, ..) => {
+                        r.v.silence = !r.v.silence;
+                        r.dis(Ordre::Silence(r.v.silence));
+                    }
                     _ => {
                         r.ouvre(false);
                         match genre {
+                            Genre::Silence => {}
                             Genre::Reseau => self.parametres("reseau"),
                             Genre::Bluetooth => self.lance("gnome-control-center bluetooth"),
                             Genre::Parametres => self.parametres(""),
@@ -682,12 +817,19 @@ impl Bureau {
             r.curseur(p, r.montre, cadre(z.loc.x + 20.0, z.loc.y + 8.0, 292.0, BARRE), &|c| c, 1.0, alpha, m);
             r.fond(p, z, 30.0, alpha, m);
         }
+        if let Some((b, i)) = r.notifs.banniere.as_ref().and_then(|b| Some((b, b.dessin.as_ref()?))).filter(|(b, _)| b.vue.v > 0.004) {
+            let (v, z) = (b.vue.v, cadre(self.ecran.w as f64 - 10.0 - LARGE, 42.0, b.taille.w, b.taille.h));
+            let (t, e, alpha) = sort(z, v);
+            let mut q = t(z);
+            q.loc.x += b.x.v;
+            m.push(p.image(i, q.loc, q.size, alpha));
+            r.fond(p, q, 26.0 * e, alpha, m);
+        }
         if let Some(i) = r.panneau.as_ref().filter(|_| r.ouvre.v > 0.004) {
             // Il sort de la capsule, et il y retourne.
             let (plan, v) = (r.plan(self.ecran), r.ouvre.v);
-            let (z, e, alpha) = (plan.panneau, 0.7 + 0.3 * v, lisse(v, 0.0, 0.55));
-            let depart: Point<f64, Logical> = Point::from((z.loc.x + z.size.w * 0.88, z.loc.y));
-            let t = |q: Cadre| cadre(depart.x + (q.loc.x - depart.x) * e, depart.y + (q.loc.y - depart.y) * e - 26.0 * (1.0 - v), q.size.w * e, q.size.h * e);
+            let z = plan.panneau;
+            let (t, e, alpha) = sort(z, v);
             for (quoi, q) in &plan.curseurs {
                 r.curseur(p, *quoi, *q, &t, e, alpha, m);
             }

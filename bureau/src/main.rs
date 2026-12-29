@@ -1,11 +1,13 @@
 //! Le bureau de Teraoctet 5.0. Étape A : dans une fenêtre d'un autre bureau, pour l'essayer et le mesurer. Étape B : seul (`--seul`, voir seul.rs).
 mod anim;
+mod bus;
 mod deplace;
 mod dessin;
 mod dock;
 mod doigt;
 mod entree;
 mod etat;
+mod notifs;
 mod protocole;
 mod reglages;
 mod seul;

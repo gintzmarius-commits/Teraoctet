@@ -117,7 +117,7 @@ void main() {
 
 /// Un texte sans danger dans un SVG.
 pub fn xml(mots: &str) -> String {
-    mots.replace('&', "&amp;").replace('<', "&lt;")
+    mots.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
 }
 
 /// Une image déjà sur la carte graphique.
@@ -223,6 +223,12 @@ impl Pinceau {
     pub fn fond(&self, r: &mut GlesRenderer, chemin: &str, (l, h): (u32, u32)) -> Option<Dessin> {
         let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}"><image href="{chemin}" width="{l}" height="{h}" preserveAspectRatio="xMidYMid slice"/></svg>"#);
         self.svg(r, svg.as_bytes(), (l, h))
+    }
+
+    /// La largeur d'un texte, sans rien dessiner.
+    pub fn largeur(&self, mots: &str, corps: u32, graisse: u32) -> f64 {
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><text font-size="{corps}" font-weight="{graisse}">{}</text></svg>"#, xml(mots));
+        usvg::Tree::from_data(svg.as_bytes(), &self.options).map_or(0.0, |a| a.root().abs_bounding_box().width() as f64)
     }
 
     pub fn texte(&self, r: &mut GlesRenderer, mots: &str, corps: u32) -> Option<Dessin> {
