@@ -1,5 +1,6 @@
 #!/bin/sh
-# Ouvre le nouveau bureau, choisi a l'ecran de connexion. GNOME reste le bureau normal.
+# Ouvre le nouveau bureau. Quand il se ferme, meme sur une panne, la prochaine session est de nouveau celle de GNOME.
+busctl call org.freedesktop.Accounts "/org/freedesktop/Accounts/User$(id -u)" org.freedesktop.Accounts.User SetSession s gnome
 systemd-cat -t teraoctet-bureau /usr/bin/teraoctet-bureau --seul
 systemctl --user stop teraoctet.target
 systemctl --user unset-environment WAYLAND_DISPLAY
