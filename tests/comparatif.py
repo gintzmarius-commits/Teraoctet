@@ -15,7 +15,7 @@ subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "/tmp/c.qcow2", "10G"
 vm = VM("comparatif", disque="/tmp/c.qcow2", ram="8G", options=["-drive", "file=/tmp/banc.tar,format=raw,if=virtio,readonly=on"])
 vm.pret(); time.sleep(60)
 print(vm.sh("mkdir /run/banc; mount -o remount,exec /run; tar xf /dev/vdb -C /run/banc; chmod -R a+rX /run/banc; export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; "
-            "apt-get install -y -qq --no-install-recommends labwc qt6-wayland qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtquick "
+            "apt-get install -y -qq --no-install-recommends labwc gnome-clocks qt6-wayland qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtquick "
             "libseat1 libdisplay-info2 libinput10 2>&1 | tail -2; ls -l /run/banc", 600))
 r = {}
 
@@ -39,8 +39,11 @@ def mesure(genre, nom, cmd):
 
 
 print(vm.sh("for p in $(pgrep -x gnome-shell); do awk -v p=$p '/^Pss:/{print \"GNOME-SHELL\", p, $2/1024, \"Mo\"}' /proc/$p/smaps_rollup; done; free -m; grep -m1 'model name' /proc/cpuinfo"))
+mesure("appli", "Horloges de GNOME", "gnome-clocks")
+mesure("appli", "Horloges de GNOME, processeur", "env GSK_RENDERER=cairo gnome-clocks")
 mesure("appli", "GTK 4 en Python", "python3 /run/banc/gtk.py")
 mesure("appli", "GTK 4 en C", "/run/banc/gtk-c")
+mesure("appli", "GTK 4 en C, processeur", "env GSK_RENDERER=cairo /run/banc/gtk-c")
 mesure("appli", "Slint en Rust, processeur", "env SLINT_BACKEND=winit-software /run/banc/slint")
 mesure("appli", "Slint en Rust, carte graphique", "env SLINT_BACKEND=winit-femtovg /run/banc/slint")
 mesure("appli", "iced en Rust", "/run/banc/iced")

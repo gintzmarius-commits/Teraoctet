@@ -1,5 +1,5 @@
 """Dans la machine virtuelle, en root. Temps jusqu'a la premiere image, puis RAM : python3 sonde.py appli|bureau NOM -- commande"""
-import glob, json, os, re, statistics, subprocess, sys, time
+import glob, json, os, re, statistics, subprocess, sys, threading, time
 
 ENV = ["runuser", "-u", "user", "--", "env", "XDG_RUNTIME_DIR=/run/user/1000", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", "LANG=fr_FR.UTF-8"]
 CHAMPS = ("Pss", "Private_Clean", "Private_Dirty")
@@ -42,11 +42,8 @@ def lance(cmd, ecran="wayland-0", froid=False, attente=8):
         elif pose and re.search(rb"-> wl_surface[@#]\d+\.commit\(", l):
             t = round((time.monotonic() - t0) * 1000)
             break
-    os.set_blocking(p.stderr.fileno(), False)
-    fin = time.monotonic() + attente
-    while time.monotonic() < fin:  # vider le tuyau, sinon l'appli se bloque
-        p.stderr.read()
-        time.sleep(.1)
+    threading.Thread(target=lambda: [None for _ in p.stderr], daemon=True).start()  # vider le tuyau jusqu'au bout, sinon l'appli se bloque
+    time.sleep(attente)
     return p, t
 
 
