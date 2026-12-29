@@ -1,27 +1,31 @@
-name: Fabriquer l'outil arc
+name: Fabriquer arc.exe
 
+# L'outil pour creer sa cle et signer ses applis sous Windows. Celui de Teraoctet est fabrique avec l'ISO.
 on:
   workflow_dispatch:
   push:
     branches: ["4.6"]
-    paths: ["arc/**", "outils/arc.sh", ".github/workflows/arc.yml"]
+    paths: ["arc/**", ".github/workflows/arc.yml"]
 
 jobs:
-  outil:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+        working-directory: arc
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static # rien a installer en plus sur le PC
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arc-windows
+          path: arc/target/release/arc.exe
+          retention-days: 7
+          if-no-files-found: error
+  linux:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Compiler dans Debian trixie
-        run: |
-          docker run --rm -v "$PWD:/build" -w /build debian:trixie sh -c \
-            "apt-get update -qq && apt-get install -y -qq --no-install-recommends cargo ca-certificates >/dev/null && { [ -f arc/Cargo.lock ] || cargo generate-lockfile --manifest-path arc/Cargo.toml; } && sh outils/arc.sh windows"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: arc
-          path: |
-            arc/Cargo.lock
-            arc/target/release/arc
-            arc/target/x86_64-pc-windows-gnu/release/arc.exe
-          retention-days: 7
+      - run: docker run --rm -v "$PWD:/build" -w /build debian:trixie sh -c "apt-get update -qq && sh outils/arc.sh"
