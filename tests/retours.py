@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Les retours d'essai sur un vrai PC (4.6) : le dock qui accueille les fenetres, et l'installation sur une cle USB.
 
-retours.py [dock] [disques] : sans argument, tout."""
+retours.py ISO MONTAGE CAPTURES [dock] [disques] : sans argument, tout."""
 import pathlib, subprocess, sys, time
 
 from vm import SORTIE, VM, charger, greffe
 
-PARTIES = sys.argv[1:] or ["dock", "disques"]
+PARTIES = sys.argv[4:] or ["dock", "disques"]
 GREFFE = "--nu" not in PARTIES  # --nu : une ISO qui contient deja les fichiers du projet
 journal, rates = [], []
 
@@ -20,7 +20,7 @@ def demarre(nom, **o):
     vm = VM(nom, options=[*(greffe() if GREFFE else []), *o.pop("options", [])], **o)
     vm.pret(); time.sleep(10)
     if GREFFE:
-        note("greffe", vm.sh(charger(o.pop("lecteur", "vdb" if o.get("disque") else "vda")), 420)); time.sleep(10); vm.pret()
+        note("greffe", vm.sh(charger("vdb" if o.get("disque") else "vda"), 420)); time.sleep(10); vm.pret()
     time.sleep(25)
     return vm
 
@@ -43,7 +43,7 @@ def dock():
 
 def disques():
     """Une cle USB deja formatee en FAT32, comme celle des photos : la page des disques, puis l'installation dessus sans la formater."""
-    subprocess.run("qemu-img create -q -f raw /tmp/cible.img 24G && sgdisk -n1:0:+300M -t1:ef00 -n2:0:0 -t2:0700 /tmp/cible.img && L=$(sudo losetup -fP --show /tmp/cible.img) && "
+    subprocess.run("qemu-img create -q -f raw /tmp/cible.img 24G && printf 'label: gpt\\nsize=300M, type=U\\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\\n' | sfdisk -q /tmp/cible.img && L=$(sudo losetup -fP --show /tmp/cible.img) && "
                    "sudo mkfs.vfat -n EFI ${L}p1 && sudo mkfs.vfat -F32 -n SAUV ${L}p2 && sudo losetup -d $L", shell=True, check=True, stdout=subprocess.DEVNULL)
     vm = demarre("disques", options=["-device", "qemu-xhci,id=x", "-drive", "if=none,id=cible,file=/tmp/cible.img,format=raw", "-device", "usb-storage,bus=x.0,drive=cible,removable=on"])
     note("disques", vm.sh("lsblk -o NAME,SIZE,FSTYPE,LABEL,TRAN; grep -n teraoctet-disque -B1 -A1 /etc/calamares/settings.conf"))
