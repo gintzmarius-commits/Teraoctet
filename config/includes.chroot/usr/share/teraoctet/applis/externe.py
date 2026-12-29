@@ -33,8 +33,8 @@ CHEZ = os.path.expanduser("~/.local/share/teraoctet/externe")
 MARCHE = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}") + "/teraoctet-externe"
 LANCEURS = {"deb": "/usr/local/share/applications"} | dict.fromkeys(("appimage", "exe", "apk"), os.path.expanduser("~/.local/share/applications"))
 # Ce qu'une appli attend de trouver dans un Debian de bureau : la carte graphique, le son, et l'ouverture des liens par le vrai bureau.
-BASE = "ca-certificates,tzdata,fontconfig,flatpak-xdg-utils,libgl1,libegl1,libgles2,libgl1-mesa-dri,mesa-vulkan-drivers,libgtk-3-0t64,libpulse0,libasound2-plugins"
 SANS_FENETRE = (".dll", ".sys", ".scr", ".ocx", ".cpl", ".efi")  # des morceaux de Windows, du meme type qu'un .exe
+BASE = "ca-certificates,gpg,tzdata,fontconfig,flatpak-xdg-utils,libgl1,libegl1,libgles2,libgl1-mesa-dri,mesa-vulkan-drivers,libgtk-3-0t64,libpulse0,libasound2-plugins"
 NOM = re.compile(r"\w[\w.+-]*", re.A)
 FR = os.environ.get("LANG", "").startswith("fr")
 
@@ -330,8 +330,9 @@ def previens(titre, corps):
 def fond(a):
     liens = [x for n in ("bin", "sbin", "lib", "lib64") for x in ("--symlink", "usr/" + n, "/" + n)]
     if a["genre"] == "appimage":  # elle apporte presque tout, et prend le reste au systeme, sans pouvoir l'ecrire
-        return ["--ro-bind", "/usr", "/usr", *liens, "--ro-bind", "/etc", "/etc", "--tmpfs", "/var/tmp", "--ro-bind", f"{CHEZ}/images/{a['id']}", "/opt/appimage"]
-    return [x for d in ("usr", "etc", "opt", "var") for x in ("--ro-bind", f"{RACINE}/{d}", "/" + d)] + [
+        return ["--ro-bind", "/usr", "/usr", "--ro-bind", "/usr/libexec/teraoctet-lance-direct", "/usr/bin/systemd-run", *liens, "--ro-bind", "/etc", "/etc", "--tmpfs", "/var/tmp", "--ro-bind", f"{CHEZ}/images/{a['id']}", "/opt/appimage"]
+    direct = ["--ro-bind", "/usr/libexec/teraoctet-lance-direct", "/usr/bin/systemd-run"] if os.path.exists(RACINE + "/usr/bin/systemd-run") else []
+    return [x for d in ("usr", "etc", "opt", "var") for x in ("--ro-bind", f"{RACINE}/{d}", "/" + d)] + [*direct,
         *liens, "--tmpfs", "/var/tmp", *[x for f in ("/usr/lib/locale", "/etc/passwd", "/etc/group") for x in ("--ro-bind", f, f)]]
 
 
@@ -452,7 +453,7 @@ def range_apres(cle, etat, debut):
     if not ouverte(cle):
         shutil.rmtree(ici + "/.tmp", ignore_errors=True)
     if code and time.time() - float(debut) < 8:
-        previens(installees().get(cle, {}).get("nom", cle), "L'appli s'est arrêtée tout de suite. Elle n'est peut-être pas faite pour cet ordinateur." if FR else "The app stopped right away. It may not be made for this computer.")
+        previens(installees().get(cle, {}).get("nom", cle), "Fermée dès l'ouverture : peut-être incompatible." if FR else "Closed right away: it may not be compatible.")
 
 
 # --- Avec le mot de passe : le petit Debian des .deb ---
@@ -556,6 +557,14 @@ def apt(*c, avec=(), de=0, a=0):
         raise Souci("depend", m[1]) if m else Souci("reseau" if re.search("Failed to fetch|resolve", t) else "place" if "space" in t else "echec")
 
 
+def lit_depots():
+    """Un depot en panne ou mal signe ne doit bloquer ni les autres, ni une installation."""
+    try:
+        apt("update")
+    except Souci:
+        pass
+
+
 def enleve_paquet(ident):
     if glob.glob(ZONE + "/applis/*.json"):
         apt("purge", "--autoremove", ident)
@@ -581,7 +590,7 @@ def admin(action, *args):
                     raise Souci(f["refus"])
                 prepare()
                 avance(64)
-                apt("update")
+                lit_depots()
                 avant = bureaux_de(f["id"])[0]
                 try:
                     apt("install", "--no-install-recommends", "/run/appli.deb", avec=("--ro-bind", copie, "/run/appli.deb"), de=66, a=94)
@@ -604,7 +613,7 @@ def admin(action, *args):
             siennes = [a for a in installees().values() if a["genre"] == "deb"]
             if not siennes:  # une premiere installation ratee
                 return shutil.rmtree(RACINE)
-            apt("update")
+            lit_depots()
             apt("dist-upgrade", "--autoremove")
             apt("clean")
             for a in siennes:

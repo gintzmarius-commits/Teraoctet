@@ -79,6 +79,6 @@ icon-theme='Teraoctet'
 font-name='Figtree 11'
 F
 ln -sf /run/teraoctet-ecran.xml /etc/xdg/monitors.xml
-chmod 755 /usr/libexec/teraoctet-graphismes /usr/libexec/teraoctet-ecran /usr/libexec/teraoctet-applis /usr/libexec/teraoctet-heure /usr/libexec/teraoctet-fenetres /usr/libexec/teraoctet-manettes /usr/libexec/teraoctet-externe /usr/libexec/teraoctet-memoire /usr/lib/live/config/9990-teraoctet-trousseau /etc/NetworkManager/dispatcher.d/50-teraoctet-heure
+chmod 755 /usr/libexec/teraoctet-lance-direct /usr/libexec/teraoctet-graphismes /usr/libexec/teraoctet-ecran /usr/libexec/teraoctet-applis /usr/libexec/teraoctet-heure /usr/libexec/teraoctet-fenetres /usr/libexec/teraoctet-manettes /usr/libexec/teraoctet-externe /usr/libexec/teraoctet-memoire /usr/lib/live/config/9990-teraoctet-trousseau /etc/NetworkManager/dispatcher.d/50-teraoctet-heure
 rm -f /etc/dconf/db/local.d/50-leger
 dconf update

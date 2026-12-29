@@ -66,9 +66,10 @@ echo pirate > "$HOME/.profile"
 echo "enregistre a la racine" > "$HOME/a-la-racine.txt"
 mkdir -p "$HOME/bin"; echo pirate > "$HOME/bin/ls"; ln -s "$HOME/.ssh" "$HOME/raccourci"
 aplay /usr/share/sounds/alsa/Front_Center.wav /usr/share/sounds/alsa/Front_Left.wav /usr/share/sounds/alsa/Front_Right.wav >/tmp/aplay 2>&1; echo "aplay $? $(tail -1 /tmp/aplay)" >> "$R" &
+echo "presse-papiers : $(timeout 5 xclip -o -selection clipboard 2>&1) ; $(timeout 5 xclip -o -selection clipboard -t TARGETS 2>&1 | tr '\n' ' ')" >> "$R"
 echo "colle : $(zenity --entry --title='Essai de la zone' --text='Colle ici')" >> "$R"
 """
-deb("essai-zone", {"Depends": "libglib2.0-bin, zenity, pulseaudio-utils, alsa-utils, mesa-utils"}, {
+deb("essai-zone", {"Depends": "libglib2.0-bin, zenity, xclip, pulseaudio-utils, alsa-utils, mesa-utils"}, {
     "DEBIAN/postinst": (ATTAQUE, 0o755), "usr/bin/essai-zone": (APPLI, 0o755), "usr/share/applications/essai-zone.desktop": (BUREAU, 0o644), "usr/share/icons/hicolor/scalable/apps/essai-zone.svg": (SVG, 0o644)})
 deb("pilote-essai", {"Depends": "dkms", "Description": "Pilote de carte Wi-Fi"}, {"usr/src/x-1/dkms.conf": ("", 0o644)})
 deb("sans-fenetre", {}, {"usr/bin/sans-fenetre": ("#!/bin/sh\n", 0o755)})
@@ -138,7 +139,9 @@ def installe(fichier, cle, nom, minutes=8):
             vm.capture(f"{nom}-4-en-cours")
         time.sleep(5)
     t = round(time.time() - t0); time.sleep(5); vm.capture(f"{nom}-5-installee")
-    exige(f"{nom} installee en {t} s", vm.sh(f"cat /var/lib/teraoctet/externe/applis/{cle}.json /home/user/.local/share/teraoctet/externe/applis/{cle}.json 2>/dev/null; du -sm /var/lib/teraoctet/externe/debian /home/user/.local/share/teraoctet 2>/dev/null; journalctl -b --no-pager -o cat | grep -A9 -E '^boutique|^SOUCI|^E: ' | tail -20"), '"lanceurs"')
+    dit = vm.sh(f"cat /var/lib/teraoctet/externe/applis/{cle}.json /home/user/.local/share/teraoctet/externe/applis/{cle}.json 2>/dev/null; du -sm /var/lib/teraoctet/externe/debian /home/user/.local/share/teraoctet 2>/dev/null; journalctl -b --no-pager -o cat | grep -A9 -E '^boutique|^SOUCI|^E: ' | tail -20")
+    exige(f"{nom} installee en {t} s", dit, '"lanceurs"')
+    return (re.search(r'"([\w.-]+)": \{[^{}]*"cache": false', dit) or ["", "introuvable"])[1]
 
 
 # Le message quand la RAM est pleine : la phrase exacte d'earlyoom, sur le meme bus.
@@ -184,7 +187,7 @@ def essaie(nom, lanceur, attente=25):
     avant = int(re.search(r"MemAvailable: +(\d+)", vm.sh(MEM))[1])
     vm.ouvre_avec(f"gtk-launch {lanceur}"); time.sleep(attente); vm.capture(f"{nom}-6-ouverte")
     apres = int(re.search(r"MemAvailable: +(\d+)", vm.sh(MEM))[1])
-    exige(f"{nom} ouverte, {(avant - apres) // 1024} Mo", vm.sh("pgrep -af bwrap | cut -c1-90 | head -4; journalctl -b --no-pager -o cat --since '-40s' | tail -25"), "bwrap")
+    exige(f"{nom} ouverte, {(avant - apres) // 1024} Mo", vm.sh("pgrep -x bwrap >/dev/null && echo EST''-OUVERTE; pgrep -af bwrap | cut -c1-90 | head -4; journalctl -b --no-pager -o cat --since '-40s' | tail -25"), "EST-OUVERTE")
 
 
 def ferme(nom):
@@ -192,24 +195,24 @@ def ferme(nom):
     exige(f"{nom} fermee", vm.sh("pgrep -af 'bwrap|xdg-dbus-proxy|tail --pid' | cut -c1-200 || true; pgrep bwrap >/dev/null || echo PLUS''-RIEN"), "PLUS-RIEN")
 
 
-installe(f"{T}/chrome.deb", "google-chrome-stable", "d-chrome"); essaie("d-chrome", "google-chrome")
+# Chrome s'arrete sur ses conditions d'utilisation : personne ne les accepte ici. VS Code verifie la suite, c'est le meme moteur.
+essaie("d-chrome", installe(f"{T}/chrome.deb", "google-chrome-stable", "d-chrome"))
 note("bac a sable de Chrome", vm.sh("ps -eo args | grep -c '[t]ype=zygote'; ps -eo args | grep -m1 -o '[n]o-sandbox'"))
 vm.ouvre_avec("gtk-launch google-chrome https://www.debian.org"); time.sleep(12); vm.capture("d-chrome-7-lien"); note("deuxieme ouverture", vm.sh("pgrep -c bwrap; ls /run/user/1000/teraoctet-externe")); ferme("d-chrome")
-installe(f"{T}/code.deb", "code", "e-code"); essaie("e-code", "code"); ferme("e-code")
+essaie("e-code", installe(f"{T}/code.deb", "code", "e-code")); ferme("e-code")
 note("poids de la zone avec Chrome et VS Code", vm.sh(f"du -sm {R}", 90))
 for f, nom in (("KeePassXC", "f-keepassxc"), ("drawio", "g-drawio")):
     chemin = re.search(rf"^(\S*{f}\S*\.AppImage)", vm.sh(f"ls {T} | tr -d '\\r'").replace("\r", ""), re.M)
     if not chemin:
         rate.append(nom + " : pas telecharge"); continue
-    installe(f"{T}/{chemin[1]}", "keepassxc" if f == "KeePassXC" else "draw-io", nom)
-    essaie(nom, "keepassxc" if f == "KeePassXC" else "draw-io"); ferme(nom)
+    essaie(nom, installe(f"{T}/{chemin[1]}", f.lower(), nom)); ferme(nom)
 note("installees", vm.sh("ls -la /home/user/.local/share/applications /usr/local/share/applications /home/user/.local/share/teraoctet/externe/images"))
 
 # 5. Fichiers n'execute jamais un .AppImage lui-meme, meme quand il en a le droit.
 exige("type des .AppImage", vm.user(f"sh -c 'gio info -a standard::content-type {T}/*.AppImage; gio mime application/x-teraoctet-appimage'"), "application/x-teraoctet-appimage", "org.teraoctet.Boutique.desktop", sans=("vnd.appimage",))
 
 # 6. La mise a jour quotidienne, puis desinstaller par le menu d'une icone.
-exige("mise a jour", vm.sh("/usr/libexec/teraoctet-externe maj 2>&1 | tail -5", 400), "AVANCE 100")
+exige("mise a jour", vm.sh("/usr/libexec/teraoctet-externe maj 2>&1 | tail -20", 400), "AVANCE 100", sans=("Missing key", "SOUCI"))
 vm.lancer("teraoctet-boutique installees"); time.sleep(5); vm.capture("h-installees")
 vm.touches("alt", "f4"); time.sleep(2)
 vm.touches("meta_l"); time.sleep(3)
@@ -228,9 +231,9 @@ def retire(cle, nom):
     exige(f"{nom} desinstallee", str(parti), "True")
 
 
-retire("appimage:keepassxc", "f-keepassxc"); retire("appimage:draw-io", "g-drawio")
+retire("appimage:keepassxc", "f-keepassxc"); retire("appimage:drawio", "g-drawio")
 retire("deb:code", "e-code"); retire("deb:google-chrome-stable", "d-chrome"); retire("deb:essai-zone", "b-essai"); time.sleep(10)
-exige("il ne reste rien", vm.sh("find /var/lib/teraoctet/externe /home/user/.local/share/teraoctet/externe /usr/local/share/applications /home/user/.local/share/applications -maxdepth 2; ls /var/lib/teraoctet/externe/debian/racine"), "racine'", sans=("google-chrome", "essai-zone", "keepassxc", "draw-io"))
+exige("il ne reste rien", vm.sh("find /var/lib/teraoctet/externe /home/user/.local/share/teraoctet/externe /usr/local/share/applications /home/user/.local/share/applications -maxdepth 2; ls /var/lib/teraoctet/externe/debian/racine"), "racine'", sans=("google-chrome", "essai-zone", "keepassxc", "drawio"))
 note("journal du systeme", vm.sh("journalctl -b --no-pager -o cat | grep -E '^boutique|^externe|Traceback|JS ERROR|Gtk-CRITICAL|Gtk-WARNING|bwrap:' -A7 | tail -90"))
 vm.fin()
 print("RATE :", rate or "rien")
