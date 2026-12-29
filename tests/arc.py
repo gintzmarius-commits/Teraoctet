@@ -188,3 +188,4 @@ for i, part in enumerate((.35, .8, .97)):
                                              f"{ARC} met-a-jour /opt/disque/g2.0.arc; ls -A; {ARC} desinstalle fr.exemple.Grosse; printf 'o\\n' | {ARC} installe /opt/disque/g1.0.arc; sync", 120), "ENTIERE", "2.0 est installée", "1.0 est installée")
 vm.fin()
 print("RATE :", rate or "rien", flush=True)
+sys.exit(bool(rate))

@@ -34,5 +34,5 @@ jobs:
             apt-get update -qq && sh outils/arc.sh > /tmp/dit 2>&1 || { tail -80 /tmp/dit; exit 1; }
             apt-get install -y -qq --no-install-recommends python3 zstd minisign libglib2.0-bin bubblewrap > /dev/null 2>&1
             cp config/includes.chroot/usr/bin/arc /usr/bin/ && cp -r config/includes.chroot/usr/share/teraoctet /usr/share/
-            sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME=\"Teraoctet 4.6\"/' /usr/lib/os-release && mkdir -p /usr/share/applications
+            sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME=\"Teraoctet 5.0-essai\"/' /usr/lib/os-release && mkdir -p /usr/share/applications
             bash tests/arc/outil.sh"

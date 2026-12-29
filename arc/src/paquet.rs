@@ -78,7 +78,8 @@ impl Fiche {
         let t: toml::Table = texte.parse().map_err(dit("La fiche est illisible"))?;
         // En premier : une fiche faite pour un Teraoctet plus recent peut contenir des lignes inconnues ici.
         if let (Some(ici), Some(min)) = (systeme, t.get("teraoctet-minimum").and_then(|m| m.as_str())) {
-            if version(min)? > version(ici)? {
+            // « 5.0-essai » est deja une 5.0.
+            if version(min)? > version(ici.split('-').next().unwrap_or(ici))? {
                 return Err(format!("Cette appli demande Teraoctet {min} ou plus récent. Ce PC a la {ici}."));
             }
         }
