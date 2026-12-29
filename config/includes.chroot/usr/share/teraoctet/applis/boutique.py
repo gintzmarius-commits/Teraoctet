@@ -855,7 +855,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             self.va_onglet(arg)
         elif arg.startswith("enleve:"):  # le menu d'une icone
             en_fond(self._lit_installees, lambda r, e: [self._recoit_installees(r, e), i := arg[7:], (self.montre(self.p_fiche(i), 0), self.enleve(i)) if i in self.installees else self.va_onglet("installees")])
-        elif arg.lower().endswith((".deb", ".appimage", ".exe", ".msi", ".apk", ".flatpakref")):
+        elif arg.lower().endswith((".deb", ".appimage", ".exe", ".msi", ".apk", ".flatpakref", *externe.SANS_FENETRE)):
             chemin = cl.create_file_for_arg(arg).get_path()
             self.montre((self.attente(T("Lecture du fichier", "Reading the file"), os.path.basename(chemin)), "lecture"), 0)
             en_fond(lambda: self._lit_fichier(chemin), lambda r, e: self.montre(self.p_illisible(chemin, e) if e else self.p_externe(r) if isinstance(r, dict) else self.p_fichier(chemin, *r), 0))

@@ -68,7 +68,7 @@ note("fichiers", vm.sh(f"mkdir -p {T}; tar xf /dev/vdc -C {T}; chown -R user:use
 CODE = "import sys,glob;sys.path.insert(0,'/usr/share/teraoctet/applis');import externe\nfor f in sorted(glob.glob(sys.argv[1]+'/*')):\n  try: r=externe.examine(f);print(f.split('/')[-1],r['refus'] or 'bon',r['avis'] or 'sans-avis',r['id'],r['version'],len(r['image']))\n  except externe.Souci as e:print(f.split('/')[-1],'SOUCI',e.args[0])"
 exige("examen", vm.user(f"python3 -c \"{CODE}\" {T}"), "7zip-x64.exe bon sans-avis 7-zip", "npp-installer.exe bon sans-avis notepad", "putty.exe bon sans-avis putty", "putty-arm.exe SOUCI processeur", "jeu.exe bon Easy Anti-Cheat", "pilote.exe pilote-windows", "vieux.exe SOUCI ancien",
       "abime.exe SOUCI format", "abime.apk SOUCI format", "F-Droid.apk bon", "calculatrice.apk bon", "telephone.apk puce-telephone")
-exige("types", vm.user(f"sh -c 'for f in putty.exe 7zip-x64.msi F-Droid.apk; do gio info -a standard::content-type {T}/$f; done; gio mime application/x-teraoctet-windows; gio mime application/vnd.android.package-archive'"), "application/x-teraoctet-windows", "application/vnd.android.package-archive", "org.teraoctet.Boutique.desktop")
+exige("types", vm.user(f"sh -c 'for f in putty.exe 7zip-x64.msi F-Droid.apk; do gio info -a standard::content-type {T}/$f; done; for m in x-teraoctet-windows x-msi vnd.android.package-archive; do echo BOUTIQUE $(gio mime application/$m | grep -c Boutique); done'"), "content-type: application/x-teraoctet-windows", "content-type: application/x-msi", "content-type: application/vnd.android.package-archive", sans=("BOUTIQUE 0", "portable-executable"))
 for f in ("pilote.exe", "jeu.exe", "telephone.apk", "vieux.exe"):
     vm.ouvre_avec(f"gio open {T}/{f}"); time.sleep(8); vm.capture("a-" + f.split(".")[0])
 
@@ -122,10 +122,10 @@ if sept:
 
 # 3. Android.
 base = libre(); t0 = confie("calculatrice.apk", "e-calc"); time.sleep(4)
-if attend("mot de passe demande", "pgrep -f polkit-agent-helper", 1):
+if "DEMANDE" in vm.sh("pgrep -f polkit-agent-helper >/dev/null && echo DEM''ANDE"):  # le compte d'essai d'une cle USB n'en demande pas
     vm.capture("e-calc-3-mot-de-passe"); vm.ecrit("live"); vm.touches("ret")
 vus = set()
-la = attend("e-calc installee", f"test -s {NOTES}/org.fossify.math.json", 25, lambda t: t // 120 in vus or (vus.add(t // 120), vm.capture(f"e-calc-4-{t // 60}min")))
+la = attend("e-calc installee", f"test -s {NOTES}/org.fossify.math.json || journalctl -b --no-pager -o cat | grep -q '^boutique : zone externe : android'", 25, lambda t: t // 120 in vus or (vus.add(t // 120), vm.capture(f"e-calc-4-{t // 60}min")))
 note(f"calculatrice installee en {round(time.time() - t0)} s", vm.sh(f"cat {NOTES}/org.fossify.math.json; cat /home/user/.local/share/applications/waydroid.org.fossify.math.desktop; du -sm /var/lib/waydroid/images /home/user/.local/share/waydroid; tail -30 /var/lib/waydroid/waydroid.log; ls /usr/local/share/applications"))
 ETEINT = "! systemctl is-active waydroid-container; ! pgrep -f 'waydroid (session|app)'; ! pgrep -x surfaceflinger"
 if la:

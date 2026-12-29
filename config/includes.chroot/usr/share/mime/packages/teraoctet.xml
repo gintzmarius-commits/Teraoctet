@@ -13,7 +13,9 @@
   <mime-type type="application/x-teraoctet-windows">
     <comment>Windows app</comment>
     <comment xml:lang="fr">Appli Windows</comment>
+    <magic priority="90">
+      <match type="string" value="MZ" offset="0"><match type="string" value="PE\0\0" offset="64:256"/></match>
+    </magic>
     <glob weight="90" pattern="*.exe"/>
-    <glob weight="90" pattern="*.msi"/>
   </mime-type>
 </mime-info>

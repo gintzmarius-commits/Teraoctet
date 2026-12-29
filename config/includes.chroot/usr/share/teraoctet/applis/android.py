@@ -3,6 +3,7 @@
 
 Android tourne dans son propre conteneur et garde ses fichiers a lui. L'image est la version libre, sans les applis de Google.
 """
+import configparser
 import glob
 import os
 import re
@@ -70,6 +71,8 @@ def allume():
     """Vrai si Android dormait : celui qui l'a reveille le rendort."""
     if waydroid("prop", "get", "sys.boot_completed", attente=10).strip() == "1":
         return False
+    # Rallume juste apres avoir ete eteint : la session d'avant finit d'abord, sinon systemd refuse la nouvelle.
+    subprocess.run(["systemctl", "--user", "stop", "teraoctet-android.service"], capture_output=True)
     subprocess.Popen(["systemd-run", "--user", "--collect", "--quiet", "--unit=teraoctet-android", "waydroid", "session", "start"])
     for _ in range(90):
         time.sleep(2)
@@ -78,7 +81,8 @@ def allume():
     else:
         eteins()
         raise Souci("android-muet")
-    if waydroid("prop", "get", "persist.waydroid.multi_windows").strip() != "true":  # une fenetre par appli, comme les autres
+    if waydroid("prop", "get", "persist.waydroid.multi_windows").strip() != "true":  # normalement deja fait par regle()
+        print("android : deuxieme demarrage, pour avoir une fenetre par appli", file=sys.stderr)
         waydroid("prop", "set", "persist.waydroid.multi_windows", "true")
         eteins()
         return allume()
@@ -180,15 +184,17 @@ def prepare():
 
 
 def regle():
-    """Sans carte graphique connue d'Android (NVIDIA, machine virtuelle), le processeur dessine : plus lent, mais ca s'affiche."""
+    """Une fenetre par appli, comme les autres. Et sans carte graphique connue d'Android (NVIDIA, machine virtuelle),
+    le processeur dessine : plus lent, mais ca s'affiche."""
+    f, c = "/var/lib/waydroid/waydroid.cfg", configparser.ConfigParser()
+    c.read(f)
+    c.read_dict({"properties": {"persist.waydroid.multi_windows": "true"}})
     pilotes = {os.path.basename(os.path.realpath(x)) for x in glob.glob("/sys/class/drm/renderD*/device/driver")}
     if not pilotes & {"i915", "xe", "amdgpu", "radeon", "nouveau"}:
-        f = "/var/lib/waydroid/waydroid.cfg"
-        t = open(f).read()
-        if "swiftshader" not in t:
-            with open(f, "w") as o:
-                o.write(t.rstrip().removesuffix("[properties]") + "\n[properties]\nro.hardware.gralloc = default\nro.hardware.egl = swiftshader\n")
-            subprocess.run(["waydroid", "upgrade", "-o"], stdout=sys.stderr)
+        c.read_dict({"properties": {"ro.hardware.gralloc": "default", "ro.hardware.egl": "swiftshader"}})
+    with open(f, "w") as o:
+        c.write(o)
+    subprocess.run(["waydroid", "upgrade", "-o"], stdout=sys.stderr)
 
 
 def admin(action, *args):

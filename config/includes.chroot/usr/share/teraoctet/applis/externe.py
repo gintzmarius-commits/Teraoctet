@@ -34,6 +34,7 @@ MARCHE = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}") + "/terao
 LANCEURS = {"deb": "/usr/local/share/applications"} | dict.fromkeys(("appimage", "exe", "apk"), os.path.expanduser("~/.local/share/applications"))
 # Ce qu'une appli attend de trouver dans un Debian de bureau : la carte graphique, le son, et l'ouverture des liens par le vrai bureau.
 BASE = "ca-certificates,tzdata,fontconfig,flatpak-xdg-utils,libgl1,libegl1,libgles2,libgl1-mesa-dri,mesa-vulkan-drivers,libgtk-3-0t64,libpulse0,libasound2-plugins"
+SANS_FENETRE = (".dll", ".sys", ".scr", ".ocx", ".cpl", ".efi")  # des morceaux de Windows, du meme type qu'un .exe
 NOM = re.compile(r"\w[\w.+-]*", re.A)
 FR = os.environ.get("LANG", "").startswith("fr")
 
@@ -150,6 +151,8 @@ def meilleure(images):
 
 def examine(chemin):
     """Tout ce que la fenetre d'installation montre. Souci si le fichier est illisible."""
+    if chemin.lower().endswith(SANS_FENETRE):
+        raise Souci("sans-appli")
     if chemin.lower().endswith((".exe", ".msi")):
         return module("windows").examine(chemin)
     if chemin.lower().endswith(".apk"):
