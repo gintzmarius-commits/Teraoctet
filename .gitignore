@@ -2,3 +2,7 @@ __pycache__/
 config/includes.chroot/usr/share/teraoctet/applis/ramene.exe
 arc/target/
 config/includes.chroot/usr/bin/arc
+
+# La cle secrete des applis .arc ne vient jamais ici.
+cle-secrete*
+Cle-Teraoctet/

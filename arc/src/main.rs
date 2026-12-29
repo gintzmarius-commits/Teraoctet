@@ -37,7 +37,12 @@ fn ligne(question: &str) -> String {
 
 /// Rien ne s'affiche pendant qu'on le tape.
 fn mot_de_passe(question: &str) -> R<String> {
-    if std::io::stdin().is_terminal() { rpassword::prompt_password(question).map_err(dit("Mot de passe")) } else { Ok(ligne(question)) }
+    if !std::io::stdin().is_terminal() {
+        return Ok(ligne(question));
+    }
+    print!("{question}"); // pas prompt_password : il abime les accents sous Windows
+    let _ = std::io::stdout().flush();
+    rpassword::read_password().map_err(dit("Mot de passe"))
 }
 
 /// Hors des dossiers que Windows envoie dans le nuage (Bureau, Documents).
@@ -75,7 +80,8 @@ fn nouvelle_cle(dossier: &Path) -> R<()> {
 }
 
 fn lis_cle(chemin: &Path, mot: Option<String>) -> R<SecretKey> {
-    let t = std::fs::read_to_string(chemin).map_err(dit(format!("Clé secrète introuvable ({})", chemin.display())))?;
+    let t = std::fs::read_to_string(chemin)
+        .map_err(|_| format!("Je ne trouve pas ta clé secrète ici : {}\nSi tu n'en as pas encore, crée-la d'abord. Sinon, remets-la à cet endroit depuis ta clé USB.", chemin.display()))?;
     let mot = mot.map_or_else(|| mot_de_passe("Mot de passe de ta clé : "), Ok)?;
     SecretKeyBox::from_string(&t).and_then(|b| b.into_secret_key(Some(mot))).map_err(|_| "Mauvais mot de passe, ou clé abîmée.".into())
 }

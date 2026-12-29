@@ -1,0 +1,78 @@
+# Le format .arc, version 1
+
+Une appli native de Teraoctet : un seul fichier, signé, qui tourne dans un enclos.
+
+## Le fichier
+
+```
+TERAOCTET-ARC 1            version du format
+RWT...                     clé publique de l'auteur (« - » si l'appli n'est pas signée)
+untrusted comment: ...     signature minisign (Ed25519), quatre lignes
+RUT...
+trusted comment: ...
+LKD...
+                           une ligne vide
+(le reste du fichier)      archive tar compressée avec zstd
+```
+
+La signature couvre tout ce qui suit la ligne vide. Rien n'est décompressé avant qu'elle soit vérifiée. Avec la clé et les quatre lignes, l'outil officiel `minisign` donne le même résultat (les tests le vérifient).
+
+L'archive contient, dans cet ordre : `fiche.toml`, `icone.png` (carrée, de 128 à 1024 points), puis `contenu/`. Seulement de vrais fichiers et dossiers. Un raccourci, un fichier spécial ou un chemin qui sort du dossier fait refuser l'appli.
+
+## La fiche
+
+```toml
+nom = "Carnet"
+identifiant = "fr.exemple.Carnet"   # unique, au moins trois mots
+version = "1.0"
+teraoctet-minimum = "4.6"
+programme = "carnet"                # le fichier à lancer, dans contenu/
+resume = "Prendre des notes"
+permissions = ["internet", "images:lecture"]
+```
+
+Permissions : `internet`, `camera`, `micro`, `bureau`, `documents`, `telechargements`, `musique`, `images`, `videos`. Pour un dossier, `:lecture` interdit d'y changer quoi que ce soit. Une ligne ou une permission inconnue fait refuser l'appli.
+
+## Ce qui est vérifié à l'installation
+
+| Cas | Résultat |
+|---|---|
+| Fichier modifié, coupé ou rallongé | refusé |
+| Pas de signature | refusé |
+| Bonne signature, auteur inconnu | prévenu, tu choisis (non par défaut) |
+| Auteur de la liste `/usr/share/teraoctet/arc/auteurs.toml` | installé sans avertissement |
+| Clé bloquée dans cette liste | refusé |
+| Mise à jour signée par une autre clé que l'appli installée | refusé |
+| Version plus ancienne que celle installée | refusé |
+| Identifiant d'une autre appli, ou `org.teraoctet.` par un inconnu | refusé |
+
+Chaque permission est demandée une par une. L'appli s'installe même si tu les refuses toutes. Une mise à jour ne redemande que les nouvelles.
+
+La nouvelle version est préparée à côté, écrite sur le disque, puis échangée d'un coup avec l'ancienne. Une coupure laisse l'une ou l'autre, entière.
+
+## L'enclos
+
+L'appli tourne avec bubblewrap, xdg-dbus-proxy, seccomp et Landlock. Sans permission, elle voit :
+
+- le système (`/usr`), sans pouvoir l'écrire, et ses propres fichiers dans `/app` ;
+- `/maison`, son dossier à elle ;
+- l'écran par Wayland : ni les autres fenêtres, ni le clavier quand elle n'est pas devant ;
+- le son, pour jouer seulement ;
+- les portails du bureau : thème, liens, notifications, et la fenêtre « Ouvrir » qui ne lui donne que le fichier choisi.
+
+Ce qu'il faut savoir :
+
+- **Micro.** Linux donne le son et le micro ensemble. Les applis sans micro passent donc par un serveur de son à part (`teraoctet-son-arc`), qui refuse tout enregistrement. Il démarre au premier son.
+- **Internet.** La permission donne aussi accès aux services ouverts sur ce PC (imprimante...) et au réseau de la maison.
+- **Liens.** Une appli sans Internet peut demander au bureau d'ouvrir une page dans le navigateur : ça se voit, mais ça existe.
+- **Carte graphique.** Pas encore accessible : les fenêtres sont dessinées par le processeur.
+
+## Où tout est rangé
+
+Dans `~/.local/share/teraoctet-arc` : `applis/` (jamais modifiées sur place), `donnees/` (les réglages de chaque appli), `verrous/`. Désinstaller enlève l'appli et met ses réglages à la corbeille.
+
+## Les clés
+
+`arc cle` crée une clé secrète, protégée par un mot de passe, et une clé publique. La clé publique va dans `auteurs.toml`. **La clé secrète ne va jamais dans ce dépôt, ni ailleurs sur GitHub** : les applis sont fabriquées ici sans signature, puis signées sur le PC de l'auteur avec `arc.exe`.
+
+Clé perdue : ses applis marchent toujours, mais ne peuvent plus être mises à jour. Clé volée : on ajoute `bloque = true` à son auteur dans la liste.
