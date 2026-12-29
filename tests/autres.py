@@ -131,7 +131,7 @@ if sept:
         exige("Notepad++ ferme : rien ne tourne", vm.sh("pgrep -af 'wineserver|bwrap|notepad' || echo RI''EN"), "RIEN")
     if windows("putty.msi", "putty", "d-msi", ["ret", "ret", "alt+i", "attends", "ret"]):  # son installeur ne fait accepter aucune licence
         ouvre("d-msi", "org.winehq.Wine.putty-putty", 20, "putty.exe"); vm.touches("alt", "f4"); time.sleep(8)
-        note("ce qui reste ouvert", vm.sh("pgrep -af 'wineserver|bwrap|notepad' | cut -c1-120; ls /run/user/1000/teraoctet-externe")); retire("exe:putty", "d-msi")
+        note("ce qui reste ouvert", vm.sh("pgrep -af 'wineserver|bwrap|notepad' | cut -c1-120; ls /run/user/1000/teraoctet-externe")); vm.touches("alt", "f4"); time.sleep(8); retire("exe:putty", "d-msi")
     # Un installeur fige : « Arreter » le ferme, avec tout ce qu'il a ouvert, et la Boutique continue.
     confie("putty.msi", "d-arret"); time.sleep(40); vm.capture("d-arret-3-installeur")
     vm.ouvre_avec(f"gio open {T}/putty.msi"); time.sleep(6); vm.clique((174, 201, 252)); time.sleep(2); vm.capture("d-arret-4-question"); vm.clique(ROUGE); time.sleep(15); vm.capture("d-arret-5-arrete")
