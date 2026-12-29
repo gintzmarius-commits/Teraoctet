@@ -8,7 +8,7 @@ use smithay::{
         keyboard::{keysyms, FilterResult, Keysym},
         pointer::{AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent},
     },
-    utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
+    utils::{Logical, Point, Rectangle, Serial, SERIAL_COUNTER},
 };
 
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Le bouton gauche de la souris (BTN_LEFT).
-const GAUCHE: u32 = 0x110;
+pub const GAUCHE: u32 = 0x110;
 
 /// Les touches qui ne vont jamais à l'appli.
 enum Raccourci {
@@ -41,7 +41,7 @@ enum Raccourci {
 }
 
 impl Bureau {
-    fn souris_va(&mut self, pos: Point<f64, Logical>, time: u32) {
+    pub fn souris_va(&mut self, pos: Point<f64, Logical>, time: u32) {
         let dock = self.dock.sous(pos);
         // Le bas de l'écran rappelle le dock ; il repart quand la souris le quitte.
         let rappele = pos.y >= self.ecran.h as f64 - 2.0 && pos.x < self.ecran.w as f64 || self.dock.rappele && dock.is_some();
@@ -58,7 +58,7 @@ impl Bureau {
         let menu = self.repos.menu_ouvert();
         // Une fenêtre qu'on déplace passe au-dessus du dock sans rien soulever.
         self.sale |= self.dock.survole(dock.flatten().filter(|_| !menu && !souris.is_grabbed()));
-        let sous = if dock.is_some() || menu || self.tiroir.ouvert() || self.rapides_sous(pos) { None } else { self.sous(pos) };
+        let sous = if self.stylet_direct() || dock.is_some() || menu || self.tiroir.ouvert() || self.rapides_sous(pos) { None } else { self.sous(pos) };
         if sous.is_none() && !souris.is_grabbed() {
             self.curseur = smithay::input::pointer::CursorImageStatus::default_named();
         }
@@ -126,6 +126,36 @@ impl Bureau {
             self.dock.applis[k].appui.va(1.0, crate::anim::UI);
         }
         true
+    }
+
+    /// Un bouton de la souris, ou ce qui en joue le rôle. Dit si c'était pour le bureau.
+    pub fn clic(&mut self, bouton: u32, etat: ButtonState, serial: Serial, time: u32) -> bool {
+        self.super_seul = false;
+        let souris = self.seat.get_pointer().unwrap();
+        let pos = souris.current_location();
+        let pour_nous = match etat {
+            ButtonState::Pressed if !souris.is_grabbed() && self.hors_du_menu(pos) => {
+                self.clic_avale = true;
+                true
+            }
+            ButtonState::Released if std::mem::take(&mut self.clic_avale) => true,
+            ButtonState::Pressed if !souris.is_grabbed() && self.clavier_pose(None, pos) => true,
+            ButtonState::Released if self.clavier_leve(None) => true,
+            ButtonState::Pressed => !souris.is_grabbed() && self.appuie(pos),
+            ButtonState::Released => self.relache(pos),
+        };
+        if pour_nous {
+            return true;
+        }
+        if let Some((i, bords)) = self.bord(pos).filter(|_| etat == ButtonState::Pressed && !souris.is_grabbed() && bouton == GAUCHE) {
+            let window = self.fens[i].window.clone();
+            let zone = Rectangle::new(self.space.element_location(&window).unwrap_or_default(), window.geometry().size);
+            let debut = GrabStartData { focus: None, button: GAUCHE, location: pos };
+            souris.set_grab(self, ResizeSurfaceGrab::start(debut, window, bords, zone), serial, Focus::Clear);
+        }
+        souris.button(self, &ButtonEvent { button: bouton, state: etat, serial, time });
+        souris.frame(self);
+        false
     }
 
     pub fn evenement<I: InputBackend>(&mut self, evenement: InputEvent<I>) {
@@ -207,31 +237,7 @@ impl Bureau {
             }
             InputEvent::PointerMotionAbsolute { event } => self.souris_va(self.sur_ecran(&event), event.time_msec()),
             InputEvent::PointerButton { event } => {
-                self.super_seul = false;
-                let souris = self.seat.get_pointer().unwrap();
-                let pos = souris.current_location();
-                let pour_nous = match event.state() {
-                    ButtonState::Pressed if !souris.is_grabbed() && self.hors_du_menu(pos) => {
-                        self.clic_avale = true;
-                        true
-                    }
-                    ButtonState::Released if std::mem::take(&mut self.clic_avale) => true,
-                    ButtonState::Pressed if !souris.is_grabbed() && self.clavier_pose(None, pos) => true,
-                    ButtonState::Released if self.clavier_leve(None) => true,
-                    ButtonState::Pressed => !souris.is_grabbed() && self.appuie(pos),
-                    ButtonState::Released => self.relache(pos),
-                };
-                if pour_nous {
-                    return;
-                }
-                if let Some((i, bords)) = self.bord(pos).filter(|_| event.state() == ButtonState::Pressed && !souris.is_grabbed() && event.button_code() == GAUCHE) {
-                    let window = self.fens[i].window.clone();
-                    let zone = Rectangle::new(self.space.element_location(&window).unwrap_or_default(), window.geometry().size);
-                    let debut = GrabStartData { focus: None, button: GAUCHE, location: pos };
-                    souris.set_grab(self, ResizeSurfaceGrab::start(debut, window, bords, zone), serial, Focus::Clear);
-                }
-                souris.button(self, &ButtonEvent { button: event.button_code(), state: event.state(), serial, time: event.time_msec() });
-                souris.frame(self);
+                self.clic(event.button_code(), event.state(), serial, event.time_msec());
             }
             InputEvent::PointerAxis { event } => {
                 self.super_seul = false;
@@ -262,8 +268,8 @@ impl Bureau {
                 souris.axis(self, trame);
                 souris.frame(self);
             }
-            InputEvent::TouchDown { event } => self.doigt_pose(event.slot(), self.sur_ecran(&event), event.time_msec()),
-            InputEvent::TouchMotion { event } => self.doigt_glisse(event.slot(), self.sur_ecran(&event), event.time_msec()),
+            InputEvent::TouchDown { event } => self.doigt_pose(event.slot(), self.sur_la_dalle(&event), event.time_msec()),
+            InputEvent::TouchMotion { event } => self.doigt_glisse(event.slot(), self.sur_la_dalle(&event), event.time_msec()),
             InputEvent::TouchUp { event } => self.doigt_leve(event.slot(), event.time_msec()),
             InputEvent::TouchFrame { .. } => {
                 if let Some(ecran) = self.seat.get_touch() {
@@ -279,7 +285,7 @@ impl Bureau {
                     ecran.cancel(self);
                 }
             }
-            _ => {}
+            autre => self.stylet_evenement(autre),
         }
     }
 }

@@ -326,6 +326,21 @@ def ouvre(a):
     b.append(Gtk.Label(label="En haut", margin_top=20)); b.append(e); f.set_child(b); f.present(); e.grab_focus()
 a = Gtk.Application(application_id="org.teraoctet.Champ"); a.connect("activate", ouvre); a.run()
 """
+DESSIN = """import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gtk
+def ouvre(a):
+    f = Gtk.ApplicationWindow(application=a, title="Dessin", default_width=700, default_height=560); z = Gtk.DrawingArea(); g = Gtk.GestureStylus(); points = []
+    def note(quoi):
+        def suit(_, x, y):
+            _, force = g.get_axis(Gdk.AxisUse.PRESSURE); points.append((x, y, force)); print(quoi, f"{x:.0f} {y:.0f} {force:.2f}", file=open("/tmp/trait", "a")); z.queue_draw()
+        g.connect(quoi, suit)
+    def dessine(_, c, l, h):
+        for (x, y, _), (u, v, force) in zip(points, points[1:]):
+            c.set_line_width(1 + 16 * force); c.set_line_cap(1); c.move_to(x, y); c.line_to(u, v); c.stroke()
+    [note(q) for q in ("down", "motion", "up")]; z.set_draw_func(dessine); z.add_controller(g); f.set_child(z); f.present()
+a = Gtk.Application(application_id="org.teraoctet.Dessin"); a.connect("activate", ouvre); a.run()
+"""
 RANGEES = ["1234567890<", "azertyuiopé", "qsdfghjklmè", "^wxcvbnàç'^"]
 
 
@@ -358,6 +373,18 @@ vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.capture("k3-menu"); doigt(
 exige("un doigt a cote aussi", f"ouvert {change_('k0-avant', 'k3-menu')}, puis {change_('k0-avant', 'k4-ferme')}", "ouvert True, puis False")
 vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.clic(713, 1140); time.sleep(3); vm.souris(960, champ * E); time.sleep(1); vm.capture("k5-dock")
 exige("un clic sur le dock ferme le menu, sans rien ouvrir", f"change {change_('k0-avant', 'k5-dock')}", "change False"); vm.souris(300, 600)
+# Le stylet, faux lui aussi : une appli qui le connait recoit sa pression, et partout ailleurs il joue la souris.
+stylet = lambda ordre: (vm.sh(f"echo {ordre} > /tmp/stylet"), time.sleep(1.5))
+pose("/tmp/stylet.py", open("tests/stylet.py").read()); pose("/tmp/dessin.py", DESSIN)
+note("le stylet", vm.sh("systemd-run -q -u stylet python3 /tmp/stylet.py; sleep 5; journalctl -u stylet --no-pager -o cat | tail -5; rm -f /tmp/trait"))
+stylet(f"bouton 960 {champ * E:.0f}"); vm.capture("s0-menu"); exige("son bouton ouvre le menu", f"ouvert {change_('k0-avant', 's0-menu')}", "ouvert True")
+stylet("trait 120 400 121 400 .5 .5"); vm.capture("s0-ferme"); exige("a cote, il le ferme", f"ouvert {change_('k0-avant', 's0-ferme')}", "ouvert False")
+vm.lancer("python3 /tmp/dessin.py"); time.sleep(8); stylet("trait 700 700 1200 500 .1 .9"); vm.capture("s1-dessin")
+traits = [l.split() for l in vm.sh("cat /tmp/trait").splitlines() if l.startswith(("down ", "motion ", "up "))]; forces = [float(l[3]) for l in traits if l[0] == "motion"] or [0]
+exige("l'appli recoit sa pression", f"{len(forces)} points, de {min(forces)} a {max(forces)} : {' '.join(l[0] for l in traits if l[0] != 'motion')} {len(forces) > 15 and min(forces) < .3 and max(forces) > .75}", "down up True")
+stylet("trait 1000 241 1200 341 .5 .5"); p = point("s2-deplacee", 753, 341); exige("il deplace la fenetre par sa barre", f"rouge {p[0] - p[2] > 100}", "rouge True")
+stylet("trait 1850 20 1850 21 .5 .5"); vm.capture("s3-reglages"); exige("il ouvre les reglages rapides", f"ouverts {change_('s2-deplacee', 's3-reglages')}", "ouverts True"); stylet("trait 1850 20 1850 21 .5 .5")
+note("il s'en va", vm.sh("pkill -f dessin.py; systemctl stop stylet; journalctl -u stylet --no-pager -o cat | tail -8")); time.sleep(2)
 vm.sh("echo replie > /tmp/charniere"); time.sleep(1.5); vm.capture("t1-replie")
 doigt(768, champ); time.sleep(1.5); vm.capture("t2-clavier"); exige("le clavier monte", dit("tablette|" + CLAVIER), "clavier ouvert")
 touche("^"); touche("t"); touche("é"); touche("␣"); touche("e", True); touche("o"); touche("k"); touche("<"); time.sleep(.5); vm.capture("t3-ecrit"); touche("⏎"); time.sleep(.5)
@@ -387,7 +414,7 @@ i = Image.open(SORTIE / "m1-second.png"); note("sa taille", str(i.size))
 exige("il a le fond d'ecran", f"clair {i.convert('L').resize((1, 1)).getpixel((0, 0)) > 60}", "clair True")
 vm.lancer("python3 /tmp/champ.py"); time.sleep(8)
 vm.souris(960, 237); time.sleep(.5); vm.capture("m2-avant"); bouton(True); time.sleep(.3); bouge(900, 0); bouton(False); time.sleep(1.5); vm.capture("m2-premier"); vm.capture("m2-second", 1)
-clairs = lambda nom: sum(min(p) > 235 for p in Image.open(SORTIE / f"{nom}.png").convert("RGB").resize((96, 60)).getdata())
+clairs = lambda nom: sum(max(abs(a - b) for a, b in zip(p, (246, 245, 244))) < 3 for p in Image.open(SORTIE / f"{nom}.png").convert("RGB").resize((96, 60)).getdata())
 note("la fenetre", f"premier {clairs('m2-avant')} puis {clairs('m2-premier')}, second {clairs('m1-second')} puis {clairs('m2-second')}")
 exige("une fenetre passe d'un ecran a l'autre", f"partie {clairs('m2-premier') < clairs('m2-avant') - 300}, arrivee {clairs('m2-second') > clairs('m1-second') + 300}", "partie True, arrivee True")
 cable("off"); vm.capture("m3-seul"); exige("debranche, elle revient", f"revenue {clairs('m3-seul') > clairs('m2-premier') + 300}", "revenue True")

@@ -4,7 +4,7 @@ use std::{fmt::Write as _, time::Duration};
 
 use smithay::{
     backend::{
-        input::{ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent, PointerMotionEvent, TouchEvent},
+        input::{ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent, PointerMotionEvent, TabletToolTipEvent, TabletToolTipState, TouchEvent},
         renderer::gles::GlesRenderer,
         session::Session,
     },
@@ -123,6 +123,7 @@ impl Bureau {
         self.verrou = Some(Verrou { numero: self.numero_verrou, etat: Etat::Repos, mots: String::new(), message: String::new(), vue, demande: Ressort::new(0.0), secoue: Ressort::new(0.0), appui: None, horloge: None, champ: None });
         println!("écran verrouillé");
         // Les applis lâchent tout ce qu'elles tenaient.
+        self.stylet_lache(0);
         let serial = SERIAL_COUNTER.next_serial();
         let (clavier, souris) = (self.seat.get_keyboard().unwrap(), self.seat.get_pointer().unwrap());
         self.lache_menu();
@@ -223,15 +224,29 @@ impl Bureau {
                 ButtonState::Pressed => self.verrou_pose(souris.current_location()),
                 ButtonState::Released => self.verrou_leve(),
             },
+            InputEvent::TabletToolAxis { event } => {
+                let pos = self.sur_la_dalle(&event);
+                self.clavier_glisse(None, pos);
+            }
+            InputEvent::TabletToolTip { event } => {
+                self.au_doigt = true;
+                let pos = self.sur_la_dalle(&event);
+                match event.tip_state() {
+                    TabletToolTipState::Down if self.clavier_pose(None, pos) => {}
+                    TabletToolTipState::Up if self.clavier_leve(None) => {}
+                    TabletToolTipState::Down => self.verrou_pose(pos),
+                    TabletToolTipState::Up => self.verrou_leve(),
+                }
+            }
             InputEvent::TouchDown { event } => {
                 self.au_doigt = true;
-                let pos = self.sur_ecran(&event);
+                let pos = self.sur_la_dalle(&event);
                 if !self.clavier_pose(Some(event.slot()), pos) {
                     self.verrou_pose(pos);
                 }
             }
             InputEvent::TouchMotion { event } => {
-                let pos = self.sur_ecran(&event);
+                let pos = self.sur_la_dalle(&event);
                 self.clavier_glisse(Some(event.slot()), pos);
             }
             InputEvent::TouchUp { event } if self.clavier_leve(Some(event.slot())) => {}

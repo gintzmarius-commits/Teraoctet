@@ -11,7 +11,7 @@ use smithay::{
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel::{self, State},
         wayland_server::{
-            protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
             Client, Resource,
         },
     },
@@ -138,7 +138,11 @@ impl DataDeviceHandler for Bureau {
     }
 }
 
-impl ClientDndGrabHandler for Bureau {}
+impl ClientDndGrabHandler for Bureau {
+    fn started(&mut self, _: Option<WlDataSource>, _: Option<WlSurface>, _: Seat<Self>) {
+        self.glisse_au_stylet();
+    }
+}
 impl ServerDndGrabHandler for Bureau {}
 impl OutputHandler for Bureau {}
 
@@ -215,7 +219,7 @@ impl XdgShellHandler for Bureau {
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {
-        let (doigt, souris) = (prise_au_doigt(&seat, surface.wl_surface(), serial), prise(&seat, surface.wl_surface(), serial));
+        let (doigt, souris) = (prise_au_doigt(&seat, surface.wl_surface(), serial), prise(&seat, surface.wl_surface(), serial).or_else(|| self.prise_au_stylet(surface.wl_surface(), serial)));
         let Some(main) = doigt.as_ref().map(|d| d.1.location).or(souris.as_ref().map(|s| s.1.location)) else { return };
         let Some(i) = self.position(surface.wl_surface()).filter(|&i| !self.fens[i].plein) else { return };
         self.decroche(i, main);
@@ -236,7 +240,7 @@ impl XdgShellHandler for Bureau {
     }
 
     fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, bords: xdg_toplevel::ResizeEdge) {
-        let (doigt, souris) = (prise_au_doigt(&seat, surface.wl_surface(), serial), prise(&seat, surface.wl_surface(), serial));
+        let (doigt, souris) = (prise_au_doigt(&seat, surface.wl_surface(), serial), prise(&seat, surface.wl_surface(), serial).or_else(|| self.prise_au_stylet(surface.wl_surface(), serial)));
         if doigt.is_none() && souris.is_none() {
             return;
         }

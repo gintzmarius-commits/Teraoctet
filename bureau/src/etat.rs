@@ -33,6 +33,7 @@ use smithay::{
         shell::xdg::{ToplevelSurface, XdgShellState, XdgToplevelSurfaceData},
         shm::ShmState,
         socket::ListeningSocketSource,
+        tablet_manager::TabletManagerState,
         viewporter::ViewporterState,
     },
 };
@@ -49,6 +50,7 @@ use crate::{
     ecrans::Autre,
     reglages::Rapides,
     repos::Repos,
+    stylet::Stylet,
     taille::ResizeEdge,
     tiroir::Tiroir,
     tourne::Tourne,
@@ -209,6 +211,7 @@ pub struct Bureau {
     /// Le doigt posé sur le bureau lui-même, et si le dernier geste vient d'un doigt : la flèche se cache.
     pub doigt: Option<Doigt>,
     pub au_doigt: bool,
+    pub stylet: Option<Stylet>,
     pub curseur: CursorImageStatus,
     pub dmabuf_state: DmabufState,
     pub verrou: Option<Verrou>,
@@ -248,6 +251,7 @@ impl Bureau {
         FractionalScaleManagerState::new::<Self>(&dh);
         ViewporterState::new::<Self>(&dh);
         IdleInhibitManagerState::new::<Self>(&dh);
+        TabletManagerState::new::<Self>(&dh);
         let champs = Champs::new(&dh);
         Self {
             depart: Instant::now(),
@@ -291,6 +295,7 @@ impl Bureau {
             sortie_appuyee: false,
             doigt: None,
             au_doigt: false,
+            stylet: None,
             curseur: CursorImageStatus::default_named(),
             dmabuf_state: DmabufState::new(),
             verrou: None,

@@ -7,7 +7,7 @@ use std::{
 
 use smithay::{
     backend::{
-        input::{ButtonState, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent},
+        input::{ButtonState, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent, TabletToolTipEvent, TabletToolTipState},
         renderer::gles::GlesRenderer,
     },
     delegate_idle_inhibit,
@@ -165,6 +165,7 @@ impl Bureau {
         let (appuie, leve) = match e {
             InputEvent::Keyboard { event } => (event.state() == KeyState::Pressed, event.state() == KeyState::Released),
             InputEvent::PointerButton { event } => (event.state() == ButtonState::Pressed, event.state() == ButtonState::Released),
+            InputEvent::TabletToolTip { event } => (event.tip_state() == TabletToolTipState::Down, event.tip_state() == TabletToolTipState::Up),
             InputEvent::TouchDown { .. } => (true, false),
             InputEvent::TouchUp { .. } | InputEvent::TouchCancel { .. } => (false, true),
             InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. } => return false,

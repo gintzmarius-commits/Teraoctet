@@ -101,6 +101,15 @@ impl Bureau {
         t.transform_point_in(e.position_transformed(dalle), &dalle.to_f64())
     }
 
+    /// Pareil pour un doigt ou le stylet : la dalle du PC, même quand un autre écran est devenu le premier.
+    pub fn sur_la_dalle<B: InputBackend>(&self, e: &impl AbsolutePositionEvent<B>) -> Point<f64, Logical> {
+        let interne = self.affichage.dalles.iter().find(|d| d.interne).and_then(|d| self.autres.iter().find(|a| a.sortie.name() == d.nom));
+        let Some(a) = interne else { return self.sur_ecran(e) };
+        let t = a.sortie.current_transform();
+        let dalle = t.invert().transform_size(a.zone.size);
+        t.transform_point_in(e.position_transformed(dalle), &dalle.to_f64()) + a.zone.loc.to_f64()
+    }
+
     /// L'écran a une nouvelle taille.
     pub fn change_ecran(&mut self, ecran: Size<i32, Logical>) {
         let siennes: Vec<usize> = self.par_ordre().into_iter().filter(|&i| self.zone_de(i) == self.premier()).collect();

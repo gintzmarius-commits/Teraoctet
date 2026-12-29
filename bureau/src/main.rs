@@ -19,6 +19,7 @@ mod protocole;
 mod reglages;
 mod repos;
 mod seul;
+mod stylet;
 mod taille;
 mod tiroir;
 mod tourne;

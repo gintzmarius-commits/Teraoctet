@@ -109,8 +109,8 @@ impl Dispatch<ZwpTextInputV3, Mutex<Saisie>> for Bureau {
                 match actif {
                     Some(true) if sien => {
                         (bureau.champs.actif, bureau.champs.ligne) = (Some(t.clone()), None);
-                        // Un doigt vient de toucher ce champ : le clavier monte. À la souris, il y a de vraies touches.
-                        if bureau.au_doigt {
+                        // Un doigt ou le stylet vient de toucher ce champ : le clavier monte. À la souris, il y a de vraies touches.
+                        if bureau.au_doigt || bureau.stylet.is_some() {
                             bureau.clavier_ouvre(true);
                         }
                     }
