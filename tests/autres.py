@@ -110,7 +110,7 @@ def windows(fichier, ident, nom, touches, minutes=6):
         if k in (0, 2, 5):
             vm.capture(f"{nom}-3-installeur-{k}")
     la = attend(f"{nom} installee", f"test -s {NOTES}/{ident}.json", 4); time.sleep(4); vm.capture(f"{nom}-4-installee")
-    note(f"{nom}, installeur ouvert apres {t} s", vm.sh(f"cat {NOTES}/{ident}.json /home/user/.local/share/applications/windows-{ident}*.desktop; du -sm {DISQUES}/* /var/lib/flatpak; journalctl -b --no-pager -o cat | grep -A9 -E '^boutique|^SOUCI|Traceback' | tail -20"))
+    note(f"{nom}, installeur ouvert apres {t} s", vm.sh(f"cat {NOTES}/{ident}.json /home/user/.local/share/applications/org.winehq.Wine.{ident}*.desktop; du -sm {DISQUES}/* /var/lib/flatpak; journalctl -b --no-pager -o cat | grep -A9 -E '^boutique|^SOUCI|Traceback' | tail -20"))
     return la
 
 
@@ -121,13 +121,13 @@ def ouvre(nom, lanceur, attente, signe):
 
 sept = windows("7zip-x64.exe", "7-zip", "b-7zip", ["ret", "ret"], 15)
 if sept:
-    ouvre("b-7zip", "windows-7-zip", 20, "7zFM"); vm.touches("alt", "f4"); time.sleep(10)
+    ouvre("b-7zip", "org.winehq.Wine.7-zip", 20, "7zFM"); vm.touches("alt", "f4"); time.sleep(10)
     exige("Windows ferme : rien ne tourne", vm.sh("pgrep -af 'wineserver|bwrap|7zFM' || echo RI''EN"), "RIEN")
-    if windows("npp-installer.exe", "notepad", "c-npp", ["ret", "ret", "ret", "ret", "ret", "ret", "ret", "ret"]):
-        ouvre("c-npp", "windows-notepad", 20, "notepad")
-        vm.touches("alt", "f4"); time.sleep(8)
+    if windows("npp-installer.exe", "notepad", "c-npp", ["ret"] * 7):  # la derniere page ouvre Notepad++ : l'installation se termine quand meme
+        ouvre("c-npp", "org.winehq.Wine.notepad", 20, "notepad"); vm.touches("alt", "f4"); time.sleep(10)
+        exige("Notepad++ ferme : rien ne tourne", vm.sh("pgrep -af 'wineserver|bwrap|notepad' || echo RI''EN"), "RIEN")
     if windows("putty.msi", "putty", "d-msi", ["ret"] * 5):  # son installeur ne fait accepter aucune licence
-        ouvre("d-msi", "windows-putty-putty", 20, "putty.exe"); vm.touches("alt", "f4"); time.sleep(8); retire("exe:putty", "d-msi")
+        ouvre("d-msi", "org.winehq.Wine.putty-putty", 20, "putty.exe"); vm.touches("alt", "f4"); time.sleep(8); retire("exe:putty", "d-msi")
     confie("putty.exe", "d-putty"); time.sleep(35); vm.capture("d-putty-3-ouvert-directement"); vm.touches("alt", "f4"); time.sleep(12); vm.capture("d-putty-4-rien-ajoute")
     vm.clique(BLEU); attend("d-putty gardee", f"test -s {NOTES}/putty*.json", 2); time.sleep(3); vm.capture("d-putty-5-gardee")
     note("fiches", vm.sh(f"ls {NOTES} /home/user/.local/share/applications /home/user/Bureau; cat {NOTES}/putty*.json"))
@@ -160,7 +160,7 @@ for cle, nom in (("exe:7-zip", "b-7zip"), ("exe:notepad", "c-npp"), ("exe:putty"
     if "LA" in vm.sh(f"test -e {NOTES}/{cle.split(':')[1]}.json && echo L''A"):
         retire(cle, nom)
 time.sleep(20)
-exige("il ne reste rien", vm.sh(f"ls -A {NOTES} {DISQUES} /home/user/.local/share/applications; ls /var/lib/waydroid/images /usr/bin/waydroid; flatpak list --columns=application"), sans=("windows-", "7-zip", "putty", "org.fossify", "org.fdroid", "system.img", "org.winehq.Wine"))
+exige("il ne reste rien", vm.sh(f"ls -A {NOTES} {DISQUES} /home/user/.local/share/applications; ls /var/lib/waydroid/images /usr/bin/waydroid; flatpak list --columns=application"), sans=("7-zip", "putty", "org.fossify", "org.fdroid", "system.img", "org.winehq.Wine"))
 note("journal du systeme", vm.sh("journalctl -b --no-pager -o cat | grep -E '^boutique|Traceback|JS ERROR|Gtk-CRITICAL|waydroid' -A5 | tail -120"))
 vm.fin()
 print("RATE :", rate or "rien")

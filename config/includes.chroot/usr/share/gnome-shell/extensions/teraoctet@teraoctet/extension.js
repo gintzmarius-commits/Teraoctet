@@ -27,7 +27,8 @@ function memoirePleine(programme) {
 }
 
 // Android ne reste pas allumé pour rien : il prend beaucoup de mémoire. Le délai laisse passer d'une fenêtre à l'autre.
-const android = f => /^waydroid/i.test(f.get_wm_class() ?? '');
+// Le point compte : « Waydroid » tout court est la fenêtre d'essai qu'Android ouvre et referme en démarrant.
+const android = f => /^waydroid\./i.test(f.get_wm_class() ?? '');
 let extinction = 0;
 function eteinsAndroid(f) {
     if (!android(f) || extinction)

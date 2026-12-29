@@ -14,6 +14,8 @@ import shlex
 import shutil
 import struct
 import subprocess
+import threading
+import time
 
 import externe
 from externe import CHEZ, Souci
@@ -242,8 +244,8 @@ def trouve(ident):
 
 def _expose(a, noms, secours):
     externe.efface_icones(a)
-    for n, (d, image) in noms.items():
-        externe.ecrit_icone(a, "windows-" + a["id"] + ("" if len(noms) == 1 else "-" + re.sub(r"[^a-z0-9]+", "-", n.lower()).strip("-")), d, image or secours)
+    for n, (d, image) in noms.items():  # le nom de Wine devant : sans lui, GNOME refuse de rattacher la fenetre a cette icone
+        externe.ecrit_icone(a, WINE + "." + a["id"] + ("" if len(noms) == 1 else "-" + re.sub(r"[^a-z0-9]+", "-", n.lower()).strip("-")), d, image or secours)
 
 
 def pose(f, avance, etape):
@@ -261,8 +263,20 @@ def pose(f, avance, etape):
     etape("installeur")
     chemin = f["chemin"]
     args = ["msiexec", "/i", "Z:" + chemin.replace("/", "\\")] if chemin.lower().endswith(".msi") else [chemin]
-    # L'installeur peut rendre la main avant ses propres programmes : wineserver -w attend le dernier.
-    subprocess.run(commande(i, *args, fichiers=[os.path.dirname(chemin) if not dossier_commun(os.path.dirname(chemin)) else chemin], sh='wine "$@"; wineserver -w'), stdin=subprocess.DEVNULL, capture_output=True)
+    p = subprocess.Popen(commande(i, *args, fichiers=[os.path.dirname(chemin) if not dossier_commun(os.path.dirname(chemin)) else chemin], sh='wine "$@" >/dev/null 2>&1; echo; exec wineserver -w'),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p.stdout.readline()
+    # L'installeur a rendu la main. Un autre programme continue peut-etre son travail : on attend. Ou bien c'est l'appli,
+    # ouverte par « Lancer maintenant » : on n'attend pas qu'elle se ferme, seulement que les raccourcis ne bougent plus.
+    avant = None
+    while p.poll() is None:
+        la = [x for x, *_r in raccourcis(i, MENU + BUREAU)]
+        if la and la == avant:
+            marque(i, p.pid)
+            threading.Thread(target=p.wait, daemon=True).start()
+            break
+        avant = la
+        time.sleep(5)
     noms = trouve(i)
     if not noms:
         raise Souci("sans-raccourci")
@@ -309,10 +323,14 @@ def retire(ident):
             os.unlink(NOTRE)
 
 
+def marque(ident, pid):
+    os.makedirs(externe.MARCHE, mode=0o700, exist_ok=True)
+    with open(f"{externe.MARCHE}/exe-{ident}@{pid}.json", "w") as o:
+        json.dump({"child-pid": pid}, o)
+
+
 def ouvre(a, base, fichiers):
     l = a["lanceurs"][base]
     vus = [f for f in fichiers if os.path.exists(f)]
-    os.makedirs(externe.MARCHE, mode=0o700, exist_ok=True)
-    with open(f"{externe.MARCHE}/exe-{a['id']}@{os.getpid()}.json", "w") as o:  # flatpak garde notre numero jusqu'a la fin de l'appli
-        json.dump({"child-pid": os.getpid()}, o)
+    marque(a["id"], os.getpid())  # flatpak garde notre numero jusqu'a la fin de l'appli
     os.execvp("flatpak", commande(a["id"], *shlex.split(l["exec"]), *("Z:" + f.replace("/", "\\") for f in vus), fichiers=vus, dossier=l["chemin"]))
