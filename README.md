@@ -64,6 +64,7 @@ Tout ce qui finit dans le système est sous `config/includes.chroot/`.
 | Fichier | Rôle |
 |---|---|
 | `build.sh` | Options de construction (live-build) |
+| `outils/ramene.c` | Petit programme Windows, compilé pendant la construction : ramène à l'écran la fenêtre d'un installeur `.msi` que Wine a rangée dehors |
 | `config/package-lists/teraoctet.list.chroot` | Paquets installés ; `build.sh` refuse les paquets « recommandés », donc tout est écrit là |
 | `config/hooks/normal/0500-teraoctet.hook.chroot` | Démarrage, Flathub, nom du système |
 | `usr/share/teraoctet/preparer.sh` | Fabrique icônes, images et styles, règle l'installeur |
