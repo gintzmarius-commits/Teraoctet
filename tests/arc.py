@@ -3,6 +3,8 @@
 sans aucune permission puis avec toutes, un vrai programme compile, l'installation a la souris, la mise en pause, et le courant coupe pendant une mise a jour."""
 import pathlib, re, shlex, subprocess, sys, time
 
+from PIL import Image
+
 from vm import SORTIE, VM, charger, greffe
 
 E = pathlib.Path("/tmp/essais"); E.mkdir(exist_ok=True)
@@ -126,6 +128,8 @@ toi("for i in Joue Telecharge Calcule Lecteur Attend Copie; do printf 'o\\no\\nn
 time.sleep(8)
 vm.lancer("python3 -c \"import socket, time; s = socket.create_server(('127.0.0.1', 8099)); c = s.accept()[0]; [(c.sendall(bytes(5000)), time.sleep(.5)) for _ in range(9999)]\"")
 vm.ouvre_avec("gtk-launch fr.exemple.Compte"); time.sleep(8); vm.capture("pause-1-ouverte")
+haut = Image.open(SORTIE / "pause-1-ouverte.png").convert("RGB").crop((750, 380, 880, 460))
+exige("ses boutons sont rouge, jaune, vert", f"rouge {any(r > 220 and g < 120 and b < 120 for _, (r, g, b) in haut.getcolors(99999))}", "rouge True")
 exige("visible : elle tourne", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE")
 vm.touches("meta_l", "h"); time.sleep(3)
 exige("reduite depuis 3 secondes : elle tourne encore", vm.sh(ETAT), "Compte=0", "COMPTE-AVANCE")

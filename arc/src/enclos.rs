@@ -189,7 +189,7 @@ pub fn ouvre(ident: &str) -> R<()> {
     }
     let (noms, info, filtre_noyau) = (donnee(noms.as_bytes())?, donnee(info.as_bytes())?, donnee(&noyau()?)?);
     // Les boutons rouge, jaune et vert, et les coins ronds choisis dans Parametres.
-    met(&["--ro-bind-try", &chez.join(".config/gtk-4.0").display().to_string(), "/maison/.config/gtk-4.0"]);
+    met(&["--ro-bind-try", &chez.join(".config/gtk-4.0").display().to_string(), "/maison/.config/gtk-4.0", "--ro-bind-try", "/run/teraoctet/interface.css", "/run/teraoctet/interface.css"]);
     met(&["--ro-bind-data", &noms.as_raw_fd().to_string(), "/maison/.config/user-dirs.dirs", "--ro-bind-data", &info.as_raw_fd().to_string(), "/.flatpak-info"]);
 
     // Tant qu'elle est ouverte : l'appli ne peut etre ni remplacee ni enlevee, et son identite reste valable.
