@@ -23,8 +23,9 @@ use smithay::{
     output::{Mode, Output, OutputModeSource, PhysicalProperties, Scale, Subpixel},
     reexports::{
         calloop::{
+            generic::Generic,
             timer::{TimeoutAction, Timer},
-            EventLoop, LoopHandle,
+            EventLoop, Interest, LoopHandle, Mode as Surveille, PostAction,
         },
         drm::control::{connector, crtc, Device, ModeTypeFlags},
         input::{DeviceCapability, Libinput},
@@ -207,6 +208,26 @@ pub fn lance() -> Result<(), Erreur> {
             }
         }
     })?;
+
+    // La mise en veille et le verrouillage, dits par logind.
+    match crate::bus::Systeme::ouvre().and_then(|s| Ok((s.prise()?, s))) {
+        Ok((prise, s)) => {
+            bureau.systeme = Some(s);
+            poignee.insert_source(Generic::new(prise, Interest::READ, Surveille::Level), |_, _, bureau| {
+                match bureau.systeme.as_mut().map(crate::bus::Systeme::lis) {
+                    Some(Ok(n)) => {
+                        n.into_iter().for_each(|n| bureau.nouvelle(n));
+                        Ok(PostAction::Continue)
+                    }
+                    fin => {
+                        eprintln!("logind ne répond plus : {:?}", fin.map(|r| r.err()));
+                        Ok(PostAction::Remove)
+                    }
+                }
+            })?;
+        }
+        Err(e) => eprintln!("logind : {e}"),
+    }
 
     // Le reste de la session (portails, mots de passe) doit savoir où afficher ses fenêtres.
     std::env::set_var("WAYLAND_DISPLAY", &bureau.prise);

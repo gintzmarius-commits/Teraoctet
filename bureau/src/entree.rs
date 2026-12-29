@@ -19,6 +19,8 @@ enum Raccourci {
     Session(i32),
     /// Ctrl+Alt+Suppr : retour à l'écran de connexion.
     Quitte,
+    /// Super+L
+    Verrouille,
     /// Le volume ou la luminosité, d'un cran, et tant que la touche est tenue.
     Pas(Quoi, f64),
     Muet,
@@ -92,6 +94,9 @@ impl Bureau {
     }
 
     pub fn evenement<I: InputBackend>(&mut self, evenement: InputEvent<I>) {
+        if self.verrouille() {
+            return self.verrou_evenement(evenement);
+        }
         let serial = SERIAL_COUNTER.next_serial();
         match evenement {
             InputEvent::Keyboard { event } => {
@@ -114,6 +119,7 @@ impl Bureau {
                     match sym {
                         keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 if seul && appui => FilterResult::Intercept(Raccourci::Session((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)),
                         keysyms::KEY_Delete if seul && appui && touches.ctrl && touches.alt => FilterResult::Intercept(Raccourci::Quitte),
+                        keysyms::KEY_l | keysyms::KEY_L if appui && touches.logo && bureau.rapides.cle() => FilterResult::Intercept(Raccourci::Verrouille),
                         _ => FilterResult::Forward,
                     }
                 });
@@ -129,6 +135,7 @@ impl Bureau {
                         }
                     }
                     Some(Raccourci::Quitte) => self.loop_signal.stop(),
+                    Some(Raccourci::Verrouille) => self.ferme_a_cle(false),
                     None => {}
                 }
             }

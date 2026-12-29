@@ -8,11 +8,13 @@ mod doigt;
 mod entree;
 mod etat;
 mod notifs;
+mod pam;
 mod pause;
 mod protocole;
 mod reglages;
 mod seul;
 mod taille;
+mod verrou;
 
 use std::{cell::RefCell, path::Path, rc::Rc, time::{Duration, Instant}};
 
@@ -38,14 +40,18 @@ use etat::Bureau;
 const ICONES: &str = "/usr/share/icons/Teraoctet/scalable/apps";
 const FOND: &str = "/usr/share/backgrounds/teraoctet/aube.jpg";
 
-fn heure() -> (String, u64) {
+fn maintenant() -> libc::tm {
     // SAFETY : localtime_r n'écrit que dans la structure qu'on lui donne.
-    let t = unsafe {
+    unsafe {
         let mut t: libc::tm = std::mem::zeroed();
         let s = libc::time(std::ptr::null_mut());
         libc::localtime_r(&s, &mut t);
         t
-    };
+    }
+}
+
+fn heure() -> (String, u64) {
+    let t = maintenant();
     (format!("{:02}:{:02}", t.tm_hour, t.tm_min), 60 - (t.tm_sec as u64).min(59))
 }
 
@@ -80,13 +86,15 @@ impl Peintre {
         bureau.sale = false;
         let bouge = bureau.avance(dt);
         bureau.rapides.prepare(&self.pinceau, carte, ecran);
+        bureau.verrou_prepare(&self.pinceau, carte, &crate::maintenant());
         self.avant = bouge.then_some(maintenant);
         (bureau.morceaux(carte, &self.pinceau), bouge)
     }
 
     /// Prévient les applis que leur image a été montrée.
     pub fn prochaine(bureau: &mut Bureau, sortie: &Output, bouge: bool) {
-        for w in bureau.space.elements() {
+        // Écran verrouillé : personne ne les voit, elles n'ont rien à dessiner.
+        for w in bureau.space.elements().filter(|_| !bureau.verrouille()) {
             w.send_frame(sortie, bureau.depart.elapsed(), Some(Duration::ZERO), |_, _| Some(sortie.clone()));
         }
         bureau.space.refresh();
@@ -98,8 +106,7 @@ impl Peintre {
 /// L'horloge, et les applis données en paramètres.
 pub fn demarre(boucle: &LoopHandle<Bureau>, bureau: &Bureau) -> Result<(), Box<dyn std::error::Error>> {
     boucle.insert_source(Timer::from_duration(Duration::from_secs(heure().1)), |_, _, bureau| {
-        bureau.heure = None;
-        bureau.sale = true;
+        bureau.change_heure();
         TimeoutAction::ToDuration(Duration::from_secs(heure().1))
     })?;
     println!("BUREAU {}", bureau.prise.to_string_lossy());

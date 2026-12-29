@@ -22,7 +22,7 @@ def exige(titre, texte, mot):
 
 
 GREFFE = "greffe" in sys.argv  # l'ISO est plus vieille que le bureau : on le pose dedans
-POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py usr/libexec/teraoctet-ecran"
+POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py usr/libexec/teraoctet-ecran etc/pam.d/teraoctet-verrou"
 if GREFFE:
     subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
 DISQUE = ["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else []
@@ -130,6 +130,37 @@ note("qui travaille", vm.sh("top -b -d 10 -n 2 -w 120 | awk '/^top/{n++} n==2' |
 # Partir sur une autre session et revenir, comme au changement d'utilisateur.
 vm.touches("ctrl", "alt", "f5"); time.sleep(4); vm.capture("b5-ailleurs")
 note("retour", vm.sh("N=$(ps -o tty= -p $(pgrep -u user -x teraoctet-burea) | tr -dc 0-9); echo ecran $N; chvt $N")); time.sleep(4); vm.capture("b5-revenu"); clic("notes"); time.sleep(3); vm.capture("b5-revenu-clic")
+# Un reglage change dans Parametres est suivi tout de suite : le clavier, puis le theme.
+vm.user("gsettings set org.gnome.desktop.input-sources sources \"[('xkb', 'us')]\""); time.sleep(1); vm.touches("ret"); vm.touches("a"); vm.touches("q"); time.sleep(.5)
+vm.user("gsettings set org.gnome.desktop.input-sources sources \"[('xkb', 'fr')]\""); time.sleep(1); vm.touches("a"); vm.touches("q"); time.sleep(1); vm.capture("b5-clavier")  # aqqa
+# Le verrouillage : rien ne se voit, rien ne passe, et seul le bon mot de passe ouvre.
+vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.sh("echo user:soleil | chpasswd")
+
+
+def fenetre(nom):
+    vm.capture(nom)
+    return f"fenetre {min(Image.open(SORTIE / f'{nom}.png').convert('RGB').getpixel((960, 560))) > 235}"
+
+
+exige("avant de verrouiller", fenetre("e0-avant"), "fenetre True")
+vm.clic(1870, 16); time.sleep(2); vm.capture("e0-tuile")
+vm.souris(1640, 160); time.sleep(.3); bouton(True); time.sleep(.1); bouton(False); vm.film("e1-ferme", 16, 3)
+exige("verrouille : aucune fenetre", fenetre("e1-verrouille"), "fenetre False")
+vm.touches("shift"); time.sleep(1); vm.capture("e1-maj")
+vm.ecrit("lune"); time.sleep(1); vm.capture("e2-tape"); vm.touches("ret"); time.sleep(.4); vm.capture("e2-verifie"); time.sleep(4)
+exige("mauvais mot de passe", fenetre("e3-refuse") + vm.sh("journalctl -b --no-pager -o cat | grep -i 'password chec[k] failed' | tail -3"), "check failed")
+exige("toujours verrouille", fenetre("e3-refuse"), "fenetre False")
+vm.touches("meta_l"); vm.touches("ctrl", "alt", "delete"); vm.clic(960, 16); vm.clic(X["console"], 1024); time.sleep(2)
+exige("le dock ne repond pas", fenetre("e3-insiste"), "fenetre False"); exige("on ne peut pas sortir", vm.sh("pgrep -u user -x teraoctet-burea >/dev/null && echo TOU''JOURS"), "TOUJOURS")
+vm.ecrit("soleil"); vm.touches("ret"); vm.film("e4-ouvre", 16, 4); time.sleep(1)
+exige("bon mot de passe", fenetre("e4-ouvert"), "fenetre True")
+vm.touches("meta_l", "l"); time.sleep(1); exige("Super+L", fenetre("e5-super-l"), "fenetre False")
+vm.clic(500, 500); time.sleep(1); vm.capture("e5-champ"); vm.touches("esc"); time.sleep(1); vm.capture("e5-repos")
+vm.sh("loginctl unlock-sessions"); time.sleep(1.5); exige("logind deverrouille", fenetre("e6-logind"), "fenetre True")
+exige("la veille attend l'ecran", vm.sh("systemd-inhibit --list --no-pager"), "Teraoctet")
+vm.user("gsettings set org.gnome.desktop.screensaver lock-enabled true")
+vm.sh("busctl emit /org/freedesktop/login1 org.freedesktop.login1.Manager PrepareForSleep b true"); time.sleep(1)
+exige("un inconnu ne peut pas se faire passer pour logind", fenetre("e7-faux"), "fenetre True")
 note("journal du bureau", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -60; echo; journalctl -b --no-pager -o short-monotonic _UID=1000 -p warning | tail -50"))
 vm.clic(960, 16); time.sleep(15); vm.capture("b6-sorti")
 exige("sortie", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI; cat /var/lib/AccountsService/users/user"), "PARTI")
@@ -180,6 +211,11 @@ exige("pas de trait sombre au bas d'une fenetre", f"bord {bas[i]}, dessous {bas[
 note("journal du 12 pouces", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -40"))
 doigt(1490, 16); time.sleep(1.5); vm.capture("c8-rapides")
 doigt(1300, 226, (1450, 226)); time.sleep(1); vm.capture("c8-curseur"); doigt(500, 500); time.sleep(1)
+# La veille, une vraie : l'ecran est cache avant, et le mot de passe est demande apres. La carte graphique de la machine virtuelle ne se rallume pas : on lit le journal.
+vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.user("gsettings set org.gnome.desktop.screensaver lock-enabled true"); vm.sh("echo user:soleil | chpasswd")
+vm.sh("rtcwake -m no -s 12; systemctl suspend; sleep 20", 60); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3)
+suite = re.findall("écran verrouillé|suspend entry|suspend exit|écran ouvert", vm.sh("journalctl -b --no-pager -o cat | grep -E 'cran (verr|ouv)|PM: suspend'"))
+exige("la veille", " > ".join(suite), "écran verrouillé > suspend entry > suspend exit > écran ouvert")
 doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 vm.fin()

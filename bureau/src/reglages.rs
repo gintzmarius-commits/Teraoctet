@@ -1,9 +1,13 @@
 //! Les réglages rapides : la capsule en haut à droite, le panneau qui en sort, et l'indicateur des touches de volume et de luminosité.
 //! Un seul fil parle au système. Il dort tant qu'on ne lui demande rien et que le noyau n'annonce rien.
 use std::{
+    ffi::CString,
     fmt::Write as _,
     io::Write as _,
-    os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+    os::{
+        fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+        unix::ffi::OsStringExt,
+    },
     path::{Path, PathBuf},
     process::Command,
     sync::mpsc::{self, RecvTimeoutError},
@@ -44,6 +48,7 @@ const FIL: &str = "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3
 const BLUETOOTH: &str = "M7 8l10 8-5 4V4l5 4L7 16";
 const REGLAGES: &str = "M4 7.500h9M17.500 7.500H20M4 16.500h2.500M11 16.500h9M15.250 5.250a2.250 2.250 0 1 0 0 4.500 2.250 2.250 0 0 0 0-4.500zM8.750 14.250a2.250 2.250 0 1 0 0 4.500 2.250 2.250 0 0 0 0-4.500z";
 const SILENCE: &str = "M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4M4 4l16 16";
+const CADENAS: &str = "M6.500 11h11a1.500 1.500 0 0 1 1.500 1.500v6a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 18.500v-6A1.500 1.500 0 0 1 6.500 11zM8 11V8a4 4 0 0 1 8 0v3";
 const SOLEIL: &str = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1 1M17.400 17.400l1 1M18.400 5.600l-1 1M6.600 17.400l-1 1";
 const SON: &str = "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11";
 const MUET: &str = "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5";
@@ -71,11 +76,18 @@ struct Valeurs {
     sombre: bool,
     /// « Silence » : les notifications vont dans la liste sans s'afficher.
     silence: bool,
+    /// On a le droit de verrouiller.
+    cle: bool,
+    sans_mot_de_passe: bool,
+    /// La disposition choisie dans Paramètres : « fr » ou « fr+oss ». Vide : celle de l'installation.
+    clavier: String,
 }
 
 enum Ordre {
     /// Le noyau annonce un changement.
     Lis,
+    /// Un réglage a changé.
+    Relis,
     Ouvert(bool),
     Wifi(bool),
     Bluetooth(bool),
@@ -112,6 +124,16 @@ fn dit(commande: &str, mots: &[&str]) -> String {
     }
 }
 
+/// L'écran peut se verrouiller : nous sommes seuls à l'écran, et rien ne l'interdit (la clé USB d'essai, elle, l'interdit).
+pub fn verrou_permis() -> bool {
+    std::env::args().any(|a| a == "--seul") && dit("gsettings", &["get", "org.gnome.desktop.lockdown", "disable-lock-screen"]).trim() == "false"
+}
+
+/// Le réglage « Verrouiller l'écran » de Paramètres.
+pub fn verrou_en_veille() -> bool {
+    verrou_permis() && dit("gsettings", &["get", "org.gnome.desktop.screensaver", "lock-enabled"]).trim() == "true"
+}
+
 /// Le nom du Wi-Fi relié, dans la réponse de nmcli : « wifi:connected:Ma\:Box ».
 fn reseau(texte: &str) -> String {
     texte
@@ -123,6 +145,11 @@ fn reseau(texte: &str) -> String {
         })
         .next()
         .unwrap_or_default()
+}
+
+/// La première disposition de « [('xkb', 'fr+oss'), ('ibus', 'mozc')] ».
+fn disposition(texte: &str) -> String {
+    texte.split("('xkb', '").nth(1).and_then(|t| t.split('\'').next()).unwrap_or_default().to_string()
 }
 
 /// « Volume: 0.40 [MUTED] »
@@ -155,6 +182,9 @@ impl Valeurs {
     fn services(&mut self) {
         self.nom = reseau(&dit("nmcli", &["-t", "-f", "TYPE,STATE,CONNECTION", "device"]));
         self.silence = dit("gsettings", &["get", "org.gnome.desktop.notifications", "show-banners"]).contains("false");
+        self.clavier = disposition(&dit("gsettings", &["get", "org.gnome.desktop.input-sources", "sources"]));
+        self.cle = verrou_permis();
+        self.sans_mot_de_passe = dit("passwd", &["-S"]).split_whitespace().nth(1) == Some("NP");
         self.sombre = dit("gsettings", &["get", "org.gnome.desktop.interface", "color-scheme"]).contains("dark");
         self.ecoute();
     }
@@ -201,6 +231,7 @@ fn travaille(ordres: mpsc::Receiver<Ordre>, retour: channel::Sender<Valeurs>) {
             }
             match *o {
                 Ordre::Lis => v.noyau(),
+                Ordre::Relis => v.services(),
                 Ordre::Ouvert(oui) => {
                     ouvert = oui;
                     if oui {
@@ -241,6 +272,25 @@ fn travaille(ordres: mpsc::Receiver<Ordre>, retour: channel::Sender<Valeurs>) {
     }
 }
 
+/// dconf remplace son fichier à chaque réglage changé, dans Paramètres ou ailleurs.
+fn dconf() -> std::io::Result<OwnedFd> {
+    let dossier = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")).join("dconf");
+    let _ = std::fs::create_dir_all(&dossier);
+    let dossier = CString::new(dossier.into_os_string().into_vec())?;
+    // SAFETY : un descripteur tout neuf, à nous seuls ; le chemin vit pendant l'appel.
+    unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let fd = OwnedFd::from_raw_fd(fd);
+        if libc::inotify_add_watch(fd.as_raw_fd(), dossier.as_ptr(), libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE) < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(fd)
+    }
+}
+
 /// Le noyau prévient quand un câble, le Wi-Fi, la batterie ou la luminosité changent.
 fn annonces(famille: i32, groupes: u32) -> std::io::Result<OwnedFd> {
     // SAFETY : un descripteur tout neuf, à nous seuls, et une adresse de la bonne taille.
@@ -267,6 +317,7 @@ enum Genre {
     Reseau,
     Bluetooth,
     Silence,
+    Verrou,
     Parametres,
 }
 
@@ -352,24 +403,25 @@ impl Rapides {
         boucle
             .insert_source(retours, |evenement, _, bureau| {
                 if let channel::Event::Msg(v) = evenement {
+                    bureau.clavier(&v.clavier);
                     bureau.sale |= bureau.rapides.recois(v);
                 }
             })
             .expect("réglages rapides");
-        // Les adresses et les câbles (RTMGRP_LINK), puis tous les appareils.
-        for (famille, groupes) in [(libc::NETLINK_ROUTE, 1), (libc::NETLINK_KOBJECT_UEVENT, 1)] {
-            let source = annonces(famille, groupes).map_err(|e| e.to_string()).and_then(|fd| {
-                let recoit = |_, fd: &mut NoIoDrop<OwnedFd>, bureau: &mut Bureau| {
+        // Les adresses et les câbles (RTMGRP_LINK), tous les appareils, puis ce qui change dans Paramètres.
+        for (prise, reglages) in [(annonces(libc::NETLINK_ROUTE, 1), false), (annonces(libc::NETLINK_KOBJECT_UEVENT, 1), false), (dconf(), true)] {
+            let source = prise.map_err(|e| e.to_string()).and_then(|fd| {
+                let recoit = move |_, fd: &mut NoIoDrop<OwnedFd>, bureau: &mut Bureau| {
                     let mut t = [0u8; 8192];
-                    // SAFETY : recv n'écrit que dans ce tampon, dont on donne la taille.
-                    while unsafe { libc::recv(fd.as_fd().as_raw_fd(), t.as_mut_ptr().cast(), t.len(), 0) } > 0 {}
-                    bureau.rapides.dis(Ordre::Lis);
+                    // SAFETY : read n'écrit que dans ce tampon, dont on donne la taille.
+                    while unsafe { libc::read(fd.as_fd().as_raw_fd(), t.as_mut_ptr().cast(), t.len()) } > 0 {}
+                    bureau.rapides.dis(if reglages { Ordre::Relis } else { Ordre::Lis });
                     Ok(PostAction::Continue)
                 };
                 boucle.insert_source(Generic::new(fd, Interest::READ, Mode::Level), recoit).map_err(|e| e.to_string())
             });
             if let Err(e) = source {
-                eprintln!("annonces du noyau : {e}");
+                eprintln!("annonces : {e}");
             }
         }
         Self {
@@ -417,6 +469,14 @@ impl Rapides {
 
     pub fn oublie_panneau(&mut self) {
         self.panneau = None;
+    }
+
+    pub fn sans_mot_de_passe(&self) -> bool {
+        self.v.sans_mot_de_passe
+    }
+
+    pub fn cle(&self) -> bool {
+        self.v.cle
     }
 
     pub fn silence(&self) -> bool {
@@ -498,7 +558,7 @@ impl Rapides {
     fn plan(&self, ecran: Size<i32, Logical>) -> Plan {
         let (x, y, dedans) = (ecran.w as f64 - 10.0 - LARGE, 42.0, LARGE - 2.0 * BORD);
         let v = &self.v;
-        let genres: Vec<Genre> = [(Genre::Reseau, v.wifi.is_some() || v.fil), (Genre::Bluetooth, v.bluetooth.is_some()), (Genre::Silence, true), (Genre::Parametres, true)].into_iter().filter(|g| g.1).map(|g| g.0).collect();
+        let genres: Vec<Genre> = [(Genre::Reseau, v.wifi.is_some() || v.fil), (Genre::Bluetooth, v.bluetooth.is_some()), (Genre::Silence, true), (Genre::Verrou, v.cle), (Genre::Parametres, true)].into_iter().filter(|g| g.1).map(|g| g.0).collect();
         let n = genres.len();
         let demi = (dedans - ECART) / 2.0;
         let place = |(i, g): (usize, Genre)| {
@@ -574,6 +634,7 @@ impl Rapides {
                 }
                 Genre::Bluetooth => (BLUETOOTH, "Bluetooth", (if v.bluetooth == Some(true) { "Activé" } else { "Désactivé" }).to_string(), v.bluetooth == Some(true)),
                 Genre::Silence => (SILENCE, "Silence", String::new(), v.silence),
+                Genre::Verrou => (CADENAS, "Verrouiller", String::new(), false),
                 Genre::Parametres => (REGLAGES, "Paramètres", String::new(), false),
             };
             let appuyee = matches!(&self.appui, Some(Appui::Tuile(g, _)) if g == genre);
@@ -796,6 +857,7 @@ impl Bureau {
                         r.ouvre(false);
                         match genre {
                             Genre::Silence => {}
+                            Genre::Verrou => self.ferme_a_cle(false),
                             Genre::Reseau => self.parametres("reseau"),
                             Genre::Bluetooth => self.lance("gnome-control-center bluetooth"),
                             Genre::Parametres => self.parametres(""),
@@ -851,6 +913,13 @@ impl Bureau {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn on_lit_le_clavier_choisi() {
+        assert_eq!(disposition("[('xkb', 'fr+oss'), ('xkb', 'us')]\n"), "fr+oss");
+        assert_eq!(disposition("[('ibus', 'mozc'), ('xkb', 'us')]"), "us");
+        assert_eq!(disposition("@a(ss) []"), "");
+    }
 
     #[test]
     fn on_lit_nmcli_et_wpctl() {

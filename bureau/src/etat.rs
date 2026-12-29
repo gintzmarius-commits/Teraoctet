@@ -12,7 +12,7 @@ use smithay::{
         session::libseat::LibSeatSession,
     },
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
-    input::{pointer::{CursorImageStatus, CursorImageSurfaceData}, Seat, SeatState},
+    input::{keyboard::XkbConfig, pointer::{CursorImageStatus, CursorImageSurfaceData}, Seat, SeatState},
     reexports::{
         calloop::{generic::Generic, EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction},
         wayland_protocols::xdg::shell::server::xdg_toplevel::State,
@@ -38,10 +38,12 @@ use smithay::{
 
 use crate::{
     anim::{lisse, Regle, Ressort, ACCUEIL, FERME, OUVRE, UI},
+    bus::Systeme,
     dessin::{Dessin, Morceau, Pinceau, Tuile},
     dock::{Dock, FUITE},
     doigt::Doigt,
     reglages::Rapides,
+    verrou::Verrou,
 };
 
 pub const BARRE: i32 = 34;
@@ -156,7 +158,20 @@ pub struct Bureau {
     pub au_doigt: bool,
     pub curseur: CursorImageStatus,
     pub dmabuf_state: DmabufState,
+    pub verrou: Option<Verrou>,
+    pub numero_verrou: u32,
+    dispo: String,
+    /// Ce que dit logind : la veille, le verrouillage. Seulement seul à l'écran.
+    pub systeme: Option<Systeme>,
     pub importe: Option<Box<dyn FnMut(&Dmabuf) -> bool>>,
+}
+
+/// La disposition choisie à l'installation : XKBLAYOUT="fr" et XKBVARIANT="oss".
+fn clavier_installe() -> (String, String) {
+    let t = std::fs::read_to_string("/etc/default/keyboard").unwrap_or_default();
+    let lit = |k: &str| t.lines().find_map(|l| l.trim().strip_prefix(k)).unwrap_or_default().trim_matches('"').to_string();
+    let dispo = lit("XKBLAYOUT=");
+    (if dispo.is_empty() { "fr".into() } else { dispo }, lit("XKBVARIANT="))
 }
 
 impl Bureau {
@@ -164,7 +179,11 @@ impl Bureau {
         let dh = display.handle();
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "bureau");
-        seat.add_keyboard(smithay::input::keyboard::XkbConfig { layout: "fr", ..Default::default() }, 400, 30).expect("clavier");
+        let (dispo, variante) = clavier_installe();
+        let choix = XkbConfig { layout: &dispo, variant: &variante, ..Default::default() };
+        if seat.add_keyboard(choix, 400, 30).is_err() {
+            seat.add_keyboard(XkbConfig { layout: "fr", ..Default::default() }, 400, 30).expect("clavier");
+        }
         seat.add_pointer();
         // Les applis qui savent le faire dessinent pile à la bonne taille, même à 125 %.
         FractionalScaleManagerState::new::<Self>(&dh);
@@ -202,6 +221,10 @@ impl Bureau {
             au_doigt: false,
             curseur: CursorImageStatus::default_named(),
             dmabuf_state: DmabufState::new(),
+            verrou: None,
+            numero_verrou: 0,
+            dispo: String::new(),
+            systeme: None,
             importe: None,
         }
     }
@@ -225,6 +248,19 @@ impl Bureau {
             })
             .expect("boucle Wayland");
         nom
+    }
+
+    /// La disposition choisie dans Paramètres, « fr+oss ». Rien : celle de l'installation.
+    pub fn clavier(&mut self, choix: &str) {
+        if choix == self.dispo {
+            return;
+        }
+        self.dispo = choix.to_string();
+        let (l, v) = if choix.is_empty() { clavier_installe() } else { choix.split_once('+').map_or((choix.into(), String::new()), |(l, v)| (l.into(), v.into())) };
+        let clavier = self.seat.get_keyboard().expect("clavier");
+        if let Err(e) = clavier.set_xkb_config(self, XkbConfig { layout: &l, variant: &v, ..Default::default() }) {
+            eprintln!("clavier {choix} : {e}");
+        }
     }
 
     // --- Retrouver une fenêtre ---
@@ -533,13 +569,16 @@ impl Bureau {
             bouge |= a.appui.avance(dt, 0.002);
         }
         self.pauses();
-        bouge | self.rapides.avance(dt)
+        bouge | self.rapides.avance(dt) | self.verrou_avance(dt)
     }
 
     /// Tout ce qu'il y a à l'écran, de haut en bas.
     pub fn morceaux(&self, r: &mut GlesRenderer, p: &Pinceau) -> Vec<Morceau> {
         let mut m = Vec::new();
         self.souris(r, p, &mut m);
+        if self.verrou_morceaux(p, &mut m) {
+            return m;
+        }
         self.rapides_morceaux(p, &mut m);
         // Les fenêtres en vol passent devant le dock : elles entrent dans leur icône.
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {

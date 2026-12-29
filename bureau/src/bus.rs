@@ -1,22 +1,28 @@
-//! Le bus de la session, avec la bibliothèque de systemd, déjà chargée par tout le système. Juste ce que demandent les notifications :
-//! https://specifications.freedesktop.org/notification-spec/latest/
+//! Les bus de la session et du système, avec la bibliothèque de systemd, déjà chargée par tout le PC. Juste ce que demandent les
+//! notifications (https://specifications.freedesktop.org/notification-spec/latest/), et ce que dit logind de la mise en veille.
 use std::{
     ffi::{c_char, c_int, c_void, CStr, CString},
-    os::fd::{BorrowedFd, OwnedFd},
+    os::fd::{BorrowedFd, OwnedFd, RawFd},
     ptr::{null, null_mut},
 };
 
 type Texte = *const c_char;
+type Recoit = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> c_int;
 
 #[link(name = "systemd")]
 extern "C" {
     fn sd_bus_open_user(bus: *mut *mut c_void) -> c_int;
+    fn sd_bus_open_system(bus: *mut *mut c_void) -> c_int;
+    fn sd_bus_match_signal(bus: *mut c_void, slot: *mut *mut c_void, de: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
+    fn sd_bus_call_method(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, reponse: *mut *mut c_void, types: Texte, ...) -> c_int;
+    fn sd_bus_message_is_signal(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
+    fn sd_bus_message_unref(m: *mut c_void) -> *mut c_void;
     fn sd_bus_unref(bus: *mut c_void) -> *mut c_void;
     fn sd_bus_get_fd(bus: *mut c_void) -> c_int;
     fn sd_bus_process(bus: *mut c_void, m: *mut *mut c_void) -> c_int;
     fn sd_bus_flush(bus: *mut c_void) -> c_int;
     fn sd_bus_request_name(bus: *mut c_void, nom: Texte, options: u64) -> c_int;
-    fn sd_bus_add_object(bus: *mut c_void, slot: *mut *mut c_void, chemin: Texte, f: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> c_int, a_nous: *mut c_void) -> c_int;
+    fn sd_bus_add_object(bus: *mut c_void, slot: *mut *mut c_void, chemin: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
     fn sd_bus_emit_signal(bus: *mut c_void, chemin: Texte, interface: Texte, nom: Texte, types: Texte, ...) -> c_int;
     fn sd_bus_reply_method_return(m: *mut c_void, types: Texte, ...) -> c_int;
     fn sd_bus_message_is_method_call(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
@@ -158,10 +164,119 @@ unsafe extern "C" fn recoit(m: *mut c_void, boite: *mut c_void, _: *mut c_void) 
     0
 }
 
+fn ok(r: c_int) -> std::io::Result<c_int> {
+    if r < 0 { Err(std::io::Error::from_raw_os_error(-r)) } else { Ok(r) }
+}
+
+/// SAFETY : `bus` est ouvert, et ce qu'il prête à ses fonctions vit encore.
+unsafe fn avale(bus: *mut c_void) -> std::io::Result<()> {
+    while ok(sd_bus_process(bus, null_mut()))? > 0 {}
+    Ok(())
+}
+
+/// Ce que dit logind.
+pub enum Nouvelle {
+    Endort,
+    Reveille,
+    Verrouille,
+    Deverrouille,
+}
+
+const LOGIND: &CStr = c"org.freedesktop.login1";
+const GERANT: &CStr = c"org.freedesktop.login1.Manager";
+const SEANCE: &CStr = c"org.freedesktop.login1.Session";
+
+pub struct Systeme {
+    bus: *mut c_void,
+    boite: *mut Vec<Nouvelle>,
+    /// Tant qu'on le tient, le PC attend avant de s'endormir (cinq secondes au plus).
+    retient: Option<OwnedFd>,
+}
+
+unsafe extern "C" fn nouvelle(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
+    let est = |interface: &CStr, nom: &CStr| sd_bus_message_is_signal(m, interface.as_ptr(), nom.as_ptr()) > 0;
+    let boite = &mut *boite.cast::<Vec<Nouvelle>>();
+    if est(GERANT, c"PrepareForSleep") {
+        let mut dort: c_int = 0;
+        if sd_bus_message_read(m, c"b".as_ptr(), &mut dort as *mut c_int) > 0 {
+            boite.push(if dort != 0 { Nouvelle::Endort } else { Nouvelle::Reveille });
+        }
+    } else if est(SEANCE, c"Lock") {
+        boite.push(Nouvelle::Verrouille);
+    } else if est(SEANCE, c"Unlock") {
+        boite.push(Nouvelle::Deverrouille);
+    }
+    0
+}
+
+/// « 2 » s'écrit « _32 » dans un chemin : il ne peut pas commencer par un chiffre.
+fn chemin_seance(numero: &str) -> String {
+    let mut c = numero.chars();
+    let debut = c.next().map_or(String::new(), |p| if p.is_ascii_digit() { format!("_{:02x}", p as u32) } else { p.into() });
+    format!("/org/freedesktop/login1/session/{debut}{}", c.as_str())
+}
+
+impl Systeme {
+    pub fn ouvre() -> std::io::Result<Self> {
+        let seance = CString::new(chemin_seance(&std::env::var("XDG_SESSION_ID").unwrap_or_default())).unwrap_or_default();
+        // SAFETY : comme dans Bus::ouvre.
+        unsafe {
+            let mut s = Systeme { bus: null_mut(), boite: Box::into_raw(Box::default()), retient: None };
+            ok(sd_bus_open_system(&mut s.bus))?;
+            for (chemin, interface, nom) in [(c"/org/freedesktop/login1", GERANT, c"PrepareForSleep"), (&*seance, SEANCE, c"Lock"), (&*seance, SEANCE, c"Unlock")] {
+                ok(sd_bus_match_signal(s.bus, null_mut(), LOGIND.as_ptr(), chemin.as_ptr(), interface.as_ptr(), nom.as_ptr(), nouvelle, s.boite.cast()))?;
+            }
+            s.retiens();
+            Ok(s)
+        }
+    }
+
+    /// Demande au PC d'attendre que l'écran soit caché avant de s'endormir.
+    pub fn retiens(&mut self) {
+        // SAFETY : les arguments suivent les types « ssss » ; le descripteur est à la réponse, on en garde une copie.
+        let r = unsafe {
+            let (mut m, mut fd): (*mut c_void, RawFd) = (null_mut(), -1);
+            let mots = [c"sleep", c"Teraoctet", c"Cacher l'écran avant la veille", c"delay"].map(CStr::as_ptr);
+            let r = ok(sd_bus_call_method(self.bus, LOGIND.as_ptr(), c"/org/freedesktop/login1".as_ptr(), GERANT.as_ptr(), c"Inhibit".as_ptr(), null_mut(), &mut m, c"ssss".as_ptr(), mots[0], mots[1], mots[2], mots[3]))
+                .and_then(|_| ok(sd_bus_message_read(m, c"h".as_ptr(), &mut fd as *mut RawFd)))
+                .and_then(|_| BorrowedFd::borrow_raw(fd).try_clone_to_owned());
+            sd_bus_message_unref(m);
+            r
+        };
+        self.retient = r.map_err(|e| eprintln!("veille : {e}")).ok();
+    }
+
+    pub fn laisse_dormir(&mut self) {
+        self.retient = None;
+    }
+
+    pub fn prise(&self) -> std::io::Result<OwnedFd> {
+        // SAFETY : le descripteur reste au bus ; on n'en garde qu'une copie.
+        unsafe { BorrowedFd::borrow_raw(sd_bus_get_fd(self.bus)).try_clone_to_owned() }
+    }
+
+    pub fn lis(&mut self) -> std::io::Result<Vec<Nouvelle>> {
+        // SAFETY : « nouvelle » a fini de se servir de « boite ».
+        unsafe {
+            avale(self.bus)?;
+            Ok(std::mem::take(&mut *self.boite))
+        }
+    }
+}
+
+impl Drop for Systeme {
+    fn drop(&mut self) {
+        // SAFETY : le bus part en premier, plus personne ne lira « boite ».
+        unsafe {
+            sd_bus_unref(self.bus);
+            drop(Box::from_raw(self.boite));
+        }
+    }
+}
+
 impl Bus {
     /// Prend la place de celui qui affiche les notifications. L'erreur est celle du système.
     pub fn ouvre() -> std::io::Result<Self> {
-        let ok = |r: c_int| if r < 0 { Err(std::io::Error::from_raw_os_error(-r)) } else { Ok(r) };
         // SAFETY : « boite » vit aussi longtemps que le bus, et un seul fil s'en sert. Une erreur ferme tout, dans Drop.
         unsafe {
             let mut b = Bus { bus: null_mut(), boite: Box::into_raw(Box::default()) };
@@ -181,13 +296,8 @@ impl Bus {
     pub fn lis(&mut self) -> std::io::Result<Vec<Demande>> {
         // SAFETY : « recoit » a fini de se servir de « boite » quand sd_bus_process rend la main.
         unsafe {
-            loop {
-                match sd_bus_process(self.bus, null_mut()) {
-                    0 => return Ok(std::mem::take(&mut (*self.boite).demandes)),
-                    r if r < 0 => return Err(std::io::Error::from_raw_os_error(-r)),
-                    _ => {}
-                }
-            }
+            avale(self.bus)?;
+            Ok(std::mem::take(&mut (*self.boite).demandes))
         }
     }
 
@@ -220,7 +330,14 @@ impl Drop for Bus {
 
 #[cfg(test)]
 mod essais {
-    use super::identifiant;
+    use super::{chemin_seance, identifiant};
+
+    #[test]
+    fn le_chemin_d_une_seance() {
+        assert_eq!(chemin_seance("2"), "/org/freedesktop/login1/session/_32");
+        assert_eq!(chemin_seance("12"), "/org/freedesktop/login1/session/_312");
+        assert_eq!(chemin_seance("c1"), "/org/freedesktop/login1/session/c1");
+    }
 
     #[test]
     fn un_identifiant_ne_peut_pas_cacher_une_commande() {
