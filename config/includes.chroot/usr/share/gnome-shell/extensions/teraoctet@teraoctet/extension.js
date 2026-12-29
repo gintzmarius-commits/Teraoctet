@@ -22,7 +22,7 @@ function memoirePleine(programme) {
     const appli = onglet ? null : Shell.AppSystem.get_default().get_installed().find(i => i.should_show() &&
         ((i.get_executable() ?? '').split('/').pop().toLowerCase().startsWith(p) || i.get_id().toLowerCase().includes(p)));
     const nom = onglet ? T('Un onglet du navigateur', 'A browser tab') : appli?.get_display_name() ?? programme;
-    Main.notify(T('La mémoire était pleine', 'Memory was full'), T(`${nom} : fermé pour que le PC ne se bloque pas. Tu peux le rouvrir.`, `${nom}: closed so the PC does not freeze. You can open it again.`));
+    Main.notify(T(`${nom} s'est fermé`, `${nom} was closed`), T('La mémoire était pleine. Tu peux le rouvrir.', 'Memory was full. You can open it again.'));
 }
 
 export default class Teraoctet extends Extension {
