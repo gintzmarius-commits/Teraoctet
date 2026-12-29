@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: ${{ fromJSON(inputs.essais || '["captures", "installation", "demarrage", "boutique", "essentiel", "mesures"]') }}
+        essai: ${{ fromJSON(inputs.essais || '["captures", "installation", "demarrage", "boutique", "essentiel", "externe", "autres", "mesures"]') }}
     needs: iso
     if: ${{ !cancelled() && (needs.iso.result == 'success' || inputs.iso_de) }}
     permissions:

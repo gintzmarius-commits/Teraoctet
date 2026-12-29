@@ -4,13 +4,14 @@ Un Linux léger et beau, basé sur Debian 13 et GNOME, avec son propre bureau.
 
 - **Bureau** : dock en verre qui s'efface en plein écran, panneau des applis, toutes les fenêtres d'un geste, animations à ressorts entre l'icône et la fenêtre
 - **Fenêtres** blanches (ou noires), coins ronds, boutons rouge, jaune et vert en haut à gauche partout
-- **Applis maison** : Boutique (Flathub et fichiers `.deb`), Paramètres, Photos
+- **Applis maison** : Boutique (tout Flathub), Paramètres, Photos
+- **Zone externe** : un `.deb` ou un `.AppImage` s'installe d'un double-clic, à part, sans toucher au système
 - **Installeur** Calamares avec ses propres pages
 - Tourne sur PC 64 bits, anciens ou récents (4 Go de RAM conseillés) ; sur un vieux PC le dock se passe de flou
 
 ## Construire l'ISO
 
-L'ISO est construite automatiquement par GitHub Actions à chaque push sur `main` ou `4.3`
+L'ISO est construite automatiquement par GitHub Actions à chaque push sur `main` ou sur une branche de version (`4.4`…)
 (ou via l'onglet **Actions** > **Construire l'ISO** > **Run workflow**).
 Comptez 30 à 60 minutes, puis téléchargez `teraoctet-iso` en bas de la page du run.
 
@@ -19,9 +20,26 @@ Comptez 30 à 60 minutes, puis téléchargez `teraoctet-iso` en bas de la page d
 En local (Debian trixie, en root) : `sh ./build.sh`
 
 Chaque construction est ensuite essayée dans une machine virtuelle (`tests/`) : photos du bureau, installation, démarrage BIOS et UEFI, Boutique,
-fonctions essentielles (accents, Wi-Fi, son, impression, veille, deux écrans) et consommation. Les chiffres de chaque version sont dans [MESURES.md](MESURES.md).
+fonctions essentielles (accents, Wi-Fi, son, impression, veille, deux écrans), zone externe et consommation. Les chiffres de chaque version sont dans [MESURES.md](MESURES.md).
 
 Un push sur `atelier` greffe les fichiers sur la dernière ISO et la photographie, sans tout reconstruire (`tests/atelier.py`).
+
+## Zone externe
+
+| | `.deb` | `.AppImage` |
+|---|---|---|
+| Où va l'appli | dans un petit Debian à part (`/var/lib/teraoctet/externe`), téléchargé la première fois | dans le dossier personnel |
+| Mot de passe | oui, à l'installation | non |
+| Mises à jour | chaque jour, si l'éditeur en propose | à la main, avec le nouveau fichier |
+
+L'appli tourne dans un enclos (`bubblewrap`, l'outil de Flatpak) créé à son ouverture et supprimé à sa fermeture : rien ne reste en route.
+Elle voit les documents, les images, Internet, le son, la caméra et la carte graphique. Elle ne voit ni les fichiers cachés (mots de passe, profil de Firefox), ni les services du système.
+
+Limites connues :
+
+- les pilotes et les services système ne peuvent pas marcher dans la zone ; la Boutique le dit et propose, pour un pilote, de l'installer dans le système ;
+- les applis de la zone s'affichent par X11 : l'une peut observer le clavier et l'écran des autres applis X11 ouvertes en même temps ;
+- une appli ne peut écrire directement que dans les dossiers visibles ; un fichier posé à la racine du dossier personnel y arrive quand on la ferme.
 
 ## Structure
 
@@ -35,7 +53,7 @@ Tout ce qui finit dans le système est sous `config/includes.chroot/`.
 | `usr/share/teraoctet/preparer.sh` | Fabrique icônes, images et styles, règle l'installeur |
 | `usr/share/teraoctet/icones.py` | Dessine toutes les icônes |
 | `usr/share/teraoctet/interface.css` | Style des fenêtres GTK 4 (`usr/share/themes/Teraoctet` pour GTK 3) |
-| `usr/share/teraoctet/applis/` | Boutique, Paramètres, Photos |
+| `usr/share/teraoctet/applis/` | Boutique, Paramètres, Photos ; `externe.py` : la zone externe |
 | `usr/share/gnome-shell/extensions/teraoctet@teraoctet/` | Dock, panneau des applis, barre, animations ; `feuille.css` pour les couleurs |
 | `usr/share/glib-2.0/schemas/org.teraoctet.gschema.xml` | Réglages propres à Teraoctet |
 | `etc/dconf/db/local.d/00-teraoctet` | Réglages par défaut du bureau |

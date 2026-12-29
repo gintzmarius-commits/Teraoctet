@@ -107,14 +107,15 @@ class VM:
 
     def clique(self, couleur, sinon=("tab", "ret")):
         """Clique le bouton de cette couleur, ou passe par le clavier s'il n'y est pas."""
-        from PIL import Image, ImageChops
+        from PIL import Image, ImageChops, ImageFilter
         self.souris(5, 500); time.sleep(.5)
         self.qmp("screendump", filename="/tmp/clique.ppm")
         i = Image.open("/tmp/clique.ppm").convert("RGB")
         ecart = ImageChops.difference(i, Image.new("RGB", i.size, couleur)).convert("L").point(lambda v: 255 if v < 3 else 0)
-        b = ecart.crop((0, 60, i.width, i.height - 110)).getbbox()  # ni la barre du haut ni le dock
+        # Ni la barre du haut ni le dock. MinFilter : un vrai bouton est plein, l'ombre d'une icone n'a que quelques points de cette couleur.
+        b = ecart.crop((0, 60, i.width, i.height - 110)).filter(ImageFilter.MinFilter(9)).getbbox()
         print("bouton", couleur, b, flush=True)
-        if b and 40 < b[2] - b[0] < 400 and 20 < b[3] - b[1] < 90:
+        if b and 30 < b[2] - b[0] < 400 and 10 < b[3] - b[1] < 90:
             self.clic((b[0] + b[2]) // 2, (b[1] + b[3]) // 2 + 60)
             return True
         for t in sinon:
