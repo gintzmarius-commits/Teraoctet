@@ -20,14 +20,14 @@ use smithay::{
         session::{libseat::LibSeatSession, Event as Session_, Session},
         udev,
     },
-    output::{Mode, Output, PhysicalProperties, Subpixel},
+    output::{Mode, Output, OutputModeSource, PhysicalProperties, Scale, Subpixel},
     reexports::{
         calloop::{
             timer::{TimeoutAction, Timer},
             EventLoop, LoopHandle,
         },
         drm::control::{connector, crtc, Device, ModeTypeFlags},
-        input::Libinput,
+        input::{DeviceCapability, Libinput},
         rustix::fs::OFlags,
         wayland_server::Display,
     },
@@ -79,6 +79,14 @@ fn trouve(drm: &DrmDevice) -> Option<(connector::Info, crtc::Handle)> {
     })
 }
 
+/// L'agrandissement : celui choisi dans Paramètres pour cet écran, sinon celui que teraoctet-ecran a calculé au démarrage.
+fn agrandissement(ecran: &str) -> f64 {
+    let lit = |f: String| std::fs::read_to_string(f).unwrap_or_default();
+    let choix = lit(format!("{}/.config/monitors.xml", std::env::var("HOME").unwrap_or_default()));
+    let choisi = choix.split("<configuration>").filter(|c| c.matches("<logicalmonitor>").count() == 1 && c.contains(&format!("<connector>{ecran}</connector>"))).find_map(|c| c.split_once("<scale>")?.1.split_once("</scale>")?.0.parse().ok());
+    choisi.or_else(|| lit("/run/teraoctet/agrandissement".into()).trim().parse().ok()).filter(|e| (1.0..=4.0).contains(e)).unwrap_or(1.0)
+}
+
 pub fn lance() -> Result<(), Erreur> {
     let mut boucle: EventLoop<Bureau> = EventLoop::try_new()?;
     let mut bureau = Bureau::new(&mut boucle, Display::new()?);
@@ -96,17 +104,19 @@ pub fn lance() -> Result<(), Erreur> {
     let (branche, crtc) = trouve(&drm).ok_or("aucun écran branché")?;
     let mode = *branche.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)).unwrap_or(&branche.modes()[0]);
     let nom = format!("{}-{}", branche.interface().as_str(), branche.interface_id());
-    println!("écran : {nom} {mode:?}");
+    let e = agrandissement(&nom);
+    println!("écran : {nom} {mode:?}, agrandi {e}");
+    bureau.agrandi = e;
     let surface = drm.create_surface(crtc, mode, &[branche.handle()])?;
 
     let (l, h) = branche.size().unwrap_or((0, 0));
     let sortie = Output::new(nom, PhysicalProperties { size: (l as i32, h as i32).into(), subpixel: Subpixel::Unknown, make: "Teraoctet".into(), model: "Ecran".into() });
     sortie.create_global::<Bureau>(&bureau.display_handle);
-    sortie.change_current_state(Some(Mode::from(mode)), Some(Transform::Normal), None, Some((0, 0).into()));
+    sortie.change_current_state(Some(Mode::from(mode)), Some(Transform::Normal), Some(Scale::Fractional(e)), Some((0, 0).into()));
     sortie.set_preferred(Mode::from(mode));
     bureau.space.map_output(&sortie, (0, 0));
     let (l, h) = mode.size();
-    bureau.seat.get_pointer().expect("souris").set_location((l as f64 / 2.0, h as f64 / 2.0).into());
+    bureau.seat.get_pointer().expect("souris").set_location((l as f64 / 2.0 / e, h as f64 / 2.0 / e).into());
 
     // Les applis dessinent directement dans la mémoire de la carte graphique, si elle en est capable.
     let materiel = EGLDevice::device_for_display(carte.egl_context().display()).ok().filter(|d| !d.is_software());
@@ -118,7 +128,8 @@ pub fn lance() -> Result<(), Erreur> {
     }
     let formats = carte.egl_context().dmabuf_render_formats().clone();
     let compo = DrmCompositor::new(
-        &sortie,
+        // Le pinceau a déjà tout converti en pixels.
+        OutputModeSource::Static { size: Mode::from(mode).size, scale: 1.0.into(), transform: Transform::Normal },
         surface,
         None,
         GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT),
@@ -164,6 +175,9 @@ pub fn lance() -> Result<(), Erreur> {
             if device.config_tap_finger_count() > 0 {
                 let _ = device.config_tap_set_enabled(true);
                 let _ = device.config_scroll_set_natural_scroll_enabled(true);
+            }
+            if device.has_capability(DeviceCapability::Touch) && bureau.seat.get_touch().is_none() {
+                bureau.seat.add_touch();
             }
         }
         bureau.evenement(evenement);

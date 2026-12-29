@@ -1,4 +1,4 @@
-use crate::Bureau;
+use crate::{doigt::Glisse, Bureau};
 use smithay::{
     desktop::{Space, Window},
     input::pointer::{
@@ -7,6 +7,7 @@ use smithay::{
         GestureSwipeUpdateEvent, GrabStartData as PointerGrabStartData, MotionEvent, PointerGrab,
         PointerInnerHandle, RelativeMotionEvent,
     },
+    input::touch,
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel, wayland_server::protocol::wl_surface::WlSurface,
     },
@@ -69,21 +70,9 @@ impl ResizeSurfaceGrab {
             last_window_size: initial_rect.size,
         }
     }
-}
 
-impl PointerGrab<Bureau> for ResizeSurfaceGrab {
-    fn motion(
-        &mut self,
-        data: &mut Bureau,
-        handle: &mut PointerInnerHandle<'_, Bureau>,
-        _focus: Option<(WlSurface, Point<f64, Logical>)>,
-        event: &MotionEvent,
-    ) {
-        // While the grab is active, no client has pointer focus
-        handle.motion(data, None, event);
-
-        let mut delta = event.location - self.start_data.location;
-
+    /// Donne à la fenêtre la taille qui suit la souris ou le doigt.
+    fn suit(&mut self, mut delta: Point<f64, Logical>) {
         let mut new_window_width = self.initial_rect.size.w;
         let mut new_window_height = self.initial_rect.size.h;
 
@@ -130,6 +119,46 @@ impl PointerGrab<Bureau> for ResizeSurfaceGrab {
         xdg.send_pending_configure();
     }
 
+    /// Fini : l'appli garde sa dernière taille.
+    fn lache(&mut self) {
+        let xdg = self.window.toplevel().unwrap();
+        xdg.with_pending_state(|state| {
+            state.states.unset(xdg_toplevel::State::Resizing);
+            state.size = Some(self.last_window_size);
+        });
+
+        xdg.send_pending_configure();
+
+        ResizeSurfaceState::with(xdg.wl_surface(), |state| {
+            *state = ResizeSurfaceState::WaitingForLastCommit {
+                edges: self.edges,
+                initial_rect: self.initial_rect,
+            };
+        });
+    }
+
+    /// La même chose au doigt.
+    pub fn au_doigt(start_data: touch::GrabStartData<Bureau>, window: Window, edges: ResizeEdge, initial_rect: Rectangle<i32, Logical>) -> Glisse {
+        let souris = PointerGrabStartData { focus: None, button: 0, location: start_data.location };
+        let mut etire = Self::start(souris, window, edges, initial_rect);
+        Glisse { start_data, suit: Box::new(move |_, d| d.map_or_else(|| etire.lache(), |d| etire.suit(d))) }
+    }
+}
+
+impl PointerGrab<Bureau> for ResizeSurfaceGrab {
+    fn motion(
+        &mut self,
+        data: &mut Bureau,
+        handle: &mut PointerInnerHandle<'_, Bureau>,
+        _focus: Option<(WlSurface, Point<f64, Logical>)>,
+        event: &MotionEvent,
+    ) {
+        // While the grab is active, no client has pointer focus
+        handle.motion(data, None, event);
+
+        self.suit(event.location - self.start_data.location);
+    }
+
     fn relative_motion(
         &mut self,
         data: &mut Bureau,
@@ -156,20 +185,7 @@ impl PointerGrab<Bureau> for ResizeSurfaceGrab {
             // No more buttons are pressed, release the grab.
             handle.unset_grab(self, data, event.serial, event.time, true);
 
-            let xdg = self.window.toplevel().unwrap();
-            xdg.with_pending_state(|state| {
-                state.states.unset(xdg_toplevel::State::Resizing);
-                state.size = Some(self.last_window_size);
-            });
-
-            xdg.send_pending_configure();
-
-            ResizeSurfaceState::with(xdg.wl_surface(), |state| {
-                *state = ResizeSurfaceState::WaitingForLastCommit {
-                    edges: self.edges,
-                    initial_rect: self.initial_rect,
-                };
-            });
+            self.lache();
         }
     }
 

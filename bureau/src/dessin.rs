@@ -10,20 +10,19 @@ use smithay::{
             element::{
                 surface::WaylandSurfaceRenderElement,
                 texture::{TextureBuffer, TextureRenderElement},
-                utils::{RelocateRenderElement, RescaleRenderElement},
+                utils::{Relocate, RelocateRenderElement, RescaleRenderElement},
                 Kind,
             },
             gles::{element::PixelShaderElement, GlesError, GlesPixelProgram, GlesRenderer, GlesTexture, Uniform, UniformName, UniformType},
         },
     },
     render_elements,
-    utils::{Logical, Point, Rectangle, Size, Transform},
+    utils::{Logical, Point, Rectangle, Scale, Size, Transform},
 };
 
 render_elements! {
     pub Morceau<=GlesRenderer>;
-    Fenetre=WaylandSurfaceRenderElement<GlesRenderer>,
-    EnVol=RelocateRenderElement<RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>>,
+    Fenetre=RelocateRenderElement<RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>>,
     Image=TextureRenderElement<GlesTexture>,
     Forme=PixelShaderElement,
 }
@@ -69,10 +68,14 @@ void main() {
 /// Une image déjà sur la carte graphique.
 pub struct Dessin {
     tampon: TextureBuffer<GlesTexture>,
+    /// En pixels, puis en points : la place qu'elle prend une fois l'écran agrandi.
+    pixels: Size<f64, Logical>,
     pub taille: Size<f64, Logical>,
 }
 
+/// Tout se place en points. Le pinceau convertit en pixels : 1 point = `e` pixels.
 pub struct Pinceau {
+    pub e: f64,
     forme: GlesPixelProgram,
     options: usvg::Options<'static>,
 }
@@ -94,7 +97,7 @@ impl Tuile {
 }
 
 impl Pinceau {
-    pub fn new(r: &mut GlesRenderer) -> Result<Self, GlesError> {
+    pub fn new(r: &mut GlesRenderer, e: f64) -> Result<Self, GlesError> {
         let forme = r.compile_custom_pixel_shader(
             FORME,
             &[
@@ -113,12 +116,12 @@ impl Pinceau {
             }
         }
         let options = usvg::Options { fontdb: Arc::new(polices), font_family: "Figtree".into(), resources_dir: Some("/".into()), ..Default::default() };
-        Ok(Self { forme, options })
+        Ok(Self { e, forme, options })
     }
 
     pub fn tuile(&self, zone: Rectangle<f64, Logical>, t: &Tuile, alpha: f64) -> Morceau {
         let m = t.marge as f64;
-        let zone = Rectangle::new((zone.loc.x - m, zone.loc.y - m).into(), (zone.size.w + 2.0 * m, zone.size.h + 2.0 * m).into());
+        let zone = Rectangle::new((zone.loc.x - m, zone.loc.y - m).into(), (zone.size.w + 2.0 * m, zone.size.h + 2.0 * m).into()).upscale(self.e);
         let [a, b, c, d] = t.haut;
         let [e, f, g, h] = t.bas;
         PixelShaderElement::new(
@@ -129,8 +132,8 @@ impl Pinceau {
             vec![
                 Uniform::new("haut", (a, b, c, d)),
                 Uniform::new("bas", (e, f, g, h)),
-                Uniform::new("rayon", t.rayon),
-                Uniform::new("marge", t.marge),
+                Uniform::new("rayon", t.rayon * self.e as f32),
+                Uniform::new("marge", t.marge * self.e as f32),
                 Uniform::new("ombre", t.ombre),
                 Uniform::new("lisere", t.lisere),
             ],
@@ -139,16 +142,21 @@ impl Pinceau {
         .into()
     }
 
-    /// Dessine un SVG à cette taille, puis ne garde que la copie de la carte graphique.
+    /// Dessine un SVG à cette taille (en points), puis ne garde que la copie de la carte graphique.
     pub fn svg(&self, r: &mut GlesRenderer, svg: &[u8], taille: (u32, u32)) -> Option<Dessin> {
         let arbre = usvg::Tree::from_data(svg, &self.options).map_err(|e| eprintln!("dessin illisible : {e}")).ok()?;
-        let mut image = tiny_skia::Pixmap::new(taille.0, taille.1)?;
+        let px = |v: u32| ((v as f64 * self.e).round() as u32).max(1);
+        let pixels = (px(taille.0), px(taille.1));
+        let mut image = tiny_skia::Pixmap::new(pixels.0, pixels.1)?;
         let (l, h) = (arbre.size().width(), arbre.size().height());
-        resvg::render(&arbre, tiny_skia::Transform::from_scale(taille.0 as f32 / l, taille.1 as f32 / h), &mut image.as_mut());
-        TextureBuffer::from_memory(r, image.data(), Fourcc::Abgr8888, (taille.0 as i32, taille.1 as i32), false, 1, Transform::Normal, None)
+        resvg::render(&arbre, tiny_skia::Transform::from_scale(pixels.0 as f32 / l, pixels.1 as f32 / h), &mut image.as_mut());
+        TextureBuffer::from_memory(r, image.data(), Fourcc::Abgr8888, (pixels.0 as i32, pixels.1 as i32), false, 1, Transform::Normal, None)
             .map_err(|e| eprintln!("image refusée par la carte graphique : {e}"))
             .ok()
-            .map(|tampon| Dessin { tampon, taille: (taille.0 as f64, taille.1 as f64).into() })
+            .map(|tampon| {
+                let pixels = Size::from((pixels.0 as f64, pixels.1 as f64));
+                Dessin { tampon, pixels, taille: pixels.downscale(self.e) }
+            })
     }
 
     pub fn icone(&self, r: &mut GlesRenderer, chemin: &Path, cote: u32) -> Option<Dessin> {
@@ -170,8 +178,14 @@ impl Pinceau {
         let svg = svg(l);
         self.svg(r, svg.as_bytes(), (l, corps * 3 / 2))
     }
-}
 
-pub fn image(t: &Dessin, coin: Point<f64, Logical>, taille: Size<f64, Logical>, alpha: f64) -> Morceau {
-    TextureRenderElement::from_texture_buffer(coin.to_physical(1.0), &t.tampon, Some(alpha as f32), Some(Rectangle::from_size(t.taille)), Some(taille.to_i32_round()), Kind::Unspecified).into()
+    pub fn image(&self, t: &Dessin, coin: Point<f64, Logical>, taille: Size<f64, Logical>, alpha: f64) -> Morceau {
+        TextureRenderElement::from_texture_buffer(coin.to_physical(self.e), &t.tampon, Some(alpha as f32), Some(Rectangle::from_size(t.pixels)), Some(taille.upscale(self.e).to_i32_round()), Kind::Unspecified).into()
+    }
+
+    /// Le dessin d'une appli (en points, autour de 0) : étiré, puis posé à sa place.
+    pub fn pose(&self, e: WaylandSurfaceRenderElement<GlesRenderer>, coin: Point<f64, Logical>, zoom: Scale<f64>) -> Morceau {
+        let zoom = Scale::from((zoom.x * self.e, zoom.y * self.e));
+        RelocateRenderElement::from_element(RescaleRenderElement::from_element(e, (0, 0).into(), zoom), coin.to_physical(self.e).to_i32_round(), Relocate::Relative).into()
+    }
 }

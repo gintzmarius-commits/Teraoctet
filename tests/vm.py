@@ -7,6 +7,9 @@ L, H = 1920, 1080
 BASE = "boot=live components quiet splash hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris systemd.debug_shell=ttyS0"
 
 
+TACTILE = ["-device", "virtio-multitouch-pci"]
+
+
 def greffe():
     """Un disque avec les fichiers du projet, a brancher sur une ISO deja construite."""
     subprocess.run(["tar", "cf", "/tmp/greffe.tar", "--owner=0", "--group=0", "-C", "config/includes.chroot", "."], check=True)
@@ -73,6 +76,15 @@ class VM:
         for bas in (True, False):
             self.qmp("input-send-event", events=[{"type": "btn", "data": {"down": bas, "button": bouton}}])
             time.sleep(0.06 if bas else 0.3)  # Partir trop vite relache le bouton a cote.
+
+    def doigt(self, x, y, vers=None):
+        """Un doigt touche l'ecran, ou glisse jusqu'a « vers ». Demande un ecran tactile : options=TACTILE."""
+        mt = lambda genre, axe, v, n=1: {"type": "mtt", "data": {"type": genre, "slot": 0, "tracking-id": n, "axis": axe, "value": int(v)}}
+        ou = lambda x, y: [mt("data", "x", x * 32767 / self.taille[0]), mt("data", "y", y * 32767 / self.taille[1])]
+        self.qmp("input-send-event", events=[mt("begin", "x", 0), *ou(x, y)]); time.sleep(.1)
+        for i in range(1, 25 if vers else 0):
+            self.qmp("input-send-event", events=ou(x + (vers[0] - x) * i / 24, y + (vers[1] - y) * i / 24)); time.sleep(.016)
+        self.qmp("input-send-event", events=[mt("end", "x", 0, -1)]); time.sleep(.3)
 
     def touches(self, *t):
         self.qmp("send-key", keys=[{"type": "qcode", "data": k} for k in t])

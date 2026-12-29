@@ -30,6 +30,17 @@ def edid(l, bl, h, bh, horloge, cml, cmh):
     return bytes(e)
 
 
+DOUZE = edid(1920, 184, 1200, 36, 156100, 26, 16)  # un 12 pouces
+
+
+def change(faux):
+    """La commande qui arrete le bureau, et remplace l'ecran de QEMU par cet ecran imaginaire quand le pilote repart."""
+    return (f"mkdir -p /lib/firmware/edid; echo {base64.b64encode(faux).decode()} | base64 -d > /lib/firmware/edid/petit.bin; "
+            "echo edid/petit.bin > /sys/module/drm/parameters/edid_firmware; systemctl stop gdm; sleep 3; "
+            "v=$(basename $(ls -d /sys/bus/virtio/drivers/virtio_gpu/virtio*)); echo $v > /sys/bus/virtio/drivers/virtio_gpu/unbind; sleep 1; echo $v > /sys/bus/virtio/drivers/virtio_gpu/bind; sleep 2; "
+            "cat /sys/class/drm/card*-Virtual-*/modes | head -2; md5sum /sys/class/drm/card*-Virtual-*/edid /lib/firmware/edid/petit.bin; dmesg | tail -5")
+
+
 ETAT = """gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig --method org.gnome.Mutter.DisplayConfig.GetCurrentState | grep -oE "\\[\\(0, 0, [0-9.]+" """
 
 
@@ -39,12 +50,7 @@ def essai(nom, taille, faux=None):
     vm = VM(nom, disque=disque, options=greffe(), taille=taille)
     vm.pret(); time.sleep(10)
     if faux:
-        # L'ecran imaginaire remplace celui de QEMU quand le pilote repart.
-        note(nom + " faux ecran", vm.sh(
-            f"mkdir -p /lib/firmware/edid; echo {base64.b64encode(faux).decode()} | base64 -d > /lib/firmware/edid/petit.bin; "
-            "echo edid/petit.bin > /sys/module/drm/parameters/edid_firmware; systemctl stop gdm; sleep 3; "
-            "v=$(basename $(ls -d /sys/bus/virtio/drivers/virtio_gpu/virtio*)); echo $v > /sys/bus/virtio/drivers/virtio_gpu/unbind; sleep 1; echo $v > /sys/bus/virtio/drivers/virtio_gpu/bind; sleep 2; "
-            "cat /sys/class/drm/card*-Virtual-*/modes | head -2; md5sum /sys/class/drm/card*-Virtual-*/edid /lib/firmware/edid/petit.bin; dmesg | tail -5"))
+        note(nom + " faux ecran", vm.sh(change(faux)))
         vm.sh("systemctl start gdm"); time.sleep(25); vm.pret(); time.sleep(8)
         note(nom + " GNOME seul", vm.user(f"sh -c '{ETAT}'")); vm.capture(f"{nom}-0-avant")
     note(nom + " greffe", vm.sh(charger(), 420))
@@ -100,5 +106,6 @@ def essai(nom, taille, faux=None):
     vm.fin()
 
 
-essai("douze", (1920, 1200), edid(1920, 184, 1200, 36, 156100, 26, 16))
-essai("vieux", (1366, 768))
+if __name__ == "__main__":
+    essai("douze", (1920, 1200), DOUZE)
+    essai("vieux", (1366, 768))

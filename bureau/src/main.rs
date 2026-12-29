@@ -3,6 +3,7 @@ mod anim;
 mod deplace;
 mod dessin;
 mod dock;
+mod doigt;
 mod entree;
 mod etat;
 mod protocole;
@@ -52,7 +53,7 @@ pub struct Peintre {
 
 impl Peintre {
     pub fn new(bureau: &mut Bureau, carte: &mut GlesRenderer) -> Result<Self, Box<dyn std::error::Error>> {
-        let pinceau = dessin::Pinceau::new(carte)?;
+        let pinceau = dessin::Pinceau::new(carte, bureau.agrandi)?;
         for a in &mut bureau.dock.applis {
             a.image = pinceau.icone(carte, &Path::new(ICONES).join(format!("{}.svg", a.id)), 108);
         }
@@ -64,9 +65,10 @@ impl Peintre {
         let maintenant = Instant::now();
         // Après un repos, la première image repart de zéro : pas de saut.
         let dt = self.avant.map_or(1.0 / 60.0, |a| (maintenant - a).as_secs_f64().min(0.034));
-        if bureau.fond.is_none() || bureau.ecran != taille.to_logical(1) {
-            bureau.ecran = taille.to_logical(1);
-            bureau.fond = self.pinceau.fond(carte, FOND, (taille.w.max(1) as u32, taille.h.max(1) as u32));
+        let ecran = taille.to_f64().to_logical(bureau.agrandi).to_i32_round();
+        if bureau.fond.is_none() || bureau.ecran != ecran {
+            bureau.ecran = ecran;
+            bureau.fond = self.pinceau.fond(carte, FOND, (ecran.w.max(1) as u32, ecran.h.max(1) as u32));
         }
         if bureau.heure.is_none() {
             bureau.heure = self.pinceau.texte(carte, &heure().0, 15);

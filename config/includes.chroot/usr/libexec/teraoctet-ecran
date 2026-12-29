@@ -92,6 +92,8 @@ def main():
   </configuration>
 </monitors>
 """)
+    with open("/run/teraoctet/agrandissement", "w") as f:  # lu par le bureau de la 5.0 (seul.rs)
+        f.write(f"{s}\n")
     # Les barres et les listes des fenetres : meme calcul que K dans commun.py.
     k = max(.86, min(1, h / s / 1080))
     with open("/run/teraoctet/interface.css", "a") as f:

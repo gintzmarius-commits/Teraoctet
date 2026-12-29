@@ -5,7 +5,7 @@ use smithay::{
     backend::{
         allocator::dmabuf::Dmabuf,
         renderer::{
-            element::{surface::render_elements_from_surface_tree, utils::{Relocate, RelocateRenderElement, RescaleRenderElement}, AsRenderElements, Kind},
+            element::{surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement}, AsRenderElements, Kind},
             gles::GlesRenderer,
             utils::with_renderer_surface_state,
         },
@@ -26,18 +26,21 @@ use smithay::{
     wayland::{
         compositor::{with_states, CompositorClientState, CompositorState},
         dmabuf::DmabufState,
+        fractional_scale::FractionalScaleManagerState,
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
         shell::xdg::{ToplevelSurface, XdgShellState, XdgToplevelSurfaceData},
         shm::ShmState,
         socket::ListeningSocketSource,
+        viewporter::ViewporterState,
     },
 };
 
 use crate::{
     anim::{lisse, Regle, Ressort, ACCUEIL, FERME, OUVRE, UI},
-    dessin::{image, Dessin, Morceau, Pinceau, Tuile},
-    dock::{Dock, FUITE, IC},
+    dessin::{Dessin, Morceau, Pinceau, Tuile},
+    dock::{Dock, FUITE},
+    doigt::Doigt,
 };
 
 pub const BARRE: i32 = 34;
@@ -122,7 +125,9 @@ pub struct Bureau {
     pub popups: PopupManager,
     pub seat: Seat<Self>,
 
+    /// L'écran, en points. 1 point = `agrandi` pixels.
     pub ecran: Size<i32, Logical>,
+    pub agrandi: f64,
     pub fens: Vec<Fen>,
     pub dock: Dock,
     pub fond: Option<Dessin>,
@@ -137,6 +142,9 @@ pub struct Bureau {
     /// « Quitter l'essai », en haut à droite, et s'il est en train d'être cliqué.
     pub sortie: Option<Dessin>,
     pub sortie_appuyee: bool,
+    /// Le doigt posé sur le bureau lui-même, et si le dernier geste vient d'un doigt : la flèche se cache.
+    pub doigt: Option<Doigt>,
+    pub au_doigt: bool,
     pub curseur: CursorImageStatus,
     pub dmabuf_state: DmabufState,
     pub importe: Option<Box<dyn FnMut(&Dmabuf) -> bool>>,
@@ -149,6 +157,9 @@ impl Bureau {
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "bureau");
         seat.add_keyboard(smithay::input::keyboard::XkbConfig { layout: "fr", ..Default::default() }, 400, 30).expect("clavier");
         seat.add_pointer();
+        // Les applis qui savent le faire dessinent pile à la bonne taille, même à 125 %.
+        FractionalScaleManagerState::new::<Self>(&dh);
+        ViewporterState::new::<Self>(&dh);
         Self {
             depart: Instant::now(),
             prise: Self::ecoute(display, boucle),
@@ -164,6 +175,7 @@ impl Bureau {
             seat,
             display_handle: dh,
             ecran: (1280, 720).into(),
+            agrandi: 1.0,
             fens: Vec::new(),
             dock: Dock::new(),
             fond: None,
@@ -173,6 +185,8 @@ impl Bureau {
             fleche: None,
             sortie: None,
             sortie_appuyee: false,
+            doigt: None,
+            au_doigt: false,
             curseur: CursorImageStatus::default_named(),
             dmabuf_state: DmabufState::new(),
             importe: None,
@@ -254,7 +268,10 @@ impl Bureau {
     fn nid(&self, i: usize) -> Rectangle<f64, Logical> {
         match self.fens[i].icone {
             Some(k) => self.dock.place(k, self.ecran),
-            None => Rectangle::new((self.ecran.w as f64 / 2.0 - IC / 2.0, self.ecran.h as f64 - 90.0).into(), (IC, IC).into()),
+            None => {
+                let ic = Dock::ic(self.ecran);
+                Rectangle::new(((self.ecran.w as f64 - ic) / 2.0, self.ecran.h as f64 - 90.0).into(), (ic, ic).into())
+            }
         }
     }
 
@@ -426,7 +443,7 @@ impl Bureau {
         bouge |= self.dock.y.avance(dt, 0.3);
         let active = dessus.and_then(|i| self.fens[i].icone).filter(|_| self.fens[dessus.unwrap()].etat == Etat::Posee);
         if let Some(k) = active {
-            let x = self.dock.place(k, self.ecran).loc.x + IC / 2.0;
+            let x = self.dock.place(k, self.ecran).loc.x + Dock::ic(self.ecran) / 2.0;
             if self.dock.barre.1.but == 0.0 {
                 self.dock.barre.0 = Ressort::new(x);
             }
@@ -455,8 +472,7 @@ impl Bureau {
     /// Tout ce qu'il y a à l'écran, de haut en bas.
     pub fn morceaux(&self, r: &mut GlesRenderer, p: &Pinceau) -> Vec<Morceau> {
         let mut m = Vec::new();
-        let un = Scale::from(1.0);
-        self.souris(r, &mut m);
+        self.souris(r, p, &mut m);
         let plein = self.dessus().is_some_and(|i| self.fens[i].plein && self.fens[i].vol.is_none());
         // Les fenêtres en vol passent devant le dock : elles entrent dans leur icône.
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
@@ -466,48 +482,48 @@ impl Bureau {
         }
         if !plein {
             if let Some(h) = &self.heure {
-                m.push(image(h, ((self.ecran.w as f64 - h.taille.w) / 2.0, 7.0).into(), h.taille, 1.0));
+                m.push(p.image(h, ((self.ecran.w as f64 - h.taille.w) / 2.0, 7.0).into(), h.taille, 1.0));
             }
         }
         if let (Some(z), Some(s)) = (self.zone_sortie(), &self.sortie) {
-            m.push(image(s, (z.loc.x + 12.0, z.loc.y + (z.size.h - s.taille.h) / 2.0).into(), s.taille, 1.0));
+            m.push(p.image(s, (z.loc.x + 12.0, z.loc.y + (z.size.h - s.taille.h) / 2.0).into(), s.taille, 1.0));
             m.push(p.tuile(z, &Tuile::unie([1.0; 4], 12.0), if self.sortie_appuyee { 0.38 } else { 0.22 }));
         }
         if self.dock.y.v < FUITE - 1.0 {
-            let z = self.dock.zone(self.ecran);
+            let (z, u, ic) = (self.dock.zone(self.ecran), Dock::u(self.ecran), Dock::ic(self.ecran));
             let (x, vue) = (&self.dock.barre.0, self.dock.barre.1.v.clamp(0.0, 1.0));
             if vue > 0.01 {
-                let l = (20.0 + (x.vitesse.abs() * 0.035).min(34.0)) * vue;
-                m.push(p.tuile(Rectangle::new((x.v - l / 2.0, z.loc.y + 70.0).into(), (l, 6.0).into()), &Tuile::unie([1.0; 4], 3.0), vue));
+                let l = (20.0 + (x.vitesse.abs() * 0.035).min(34.0)) * vue * u;
+                m.push(p.tuile(Rectangle::new((x.v - l / 2.0, z.loc.y + 70.0 * u).into(), (l, 6.0 * u).into()), &Tuile::unie([1.0; 4], 3.0 * u as f32), vue));
             }
             for (k, a) in self.dock.applis.iter().enumerate() {
                 let mut c = self.dock.place(k, self.ecran);
                 c.loc.y += self.dock.y.v;
                 if a.temoin.v > 0.01 {
-                    let l = 6.0 * a.temoin.v.min(1.0);
-                    let point = Rectangle::new((c.loc.x + (IC - l) / 2.0, c.loc.y + IC + 8.0 - l / 2.0).into(), (l, l).into());
+                    let l = 6.0 * u * a.temoin.v.min(1.0);
+                    let point = Rectangle::new((c.loc.x + (ic - l) / 2.0, c.loc.y + ic + 8.0 * u - l / 2.0).into(), (l, l).into());
                     m.push(p.tuile(point, &Tuile::unie([1.0; 4], 3.0), a.temoin.v.min(1.0)));
                 }
                 if let Some(i) = a.image.as_ref().filter(|_| a.presente.v > 0.01) {
-                    let cote = IC * a.appui.v;
-                    let d = (IC - cote) / 2.0;
-                    m.push(image(i, (c.loc.x + d, c.loc.y + d).into(), (cote, cote).into(), a.presente.v.clamp(0.0, 1.0)));
+                    let cote = ic * a.appui.v;
+                    let d = (ic - cote) / 2.0;
+                    m.push(p.image(i, (c.loc.x + d, c.loc.y + d).into(), (cote, cote).into(), a.presente.v.clamp(0.0, 1.0)));
                 }
             }
-            m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, 0.2], bas: [1.0, 1.0, 1.0, 0.11], rayon: 30.0, marge: 30.0, ombre: 0.22, lisere: 0.45 }, 1.0));
+            m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, 0.2], bas: [1.0, 1.0, 1.0, 0.11], rayon: 30.0 * u as f32, marge: 30.0, ombre: 0.22, lisere: 0.45 }, 1.0));
         }
         for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
             match &f.vol {
                 Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => {}
-                Some(v) => self.contenu(r, f, v.cadre(), 1.0, &mut m),
+                Some(v) => self.contenu(r, p, f, v.cadre(), 1.0, &mut m),
                 None => {
                     let Some(coin) = self.space.element_location(&f.window) else { continue };
-                    m.extend(f.window.render_elements::<Morceau>(r, (coin - f.window.geometry().loc).to_physical(1), un, 1.0));
+                    self.contenu(r, p, f, Rectangle::new(coin, f.window.geometry().size).to_f64(), 1.0, &mut m);
                 }
             }
         }
         if let Some(f) = &self.fond {
-            m.push(image(f, (0.0, 0.0).into(), self.ecran.to_f64(), 1.0));
+            m.push(p.image(f, (0.0, 0.0).into(), self.ecran.to_f64(), 1.0));
         }
         m
     }
@@ -520,30 +536,27 @@ impl Bureau {
     }
 
     /// La souris : le dessin que l'appli demande, ou notre flèche.
-    fn souris(&self, r: &mut GlesRenderer, m: &mut Vec<Morceau>) {
-        let Some(fleche) = &self.fleche else { return };
+    fn souris(&self, r: &mut GlesRenderer, pinceau: &Pinceau, m: &mut Vec<Morceau>) {
+        let Some(fleche) = self.fleche.as_ref().filter(|_| !self.au_doigt) else { return };
         let p = self.seat.get_pointer().expect("souris").current_location();
         match &self.curseur {
             CursorImageStatus::Hidden => {}
             CursorImageStatus::Surface(s) if s.alive() => {
                 let pointe = with_states(s, |e| e.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot)).unwrap_or_default();
-                m.extend(render_elements_from_surface_tree::<_, Morceau>(r, s, (p - pointe.to_f64()).to_physical(1.0).to_i32_round(), 1.0, 1.0, Kind::Cursor));
+                let dessin = render_elements_from_surface_tree::<_, WaylandSurfaceRenderElement<GlesRenderer>>(r, s, (0, 0), 1.0, 1.0, Kind::Cursor);
+                m.extend(dessin.into_iter().map(|e| pinceau.pose(e, p - pointe.to_f64(), Scale::from(1.0))));
             }
-            _ => m.push(image(fleche, (p.x.round() - 2.0, p.y.round() - 2.0).into(), fleche.taille, 1.0)),
+            _ => m.push(pinceau.image(fleche, (p.x.round() - 2.0, p.y.round() - 2.0).into(), fleche.taille, 1.0)),
         }
     }
 
     /// Le contenu d'une fenêtre, étiré dans un cadre.
-    fn contenu(&self, r: &mut GlesRenderer, f: &Fen, cadre: Rectangle<f64, Logical>, alpha: f64, m: &mut Vec<Morceau>) {
+    fn contenu(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, cadre: Rectangle<f64, Logical>, alpha: f64, m: &mut Vec<Morceau>) {
         let g = f.window.geometry();
         let zoom = Scale::from((cadre.size.w / g.size.w.max(1) as f64, cadre.size.h / g.size.h.max(1) as f64));
         let coin = Point::from((-g.loc.x, -g.loc.y));
-        m.extend(
-            f.window
-                .render_elements::<smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement<GlesRenderer>>(r, coin, Scale::from(1.0), alpha as f32)
-                .into_iter()
-                .map(|e| RelocateRenderElement::from_element(RescaleRenderElement::from_element(e, (0, 0).into(), zoom), cadre.loc.to_physical(1.0).to_i32_round(), Relocate::Relative).into()),
-        );
+        let dessin = f.window.render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(r, coin, Scale::from(1.0), alpha as f32);
+        m.extend(dessin.into_iter().map(|e| p.pose(e, cadre.loc, zoom)));
     }
 
     /// De l'icône à la fenêtre : la couleur de l'icône s'efface pendant que l'appli apparaît.
@@ -554,11 +567,12 @@ impl Bureau {
         if let Some(i) = appli.and_then(|a| a.image.as_ref()) {
             let c = cadre.size.w.min(cadre.size.h);
             let coin = (cadre.loc.x + (cadre.size.w - c) / 2.0, cadre.loc.y + (cadre.size.h - c) / 2.0);
-            m.push(image(i, coin.into(), (c, c).into(), 1.0 - lisse(t, 0.0, 0.35)));
+            m.push(p.image(i, coin.into(), (c, c).into(), 1.0 - lisse(t, 0.0, 0.35)));
         }
-        self.contenu(r, f, cadre, lisse(t, 0.2, 0.6), m);
+        self.contenu(r, p, f, cadre, lisse(t, 0.2, 0.6), m);
         let (haut, bas) = appli.map_or(([1.0; 4], [1.0; 4]), |a| a.couleurs);
-        let rayon = (IC * 0.3 + (RAYON - IC * 0.3) * t) as f32;
+        let depart = Dock::ic(self.ecran) * 0.3;
+        let rayon = (depart + (RAYON - depart) * t) as f32;
         m.push(p.tuile(cadre, &Tuile { haut, bas, rayon, marge: 30.0, ombre: 0.24, lisere: 0.0 }, 1.0 - lisse(t, 0.55, 1.0)));
     }
 }

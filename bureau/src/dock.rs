@@ -4,7 +4,7 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 use crate::{anim::Ressort, dessin::Dessin};
 
 // Les mêmes mesures que le dock actuel (dock.js).
-pub const IC: f64 = 54.0;
+const IC: f64 = 54.0;
 const ECART: f64 = 11.0;
 const HAUT: f64 = 11.0;
 const COTE: f64 = 13.0;
@@ -74,25 +74,35 @@ impl Dock {
         self.applis.iter().position(|a| a.id == id)
     }
 
+    /// Sur un petit écran, le dock rétrécit plus vite que l'écran. Même calcul que `voulue` dans dock.js.
+    pub fn u(ecran: Size<i32, Logical>) -> f64 {
+        (1.0 - 1.5 * (1.0 - ecran.h as f64 / 1080.0)).clamp(0.72, 1.0)
+    }
+
+    /// Le côté d'une icône.
+    pub fn ic(ecran: Size<i32, Logical>) -> f64 {
+        IC * Self::u(ecran)
+    }
+
     pub fn zone(&self, ecran: Size<i32, Logical>) -> Rectangle<f64, Logical> {
-        let n = self.applis.len() as f64;
-        let (l, h) = (2.0 * COTE + n * IC + (n - 1.0) * ECART, HAUT + IC + BAS);
+        let (n, u) = (self.applis.len() as f64, Self::u(ecran));
+        let (l, h) = ((2.0 * COTE + n * IC + (n - 1.0) * ECART) * u, (HAUT + IC + BAS) * u);
         Rectangle::new(((ecran.w as f64 - l) / 2.0, ecran.h as f64 - MARGE - h + self.y.v).into(), (l, h).into())
     }
 
     /// La place de l'icône quand le dock est sorti : c'est là que vont les fenêtres, même s'il est encore en route.
     pub fn place(&self, i: usize, ecran: Size<i32, Logical>) -> Rectangle<f64, Logical> {
-        let mut z = self.zone(ecran);
+        let (mut z, u) = (self.zone(ecran), Self::u(ecran));
         z.loc.y -= self.y.v;
-        Rectangle::new((z.loc.x + COTE + i as f64 * (IC + ECART), z.loc.y + HAUT).into(), (IC, IC).into())
+        Rectangle::new((z.loc.x + (COTE + i as f64 * (IC + ECART)) * u, z.loc.y + HAUT * u).into(), (IC * u, IC * u).into())
     }
 
     pub fn sous(&self, p: Point<f64, Logical>, ecran: Size<i32, Logical>) -> Option<Option<usize>> {
         let mut z = self.zone(ecran);
         z.size.h += MARGE;
         z.contains(p).then(|| (0..self.applis.len()).find(|&i| {
-            let r = self.place(i, ecran);
-            p.x >= r.loc.x - ECART / 2.0 && p.x < r.loc.x + IC + ECART / 2.0
+            let (r, bord) = (self.place(i, ecran), ECART / 2.0 * Self::u(ecran));
+            p.x >= r.loc.x - bord && p.x < r.loc.x + r.size.w + bord
         }))
     }
 }

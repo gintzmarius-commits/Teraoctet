@@ -4,7 +4,8 @@ import re, subprocess, sys, time
 
 from PIL import Image
 
-from vm import SORTIE, VM
+from tailles import DOUZE, change
+from vm import SORTIE, TACTILE, VM
 
 journal, rates = [], []
 
@@ -21,16 +22,18 @@ def exige(titre, texte, mot):
 
 
 GREFFE = "greffe" in sys.argv  # l'ISO est plus vieille que le bureau : on le pose dedans
-POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py"
+POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py usr/libexec/teraoctet-ecran"
 if GREFFE:
-    subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
-vm = VM("seul", ram="8G", options=["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else [])
+    subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
+DISQUE = ["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else []
+POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 2>&1 | tail -2"
+vm = VM("seul", ram="8G", options=DISQUE)
 vm.pret(); time.sleep(60)
 RAM = "sync; echo 3 > /proc/sys/vm/drop_caches; sleep 2; free -m | awk '/^Mem/{print \"UTILISEE\", $3, \"Mo\"}'; for p in $(pgrep -u user -x gnome-shell) $(pgrep -u user -x teraoctet-burea); do awk -v n=$(cat /proc/$p/comm) '/^Pss:/{p=$2} END{printf \"RAM %s %.0f Mo\\n\", n, p/1024}' /proc/$p/smaps_rollup; done"
 ram = lambda titre: note(titre, "\n".join(re.findall(r"(?:RAM \S+ \d+ Mo|UTILISEE \d+ Mo)", vm.sh(RAM, 60))))
 ram("GNOME")
 if GREFFE:
-    vm.sh("tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 2>&1 | tail -2", 240)
+    vm.sh(POSER, 240)
 exige("pose", vm.sh("ldd /usr/bin/teraoctet-bureau | grep 'not found' || echo COMP''LET; ls -l /usr/bin/teraoctet-*; ls /usr/share/wayland-sessions"), "COMPLET")
 # Parametres > A propos > Nouveau bureau : « Essayer », le dernier bouton de la page.
 vm.lancer("teraoctet-parametres infos"); time.sleep(6); vm.touches("meta_l", "up"); time.sleep(3); vm.capture("a0-propos")
@@ -65,6 +68,46 @@ vm.clic(1840, 16); time.sleep(15); vm.capture("b6-sorti")
 exige("sortie", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI; cat /var/lib/AccountsService/users/user"), "PARTI")
 vm.touches("ret"); time.sleep(25); vm.capture("b7-gnome")
 exige("GNOME revenu", vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo REVE''NU"), "REVENU")
+vm.fin()
+
+# Un 12 pouces tactile, comme le Lenovo : l'interface prend la bonne taille, et tout se fait au doigt.
+vm = VM("douze", ram="8G", taille=(1920, 1200), options=DISQUE + TACTILE)
+vm.pret(); time.sleep(20)
+if GREFFE:
+    vm.sh(POSER, 240)
+note("faux 12 pouces", vm.sh(change(DOUZE)))
+note("taille choisie", vm.sh("systemctl restart teraoctet-graphismes; cat /run/teraoctet/agrandissement; busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetSession s teraoctet; systemctl start gdm"))
+time.sleep(30)
+if "OUI" not in vm.sh("pgrep -u user -x teraoctet-burea >/dev/null && echo O''UI"):
+    vm.touches("ret"); time.sleep(20)
+E = 1.25
+vm.capture("c0-douze")
+exige("agrandi a 125 %", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep agrandi; libinput list-devices 2>/dev/null | grep -i -A3 touch"), f"agrandi {E}")
+doigt = lambda x, y, vers=None: vm.doigt(x * E, y * E, vers and (vers[0] * E, vers[1] * E))
+icone = lambda i: doigt(768 + (13 + 27 + 65 * i - 535 / 2) * 5 / 6, 911)  # le dock est aux cinq sixiemes de sa taille
+
+
+def blanc(nom, x, y):
+    return min(Image.open(SORTIE / f"{nom}.png").convert("RGB").getpixel((int(x * E), int(y * E)))) > 235
+
+
+icone(4); time.sleep(12); vm.capture("c1-notes")
+exige("une appli s'ouvre au doigt", str(blanc("c1-notes", 768, 600)), "True")
+doigt(768, 216, (600, 420)); time.sleep(1); vm.capture("c2-deplacee")
+exige("la fenetre suit le doigt", f"avant {blanc('c1-notes', 900, 230)}, apres {blanc('c2-deplacee', 900, 230)}, arrivee {blanc('c2-deplacee', 600, 700)}", "avant True, apres False, arrivee True")
+doigt(600, 600); time.sleep(.5)
+for c in "bonjour":
+    vm.touches(c)
+time.sleep(1); vm.capture("c3-tape")
+doigt(320, 421); time.sleep(3); vm.capture("c4-agrandie")
+exige("le bouton vert, au doigt", str(blanc("c4-agrandie", 1400, 900)), "True")
+doigt(768, 957, (768, 860)); time.sleep(1.5); vm.capture("c5-dock-rappele")
+exige("glisser depuis le bas rappelle le dock", f"dock cache {blanc('c4-agrandie', 768, 911)}, puis rappele {not blanc('c5-dock-rappele', 768, 911)}", "dock cache True, puis rappele True")
+icone(7); time.sleep(12); vm.capture("c6-parametres")
+icone(0); time.sleep(10); vm.capture("c7-fichiers")
+note("journal du 12 pouces", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -40"))
+doigt(1476, 16); time.sleep(12); vm.capture("c8-sorti")
+exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 vm.fin()
 if rates:
     sys.exit("RATE : " + ", ".join(rates))

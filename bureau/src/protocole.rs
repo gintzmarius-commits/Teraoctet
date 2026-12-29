@@ -1,10 +1,11 @@
 //! Ce que les applis demandent au bureau. Repris de smallvil, l'exemple de Smithay (licence MIT, LICENCE-SMITHAY.txt).
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::utils::on_commit_buffer_handler},
-    delegate_compositor, delegate_data_device, delegate_dmabuf, delegate_output, delegate_seat, delegate_shm, delegate_xdg_shell,
+    delegate_compositor, delegate_data_device, delegate_dmabuf, delegate_fractional_scale, delegate_output, delegate_seat, delegate_shm, delegate_viewporter, delegate_xdg_shell,
     desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKind, Window},
     input::{
         pointer::{CursorImageStatus, Focus, GrabStartData},
+        touch,
         Seat, SeatHandler, SeatState,
     },
     reexports::{
@@ -14,11 +15,12 @@ use smithay::{
             Client, Resource,
         },
     },
-    utils::{Rectangle, Serial},
+    utils::{Logical, Point, Rectangle, Serial},
     wayland::{
         buffer::BufferHandler,
-        compositor::{get_parent, is_sync_subsurface, CompositorClientState, CompositorHandler, CompositorState},
+        compositor::{get_parent, is_sync_subsurface, with_states, CompositorClientState, CompositorHandler, CompositorState},
         dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
+        fractional_scale::{with_fractional_scale, FractionalScaleHandler},
         output::OutputHandler,
         selection::{
             data_device::{set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler},
@@ -31,6 +33,7 @@ use smithay::{
 
 use crate::{
     deplace::MoveSurfaceGrab,
+    doigt::Glisse,
     etat::{Bureau, ClientState, Fen},
     taille::{self, ResizeSurfaceGrab},
 };
@@ -131,6 +134,12 @@ impl ClientDndGrabHandler for Bureau {}
 impl ServerDndGrabHandler for Bureau {}
 impl OutputHandler for Bureau {}
 
+impl FractionalScaleHandler for Bureau {
+    fn new_fractional_scale(&mut self, surface: WlSurface) {
+        with_states(&surface, |e| with_fractional_scale(e, |f| f.set_preferred_scale(self.agrandi)));
+    }
+}
+
 impl XdgShellHandler for Bureau {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg_shell_state
@@ -183,22 +192,39 @@ impl XdgShellHandler for Bureau {
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {
-        let Some((seat, start_data)) = prise(&seat, surface.wl_surface(), serial) else { return };
         let Some(i) = self.position(surface.wl_surface()) else { return };
         let window = self.fens[i].window.clone();
         let Some(initial_window_location) = self.space.element_location(&window) else { return };
+        if let Some((ecran, start_data)) = prise_au_doigt(&seat, surface.wl_surface(), serial) {
+            let suit = move |bureau: &mut Bureau, d: Option<Point<f64, Logical>>| {
+                if let Some(d) = d {
+                    bureau.space.map_element(window.clone(), (initial_window_location.to_f64() + d).to_i32_round(), true);
+                }
+            };
+            ecran.set_grab(self, Glisse { start_data, suit: Box::new(suit) }, serial);
+            return;
+        }
+        let Some((seat, start_data)) = prise(&seat, surface.wl_surface(), serial) else { return };
         let grab = MoveSurfaceGrab { start_data, window, initial_window_location };
         seat.get_pointer().unwrap().set_grab(self, grab, serial, Focus::Clear);
     }
 
     fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, bords: xdg_toplevel::ResizeEdge) {
-        let Some((seat, start_data)) = prise(&seat, surface.wl_surface(), serial) else { return };
+        let (doigt, souris) = (prise_au_doigt(&seat, surface.wl_surface(), serial), prise(&seat, surface.wl_surface(), serial));
+        if doigt.is_none() && souris.is_none() {
+            return;
+        }
         let Some(i) = self.position(surface.wl_surface()) else { return };
         let window = self.fens[i].window.clone();
         let Some(coin) = self.space.element_location(&window) else { return };
         let taille = window.geometry().size;
         surface.with_pending_state(|s| s.states.set(State::Resizing));
         surface.send_pending_configure();
+        if let Some((ecran, start_data)) = doigt {
+            ecran.set_grab(self, ResizeSurfaceGrab::au_doigt(start_data, window, bords.into(), Rectangle::new(coin, taille)), serial);
+            return;
+        }
+        let Some((seat, start_data)) = souris else { return };
         let grab = ResizeSurfaceGrab::start(start_data, window, bords.into(), Rectangle::new(coin, taille));
         seat.get_pointer().unwrap().set_grab(self, grab, serial, Focus::Clear);
     }
@@ -214,6 +240,17 @@ fn prise(seat: &WlSeat, surface: &WlSurface, serial: Serial) -> Option<(Seat<Bur
     let debut = souris.grab_start_data()?;
     let chez_elle = debut.focus.as_ref()?.0.id().same_client_as(&surface.id());
     chez_elle.then_some((seat, debut))
+}
+
+/// Pareil pour un doigt.
+fn prise_au_doigt(seat: &WlSeat, surface: &WlSurface, serial: Serial) -> Option<(touch::TouchHandle<Bureau>, touch::GrabStartData<Bureau>)> {
+    let ecran = Seat::<Bureau>::from_resource(seat)?.get_touch()?;
+    if !ecran.has_grab(serial) {
+        return None;
+    }
+    let debut = ecran.grab_start_data()?;
+    let chez_elle = debut.focus.as_ref()?.0.id().same_client_as(&surface.id());
+    chez_elle.then_some((ecran, debut))
 }
 
 impl Bureau {
@@ -232,6 +269,8 @@ impl Bureau {
 delegate_compositor!(Bureau);
 delegate_shm!(Bureau);
 delegate_dmabuf!(Bureau);
+delegate_fractional_scale!(Bureau);
+delegate_viewporter!(Bureau);
 delegate_seat!(Bureau);
 delegate_data_device!(Bureau);
 delegate_output!(Bureau);
