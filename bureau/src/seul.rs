@@ -27,16 +27,21 @@ use smithay::{
             timer::{TimeoutAction, Timer},
             EventLoop, Interest, LoopHandle, Mode as Surveille, PostAction,
         },
-        drm::control::{connector, crtc, Device, ModeTypeFlags},
+        drm::control::{self, connector, crtc, Device, ModeFlags, ModeTypeFlags},
         input::{event::switch::Switch, DeviceCapability, Libinput},
         rustix::fs::OFlags,
         wayland_server::{backend::GlobalId, Display},
     },
-    utils::{DeviceFd, Transform},
+    utils::{DeviceFd, Size, Transform},
     wayland::dmabuf::DmabufFeedbackBuilder,
 };
 
-use crate::{etat::Bureau, Peintre};
+use crate::{
+    affichage::{self, Dalle, Place},
+    dessin::{Morceau, Pinceau},
+    etat::Bureau,
+    Peintre,
+};
 
 type Erreur = Box<dyn std::error::Error>;
 type Compo = DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
@@ -44,14 +49,32 @@ type Compo = DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<Drm
 /// Une flèche noire bordée de blanc, pointe en (2, 2).
 const FLECHE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="28"><path d="M2 2v19l4.6-4.2 3 7 3.5-1.5-3-6.8h6.3z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>"##;
 
+/// Ce qu'un écran montre.
+#[derive(Clone, Copy, PartialEq)]
+enum Role {
+    Rien,
+    /// La barre et le dock.
+    Premier,
+    /// Un autre morceau du bureau, celui de `bureau.autres`.
+    Autre,
+    /// La même image qu'un autre écran.
+    Copie,
+}
+
 /// Un écran branché.
 struct Ecran {
     compo: Compo,
     crtc: crtc::Handle,
-    branche: connector::Handle,
     sortie: Output,
-    global: GlobalId,
-    /// Le sens dans lequel l'image est posée sur la dalle.
+    /// Les applis n'ont pas à connaître une copie.
+    global: Option<GlobalId>,
+    mode: control::Mode,
+    role: Role,
+    /// L'écran dont il montre l'image : lui-même, sauf pour une copie.
+    montre: String,
+    pinceau: Pinceau,
+    /// Le sens dans lequel on veut l'image, et celui où elle est posée sur la dalle.
+    voulu: Transform,
     sens: Transform,
     /// Une image vient de partir : la suivante attend que l'écran l'ait montrée.
     attend: bool,
@@ -65,8 +88,10 @@ struct Machine {
     noeud: Option<DrmNode>,
     carte: Rc<RefCell<GlesRenderer>>,
     peintre: Peintre,
-    /// Le premier a la barre et le dock ; les autres sont dans l'ordre de `bureau.autres`.
+    /// Le premier a la barre et le dock.
     ecrans: Vec<Ecran>,
+    /// La dernière image du premier, quand un autre écran la recopie.
+    vue: Vec<Morceau>,
     actif: bool,
     /// Le capot du portable est fermé.
     capot: bool,
@@ -75,23 +100,31 @@ struct Machine {
 impl Machine {
     /// Dit si une image est vraiment partie vers l'écran.
     fn dessine(&mut self, k: usize, bureau: &mut Bureau) -> bool {
+        let premier = self.ecrans[0].montre.clone();
+        let copie = self.ecrans.iter().any(|e| e.role == Role::Copie && e.montre == premier);
         let e = &mut self.ecrans[k];
         let mut carte = self.carte.borrow_mut();
-        let (morceaux, bouge) = if k > 0 {
-            (bureau.autre_morceaux(&mut carte, k - 1), false)
-        } else {
-            let dalle = e.sortie.current_mode().expect("mode").size;
-            let sens = bureau.tourne.fait;
-            if std::mem::replace(&mut e.sens, sens) != sens {
-                e.compo.set_output_mode_source(OutputModeSource::Static { size: dalle, scale: 1.0.into(), transform: sens });
-                e.sortie.change_current_state(None, Some(sens), None, None);
-            }
+        let dalle = Mode::from(e.mode).size;
+        let sens = if e.montre == premier { bureau.tourne.sens() } else { e.voulu };
+        if std::mem::replace(&mut e.sens, sens) != sens {
+            e.compo.set_output_mode_source(OutputModeSource::Static { size: dalle, scale: 1.0.into(), transform: sens });
+            e.sortie.change_current_state(None, Some(sens), None, None);
+        }
+        let (morceaux, bouge) = if k == 0 {
             self.peintre.image(bureau, &mut carte, sens.transform_size(dalle))
+        } else if e.montre == premier {
+            (std::mem::take(&mut self.vue), false)
+        } else {
+            let autre = bureau.autres.iter().position(|a| a.sortie.name() == e.montre);
+            (autre.map(|a| bureau.autre_morceaux(&mut carte, &e.pinceau, a)).unwrap_or_default(), false)
         };
         let change = e.compo.render_frame(&mut *carte, &morceaux, [0.05, 0.1, 0.25, 1.0], FrameFlags::DEFAULT).map(|r| !r.is_empty).map_err(|e| e.to_string());
         let partie = change.and_then(|c| if c { e.compo.queue_frame(()).map(|()| true).map_err(|e| e.to_string()) } else { Ok(false) });
         if k == 0 {
             Peintre::prochaine(bureau, &e.sortie, bouge);
+        }
+        if copie && e.montre == premier {
+            self.vue = morceaux;
         }
         partie.unwrap_or_else(|e| {
             eprintln!("image perdue : {e}");
@@ -99,13 +132,27 @@ impl Machine {
         })
     }
 
-    /// Allume un écran, à la suite des autres.
-    fn allume(&mut self, bureau: &mut Bureau, c: &connector::Info, e: f64) -> Result<(), Erreur> {
+    /// Allume un écran, ou change son image. Rend le mode qu'il montre vraiment.
+    fn allume(&mut self, bureau: &mut Bureau, c: &connector::Info, voulu: affichage::Mode) -> Result<affichage::Mode, Erreur> {
+        let modes = modes(c);
+        let mode = modes.iter().find(|(m, _)| *m == voulu).ok_or("il n'a pas cette image")?.1;
+        if let Some(e) = self.ecrans.iter_mut().find(|e| e.sortie.name() == nom(c)) {
+            if e.mode != mode {
+                println!("écran : {} {mode:?}", nom(c));
+                match e.compo.use_mode(mode) {
+                    Ok(()) => {
+                        (e.mode, e.sale) = (mode, true);
+                        e.compo.set_output_mode_source(OutputModeSource::Static { size: Mode::from(mode).size, scale: 1.0.into(), transform: e.sens });
+                    }
+                    Err(e) => eprintln!("écran {} : {e}", nom(c)),
+                }
+            }
+            return Ok(modes.iter().find(|(_, m)| *m == e.mode).map_or(voulu, |(m, _)| *m));
+        }
         let tout = self.drm.resource_handles()?;
         let libre = |x: &crtc::Handle| self.ecrans.iter().all(|e| e.crtc != *x);
         let crtc = c.encoders().iter().filter_map(|e| self.drm.get_encoder(*e).ok()).flat_map(|e| tout.filter_crtcs(e.possible_crtcs())).find(libre).ok_or("la carte graphique n'a plus de place pour lui")?;
-        let mode = *c.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)).unwrap_or(&c.modes()[0]);
-        println!("écran : {} {mode:?}, agrandi {e}", nom(c));
+        println!("écran : {} {mode:?}", nom(c));
         let surface = self.drm.create_surface(crtc, mode, &[c.handle()])?;
         let formats = self.carte.borrow().egl_context().dmabuf_render_formats().clone();
         let compo = DrmCompositor::new(
@@ -124,65 +171,125 @@ impl Machine {
 
         let (l, h) = c.size().unwrap_or((0, 0));
         let sortie = Output::new(nom(c), PhysicalProperties { size: (l as i32, h as i32).into(), subpixel: Subpixel::Unknown, make: "Teraoctet".into(), model: "Ecran".into() });
-        let global = sortie.create_global::<Bureau>(&bureau.display_handle);
-        sortie.change_current_state(Some(Mode::from(mode)), Some(Transform::Normal), Some(Scale::Fractional(e)), Some((0, 0).into()));
-        sortie.set_preferred(Mode::from(mode));
-        if self.ecrans.is_empty() {
-            bureau.space.map_output(&sortie, (0, 0));
-        } else {
-            let taille = Mode::from(mode).size.to_f64().to_logical(e).to_i32_round();
-            let pinceau = self.peintre.pinceau.pour(e);
-            let fond = pinceau.fond(&mut self.carte.borrow_mut(), crate::FOND, (taille.w as u32, taille.h as u32));
-            bureau.ajoute_ecran(sortie.clone(), taille, pinceau, fond);
-        }
-        self.ecrans.push(Ecran { compo, crtc, branche: c.handle(), sortie, global, sens: Transform::Normal, attend: false, sale: true });
+        let pinceau = self.peintre.pinceau.pour(1.0);
+        self.ecrans.push(Ecran { compo, crtc, montre: nom(c), sortie, global: None, mode, role: Role::Rien, pinceau, voulu: Transform::Normal, sens: Transform::Normal, attend: false, sale: true });
         bureau.sale = true;
-        Ok(())
+        Ok(voulu)
+    }
+
+    /// Ce que cet écran montre, et comment.
+    fn place(&mut self, bureau: &mut Bureau, k: usize, role: Role, p: &Place) {
+        let e = &mut self.ecrans[k];
+        let (sens, taille) = (affichage::tour(p.sens), Size::from(p.taille()));
+        (e.montre, e.voulu, e.sale) = (p.dalles[0].0.clone(), sens, true);
+        e.sortie.change_current_state(Some(e.mode.into()), Some(sens), Some(Scale::Fractional(p.echelle)), None);
+        e.sortie.set_preferred(e.mode.into());
+        let avant = std::mem::replace(&mut e.role, role);
+        if avant != role {
+            quitte(bureau, &e.sortie, avant);
+            match role {
+                Role::Premier => bureau.space.map_output(&e.sortie, (0, 0)),
+                Role::Autre => bureau.ajoute_ecran(e.sortie.clone()),
+                Role::Copie | Role::Rien => {}
+            }
+        }
+        if role == Role::Copie {
+            oublie(bureau, e.global.take());
+        } else if e.global.is_none() {
+            e.global = Some(e.sortie.create_global::<Bureau>(&bureau.display_handle));
+        }
+        let mut carte = self.carte.borrow_mut();
+        match role {
+            Role::Premier => {
+                bureau.tourne.base = sens;
+                if p.echelle != bureau.agrandi {
+                    self.peintre.agrandit(bureau, p.echelle);
+                    habille(bureau, &self.peintre.pinceau, &mut carte);
+                }
+            }
+            Role::Autre => {
+                e.pinceau = self.peintre.pinceau.pour(p.echelle);
+                if bureau.autres.iter().any(|a| a.sortie == e.sortie && (a.zone.size, a.echelle) != (taille, p.echelle)) {
+                    let fond = e.pinceau.fond(&mut carte, crate::FOND, (taille.w as u32, taille.h as u32));
+                    bureau.change_autre(&e.sortie, taille, p.echelle, fond);
+                }
+            }
+            Role::Copie | Role::Rien => e.pinceau = self.peintre.pinceau.pour(p.echelle),
+        }
     }
 
     fn eteint(&mut self, bureau: &mut Bureau, k: usize) {
         let e = self.ecrans.remove(k);
         println!("écran débranché : {}", e.sortie.name());
-        if k == 0 {
-            bureau.space.unmap_output(&e.sortie);
-        } else {
-            bureau.retire_ecran(&e.sortie);
-        }
-        // Une appli est peut-être en train de le regarder : il ne disparaît pour de bon que plus tard.
-        bureau.display_handle.disable_global::<Bureau>(e.global.clone());
-        let _ = bureau.boucle.insert_source(Timer::from_duration(Duration::from_secs(5)), move |_, _, bureau: &mut Bureau| {
-            bureau.display_handle.remove_global::<Bureau>(e.global.clone());
-            TimeoutAction::Drop
-        });
+        quitte(bureau, &e.sortie, e.role);
+        oublie(bureau, e.global);
     }
 
-    /// Un écran vient d'être branché ou débranché, ou le capot a bougé.
+    /// Un écran vient d'être branché ou débranché, le capot a bougé, ou Paramètres demande autre chose.
     fn revoit(&mut self, bureau: &mut Bureau) {
-        let voulus = branches(&self.drm, self.capot);
+        let branches = branches(&self.drm, self.capot);
         // Plus rien de branché : on garde tout en place, pour quand il reviendra.
-        let Some(premier) = voulus.first() else { return };
-        if self.ecrans.first().is_none_or(|e| e.branche != premier.handle()) {
-            (0..self.ecrans.len()).rev().for_each(|k| self.eteint(bureau, k));
-            let e = agrandissement(premier, voulus.len() == 1);
-            if e != bureau.agrandi {
-                self.peintre.pinceau = self.peintre.pinceau.pour(e);
-                bureau.agrandi = e;
-                bureau.oublie_dessins();
-            }
+        if branches.is_empty() {
+            return;
         }
-        for k in (1..self.ecrans.len()).rev() {
-            if voulus.iter().all(|c| c.handle() != self.ecrans[k].branche) {
+        let mut places = bureau.affichage.choisit(branches.iter().map(dalle).collect());
+        for k in (0..self.ecrans.len()).rev() {
+            let voulu = places.iter().flat_map(|p| &p.dalles).any(|(n, _)| *n == self.ecrans[k].sortie.name());
+            if !voulu {
                 self.eteint(bureau, k);
             }
         }
-        for c in &voulus {
-            if self.ecrans.iter().all(|e| e.branche != c.handle()) {
-                if let Err(e) = self.allume(bureau, c, agrandissement(c, voulus.len() == 1)) {
-                    eprintln!("écran {} : {e}", nom(c));
-                }
+        places.retain_mut(|p| {
+            p.dalles.retain_mut(|(n, mode)| {
+                let Some(c) = branches.iter().find(|c| nom(c) == *n) else { return false };
+                self.allume(bureau, c, *mode).map(|vrai| *mode = vrai).inspect_err(|e| eprintln!("écran {n} : {e}")).is_ok()
+            });
+            !p.dalles.is_empty()
+        });
+        let Some(premier) = places.first_mut() else { return };
+        premier.premier = true;
+        let mut ordre = Vec::new();
+        for (i, p) in places.iter().enumerate() {
+            for (j, (n, _)) in p.dalles.iter().enumerate() {
+                let Some(k) = self.ecrans.iter().position(|e| e.sortie.name() == *n) else { continue };
+                let role = if j > 0 { Role::Copie } else if i > 0 { Role::Autre } else { Role::Premier };
+                self.place(bureau, k, role, p);
+                ordre.push(n.clone());
             }
         }
+        self.ecrans.sort_by_key(|e| ordre.iter().position(|n| *n == e.sortie.name()));
+        self.vue.clear();
+        let vus: Vec<_> = places.iter().map(|p| format!("{} en {:?} × {:.2}", p.dalles.iter().map(|(n, m)| format!("{n} {}", affichage::numero_de_mode(*m))).collect::<Vec<_>>().join(" = "), p.coin, p.echelle)).collect();
+        println!("affichage : {}", vus.join(", "));
+        bureau.montre_places(places);
     }
+}
+
+/// Le bureau n'est plus sur cet écran.
+fn quitte(bureau: &mut Bureau, sortie: &Output, role: Role) {
+    match role {
+        Role::Premier => bureau.space.unmap_output(sortie),
+        Role::Autre => bureau.retire_ecran(sortie),
+        Role::Copie | Role::Rien => {}
+    }
+}
+
+/// Une appli est peut-être en train de le regarder : il ne disparaît pour de bon que plus tard.
+fn oublie(bureau: &mut Bureau, global: Option<GlobalId>) {
+    let Some(global) = global else { return };
+    bureau.display_handle.disable_global::<Bureau>(global.clone());
+    let _ = bureau.boucle.insert_source(Timer::from_duration(Duration::from_secs(5)), move |_, _, bureau: &mut Bureau| {
+        bureau.display_handle.remove_global::<Bureau>(global.clone());
+        TimeoutAction::Drop
+    });
+}
+
+/// Ce qu'on ne dessine qu'une fois, à la finesse du premier écran.
+fn habille(bureau: &mut Bureau, p: &Pinceau, carte: &mut GlesRenderer) {
+    let deux_bouts = |tour| format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><g transform="rotate({tour} 12 12)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#fff" stroke-width="4.500"/><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#10182a" stroke-width="2"/></g></svg>"##);
+    bureau.fleche = p.svg(carte, FLECHE, (24, 28));
+    bureau.etireurs = [0, 45, 90, 135].into_iter().filter_map(|t| p.svg(carte, deux_bouts(t).as_bytes(), (24, 24))).collect();
+    bureau.sortie = p.texte(carte, "Quitter l'essai", 13);
 }
 
 /// Un câble bouge souvent plusieurs fois : on regarde quand c'est calme.
@@ -197,14 +304,49 @@ fn revoit_bientot(machine: &Rc<RefCell<Machine>>, bureau: &Bureau) {
     });
 }
 
+/// Sa prise, comme la nomme GNOME.
 fn nom(c: &connector::Info) -> String {
+    prise(c).replace("HDMI-A", "HDMI")
+}
+
+/// Comme la nomme Linux.
+fn prise(c: &connector::Info) -> String {
     format!("{}-{}", c.interface().as_str(), c.interface_id())
+}
+
+fn interne(c: &connector::Info) -> bool {
+    use connector::Interface::{EmbeddedDisplayPort, DSI, LVDS};
+    matches!(c.interface(), EmbeddedDisplayPort | LVDS | DSI)
+}
+
+/// Ses images possibles, sans doublon. Les entrelacées, moins belles, à la fin.
+fn modes(c: &connector::Info) -> Vec<(affichage::Mode, control::Mode)> {
+    let mut l: Vec<(affichage::Mode, control::Mode)> = Vec::new();
+    let mut tout = c.modes().to_vec();
+    tout.sort_by_key(|m| m.flags().contains(ModeFlags::INTERLACE));
+    for m in tout {
+        let t = Mode::from(m);
+        let t = (t.size.w, t.size.h, t.refresh as f64 / 1000.0);
+        if l.iter().all(|(a, _)| *a != t) {
+            l.push((t, m));
+        }
+    }
+    l
+}
+
+/// Ce que Paramètres doit savoir de lui.
+fn dalle(c: &connector::Info) -> Dalle {
+    let fin = format!("-{}", prise(c));
+    let dossiers = std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten();
+    let edid = dossiers.filter(|d| d.file_name().to_string_lossy().ends_with(&fin)).find_map(|d| std::fs::read(d.path().join("edid")).ok());
+    let (marque, modele, numero) = affichage::identite(&edid.unwrap_or_default());
+    let modes = modes(c);
+    let prefere = modes.iter().position(|(_, m)| m.mode_type().contains(ModeTypeFlags::PREFERRED)).unwrap_or(0);
+    Dalle { nom: nom(c), marque, modele, numero, interne: interne(c), modes: modes.into_iter().map(|(m, _)| m).collect(), prefere, mm: c.size().unwrap_or_default() }
 }
 
 /// Les écrans branchés, celui du portable d'abord. Capot fermé, on se passe de lui s'il y en a un autre.
 fn branches(drm: &DrmDevice, capot: bool) -> Vec<connector::Info> {
-    use connector::Interface::{EmbeddedDisplayPort, DSI, LVDS};
-    let interne = |c: &connector::Info| matches!(c.interface(), EmbeddedDisplayPort | LVDS | DSI);
     let Ok(tout) = drm.resource_handles() else { return Vec::new() };
     let mut b: Vec<_> = tout.connectors().iter().filter_map(|c| drm.get_connector(*c, true).ok()).filter(|c| c.state() == connector::State::Connected && !c.modes().is_empty()).collect();
     b.sort_by_key(|c| !interne(c));
@@ -212,19 +354,6 @@ fn branches(drm: &DrmDevice, capot: bool) -> Vec<connector::Info> {
         b.retain(|c| !interne(c));
     }
     b
-}
-
-/// L'agrandissement : celui choisi dans Paramètres pour cet écran, sinon celui que teraoctet-ecran a calculé au démarrage, sinon le nôtre.
-fn agrandissement(c: &connector::Info, seul: bool) -> f64 {
-    let lit = |f: String| std::fs::read_to_string(f).unwrap_or_default();
-    let choix = lit(format!("{}/.config/monitors.xml", std::env::var("HOME").unwrap_or_default()));
-    let ecran = format!("<connector>{}</connector>", nom(c));
-    let choisi = choix.split("<configuration>").filter(|c| c.matches("<logicalmonitor>").count() == 1 && c.contains(&ecran)).find_map(|c| c.split_once("<scale>")?.1.split_once("</scale>")?.0.parse().ok());
-    let demarrage = || if seul { lit("/run/teraoctet/agrandissement".into()).trim().parse().ok() } else { None };
-    choisi.or_else(demarrage).filter(|e| (1.0..=4.0).contains(e)).unwrap_or_else(|| {
-        let ((l, h), (large, haut)) = (c.modes()[0].size(), c.size().unwrap_or_default());
-        crate::ecrans::cran((l as f64, h as f64), (large as f64, haut as f64))
-    })
 }
 
 pub fn lance() -> Result<(), Erreur> {
@@ -241,10 +370,6 @@ pub fn lance() -> Result<(), Erreur> {
     // SAFETY : un seul contexte, utilisé par ce seul fil.
     let mut carte = unsafe { GlesRenderer::new(EGLContext::new(&EGLDisplay::new(gbm.clone())?)?)? };
 
-    let branches = branches(&drm, false);
-    let e = agrandissement(branches.first().ok_or("aucun écran branché")?, branches.len() == 1);
-    bureau.agrandi = e;
-
     // Les applis dessinent directement dans la mémoire de la carte graphique, si elle en est capable.
     let materiel = EGLDevice::device_for_display(carte.egl_context().display()).ok().filter(|d| !d.is_software());
     let noeud = materiel.and_then(|d| d.try_get_render_node().ok().flatten());
@@ -255,20 +380,17 @@ pub fn lance() -> Result<(), Erreur> {
     }
 
     let peintre = Peintre::new(&mut bureau, &mut carte)?;
-    bureau.fleche = peintre.pinceau.svg(&mut carte, FLECHE, (24, 28));
-    let deux_bouts = |tour| format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><g transform="rotate({tour} 12 12)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#fff" stroke-width="4.500"/><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#10182a" stroke-width="2"/></g></svg>"##);
-    bureau.etireurs = [0, 45, 90, 135].into_iter().filter_map(|t| peintre.pinceau.svg(&mut carte, deux_bouts(t).as_bytes(), (24, 24))).collect();
-    bureau.sortie = peintre.pinceau.texte(&mut carte, "Quitter l'essai", 13);
+    habille(&mut bureau, &peintre.pinceau, &mut carte);
     let carte = Rc::new(RefCell::new(carte));
     bureau.importe = Some(Box::new({
         let carte = carte.clone();
         move |tampon| carte.borrow_mut().import_dmabuf(tampon, None).is_ok()
     }));
     bureau.session = Some(session.clone());
-    let mut machine = Machine { drm, gbm, noeud, carte, peintre, ecrans: Vec::new(), actif: true, capot: false };
+    let mut machine = Machine { drm, gbm, noeud, carte, peintre, ecrans: Vec::new(), vue: Vec::new(), actif: true, capot: false };
     machine.revoit(&mut bureau);
-    let taille = machine.ecrans.first().ok_or("l'écran ne s'allume pas")?.sortie.current_mode().expect("mode").size.to_f64();
-    bureau.seat.get_pointer().expect("souris").set_location((taille.w / 2.0 / e, taille.h / 2.0 / e).into());
+    let (l, h) = bureau.affichage.places.first().ok_or("l'écran ne s'allume pas")?.taille();
+    bureau.seat.get_pointer().expect("souris").set_location((l as f64 / 2.0, h as f64 / 2.0).into());
     let machine = Rc::new(RefCell::new(machine));
 
     let poignee: LoopHandle<Bureau> = boucle.handle();
@@ -408,6 +530,9 @@ pub fn lance() -> Result<(), Erreur> {
     boucle.run(None, &mut bureau, move |bureau| {
         let mut guide = machine.borrow_mut();
         let m = &mut *guide;
+        if m.actif && std::mem::take(&mut bureau.affichage.revoir) {
+            m.revoit(bureau);
+        }
         if m.actif && !m.ecrans.is_empty() && !bureau.repos.eteint {
             if bureau.repos.noir() && m.ecrans.iter().enumerate().all(|(k, e)| !e.attend && (k == 0 || !e.sale)) {
                 // La dernière image, toute noire, est montrée partout : les écrans s'éteignent, jusqu'au prochain geste.

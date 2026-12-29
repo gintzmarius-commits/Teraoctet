@@ -38,6 +38,7 @@ use smithay::{
 };
 
 use crate::{
+    affichage::Affichage,
     anim::{lisse, Regle, Ressort, ACCUEIL, FERME, OUVRE, UI},
     bus::Systeme,
     champ::Champs,
@@ -133,6 +134,11 @@ impl Fen {
         Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, arc: None, finesse: 0.0 }
     }
 
+    /// Elle ne dessine pas d'ombre autour d'elle : c'est une appli X11, le plus souvent.
+    pub fn nue(&self) -> bool {
+        !self.agrandie && !self.plein && self.window.bbox().size.w <= self.window.geometry().size.w + 4
+    }
+
     /// Les places où elle reviendra changent avec l'écran.
     pub fn bouge(&mut self, place: impl Fn(Point<i32, Logical>, Size<i32, Logical>) -> Point<i32, Logical>) {
         let taille = self.window.geometry().size;
@@ -164,8 +170,9 @@ pub struct Bureau {
     /// L'écran, en points. 1 point = `agrandi` pixels.
     pub ecran: Size<i32, Logical>,
     pub agrandi: f64,
-    /// Les écrans branchés en plus (ecrans.rs).
+    /// Les écrans branchés en plus (ecrans.rs), et ce qu'on a choisi pour eux (affichage.rs).
     pub autres: Vec<Autre>,
+    pub affichage: Affichage,
     pub fens: Vec<Fen>,
     /// Les applis .arc cachées, et le « arc pause » qui s'occupe de chacune.
     pub pauses: HashMap<i32, Child>,
@@ -256,6 +263,7 @@ impl Bureau {
             ecran: (1280, 720).into(),
             agrandi: 1.0,
             autres: Vec::new(),
+            affichage: Affichage::default(),
             fens: Vec::new(),
             pauses: HashMap::new(),
             copie: None,
@@ -365,7 +373,7 @@ impl Bureau {
         for w in self.space.elements().rev().take_while(|w| Some(*w) != dessous) {
             let i = self.de(w)?;
             let (f, g) = (&self.fens[i], w.geometry());
-            if f.agrandie || f.plein || f.vol.is_some() || w.bbox().size.w > g.size.w + 4 {
+            if f.vol.is_some() || !f.nue() {
                 continue;
             }
             let bords = bords(p - self.space.element_location(w)?.to_f64(), g.size.to_f64());
@@ -701,11 +709,11 @@ impl Bureau {
                 Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => {}
                 Some(v) => {
                     let c = v.cadre();
-                    self.contenu(r, p, f, Rectangle::new(c.loc - monte, c.size), 1.0, &mut m);
+                    self.posee(r, p, f, Rectangle::new(c.loc - monte, c.size), &mut m);
                 }
                 None => {
                     let Some(coin) = self.space.element_location(&f.window) else { continue };
-                    self.contenu(r, p, f, Rectangle::new(coin.to_f64() - monte, f.window.geometry().size.to_f64()), 1.0, &mut m);
+                    self.posee(r, p, f, Rectangle::new(coin.to_f64() - monte, f.window.geometry().size.to_f64()), &mut m);
                 }
             }
         }
@@ -744,8 +752,16 @@ impl Bureau {
         }
     }
 
+    /// Une fenêtre à sa place. Sans ombre à elle, on lui en donne une.
+    pub fn posee(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, cadre: Rectangle<f64, Logical>, m: &mut Vec<Morceau>) {
+        self.contenu(r, p, f, cadre, 1.0, m);
+        if f.nue() {
+            m.push(p.tuile(cadre, &Tuile { haut: [1.0; 4], bas: [1.0; 4], rayon: 2.0, marge: 38.0, ombre: 0.24, lisere: 0.0 }, 1.0));
+        }
+    }
+
     /// Le contenu d'une fenêtre, étiré dans un cadre.
-    pub fn contenu(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, cadre: Rectangle<f64, Logical>, alpha: f64, m: &mut Vec<Morceau>) {
+    fn contenu(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, cadre: Rectangle<f64, Logical>, alpha: f64, m: &mut Vec<Morceau>) {
         let g = f.window.geometry();
         let zoom = Scale::from((cadre.size.w / g.size.w.max(1) as f64, cadre.size.h / g.size.h.max(1) as f64));
         let coin = Point::from((-g.loc.x, -g.loc.y));

@@ -1,21 +1,31 @@
-//! Plusieurs écrans : la barre, le dock et les menus restent sur le premier. Les autres sont à sa droite, et les fenêtres vont de l'un à l'autre.
+//! Plusieurs écrans : la barre, le dock et les menus restent sur le premier. Les fenêtres vont de l'un à l'autre.
+use std::time::Duration;
+
 use smithay::{
     backend::renderer::gles::GlesRenderer,
     output::Output,
+    reexports::calloop::timer::{TimeoutAction, Timer},
     utils::{Logical, Point, Rectangle, Size},
     wayland::fractional_scale::with_fractional_scale,
 };
 
 use crate::{
+    affichage::Place,
+    bus::{Annonce, Demande},
     dessin::{Dessin, Morceau, Pinceau, Tuile},
     etat::{Bureau, BARRE},
 };
 
+/// La question « Garder cet affichage ? » : un numéro que les applis n'auront pas.
+pub const GARDER: u32 = u32::MAX - 1;
+
 /// Un écran de plus.
 pub struct Autre {
     pub sortie: Output,
+    /// Où il est, le coin du premier étant à zéro. Et où l'on a choisi de le mettre, tant que le premier n'est pas tourné.
     pub zone: Rectangle<i32, Logical>,
-    pub pinceau: Pinceau,
+    pub coin: Point<i32, Logical>,
+    pub echelle: f64,
     pub fond: Option<Dessin>,
 }
 
@@ -108,10 +118,80 @@ impl Bureau {
         self.visibles().find(|&i| self.zone_de(i) == self.premier())
     }
 
-    /// Un écran de plus, à droite des autres.
-    pub fn ajoute_ecran(&mut self, sortie: Output, taille: Size<i32, Logical>, pinceau: Pinceau, fond: Option<Dessin>) {
-        self.autres.push(Autre { sortie, zone: Rectangle::from_size(taille), pinceau, fond });
+    /// Un écran de plus. Loin de tout, tant que `range_ecrans` ne l'a pas mis à sa place.
+    pub fn ajoute_ecran(&mut self, sortie: Output) {
+        let loin = Point::from((-1_000_000, 0));
+        self.autres.push(Autre { sortie, zone: Rectangle::new(loin, (0, 0).into()), coin: loin, echelle: 0.0, fond: None });
+    }
+
+    /// Une autre taille pour un écran, ou une autre finesse.
+    pub fn change_autre(&mut self, sortie: &Output, taille: Size<i32, Logical>, echelle: f64, fond: Option<Dessin>) {
+        if let Some(a) = self.autres.iter_mut().find(|a| &a.sortie == sortie) {
+            (a.zone.size, a.echelle, a.fond) = (taille, echelle, fond);
+        }
+    }
+
+    /// Ce que les écrans montrent maintenant.
+    pub fn montre_places(&mut self, places: Vec<Place>) {
+        if self.affichage.avant.is_none() {
+            self.rapides.notifs.retire(GARDER, 2);
+        }
+        let zero = places[0].coin;
+        for a in &mut self.autres {
+            if let Some(p) = places.iter().find(|p| p.dalles[0].0 == a.sortie.name()) {
+                a.coin = (p.coin.0 - zero.0, p.coin.1 - zero.1).into();
+            }
+        }
+        self.affichage.places = places;
         self.range_ecrans();
+        let a = &self.affichage;
+        if let Some(b) = &mut self.rapides.notifs.bus {
+            b.montre_ecrans(&a.dalles, &a.places);
+        }
+    }
+
+    /// Paramètres demande un autre affichage. À garder, il faut dire oui : on ne voit peut-être plus rien.
+    pub fn essaie_ecrans(&mut self, places: Vec<Place>, a_garder: bool) {
+        let a = &mut self.affichage;
+        let pareil = places == a.places;
+        let avant = a.avant.take().unwrap_or_else(|| a.places.clone());
+        (a.voulues, a.revoir) = (Some(places), true);
+        if !a_garder {
+            return;
+        }
+        if pareil {
+            return a.garde();
+        }
+        (a.avant, a.tour) = (Some(avant), a.tour.wrapping_add(1));
+        let tour = a.tour;
+        self.notifie(Demande::Montre(Annonce {
+            id: GARDER,
+            titre: "Garder cet affichage ?".into(),
+            corps: "Sans réponse, l'ancien revient dans 20 secondes.".into(),
+            actions: vec![("garde".into(), "Garder".into()), ("rends".into(), "Revenir".into())],
+            urgente: true,
+            passagere: true,
+            ..Default::default()
+        }));
+        let _ = self.boucle.insert_source(Timer::from_duration(Duration::from_secs(20)), move |_, _, bureau| {
+            if bureau.affichage.tour == tour {
+                bureau.tranche(false);
+            }
+            TimeoutAction::Drop
+        });
+    }
+
+    pub fn tranche(&mut self, garde: bool) {
+        let Some(avant) = self.affichage.avant.take() else { return };
+        self.rapides.notifs.retire(GARDER, 2);
+        self.rapides.oublie_panneau();
+        if garde {
+            self.affichage.garde();
+        } else {
+            (self.affichage.voulues, self.affichage.revoir) = (Some(avant), true);
+        }
+        println!("affichage {}", if garde { "gardé" } else { "rendu" });
+        self.sale = true;
     }
 
     /// Un écran de moins : ses fenêtres reviennent sur le premier.
@@ -136,7 +216,6 @@ impl Bureau {
                 self.pose(i, but);
             }
         }
-        self.range_ecrans();
         // La souris était peut-être là-bas.
         let souris = self.seat.get_pointer().expect("souris");
         souris.set_location(self.dans_les_ecrans(souris.current_location()));
@@ -159,12 +238,14 @@ impl Bureau {
         }
     }
 
-    /// Les autres écrans se suivent, à droite du premier. Leurs fenêtres bougent avec eux.
+    /// Chaque écran à sa place. Leurs fenêtres bougent avec eux.
     pub fn range_ecrans(&mut self) {
-        let mut x = self.ecran.w;
+        // Le premier a peut-être tourné : ceux qui le touchent suivent son bord.
+        let (l, h) = self.affichage.places.first().map_or((0, 0), Place::taille);
         for k in 0..self.autres.len() {
-            let (avant, coin) = (self.autres[k].zone, Point::from((x, 0)));
-            if avant.loc != coin && avant.loc.x > 0 {
+            let (avant, c) = (self.autres[k].zone, self.autres[k].coin);
+            let coin = Point::from((if c.x >= l { c.x + self.ecran.w - l } else { c.x }, if c.y >= h { c.y + self.ecran.h - h } else { c.y }));
+            if avant.loc != coin {
                 for i in self.par_ordre().into_iter().filter(|&i| self.milieu(i).is_some_and(|m| avant.contains(m))).collect::<Vec<_>>() {
                     let window = &self.fens[i].window;
                     let z = Rectangle::new(self.space.element_location(window).unwrap_or_default() - avant.loc + coin, window.geometry().size);
@@ -178,7 +259,6 @@ impl Bureau {
             a.zone.loc = coin;
             a.sortie.change_current_state(None, None, None, Some(coin));
             self.space.map_output(&a.sortie, coin);
-            x += a.zone.size.w;
         }
         self.sale = true;
     }
@@ -196,7 +276,7 @@ impl Bureau {
     pub fn suit_les_ecrans(&mut self) {
         for i in 0..self.fens.len() {
             let z = self.zone_de(i);
-            let e = self.autres.iter().find(|a| a.zone == z).map_or(self.agrandi, |a| a.pinceau.e);
+            let e = self.autres.iter().find(|a| a.zone == z).map_or(self.agrandi, |a| a.echelle);
             if std::mem::replace(&mut self.fens[i].finesse, e) != e {
                 self.fens[i].window.with_surfaces(|_, s| with_fractional_scale(s, |f| f.set_preferred_scale(e)));
             }
@@ -204,9 +284,9 @@ impl Bureau {
     }
 
     /// Ce que montre un autre écran, de haut en bas.
-    pub fn autre_morceaux(&self, r: &mut GlesRenderer, k: usize) -> Vec<Morceau> {
+    pub fn autre_morceaux(&self, r: &mut GlesRenderer, p: &Pinceau, k: usize) -> Vec<Morceau> {
         let (a, mut m) = (&self.autres[k], Vec::new());
-        let (p, tout) = (&a.pinceau, Rectangle::from_size(a.zone.size).to_f64());
+        let tout = Rectangle::from_size(a.zone.size).to_f64();
         let coin = a.zone.loc.to_f64();
         let fond = |alpha| match &a.fond {
             Some(f) => p.image(f, (0.0, 0.0).into(), tout.size, alpha),
@@ -227,11 +307,11 @@ impl Bureau {
                 Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => self.vol(r, p, f, coin, &mut m),
                 Some(v) => {
                     let c = v.cadre();
-                    self.contenu(r, p, f, Rectangle::new(c.loc - coin, c.size), 1.0, &mut m);
+                    self.posee(r, p, f, Rectangle::new(c.loc - coin, c.size), &mut m);
                 }
                 None => {
                     let Some(ou) = self.space.element_location(&f.window) else { continue };
-                    self.contenu(r, p, f, Rectangle::new(ou.to_f64() - coin, f.window.geometry().size.to_f64()), 1.0, &mut m);
+                    self.posee(r, p, f, Rectangle::new(ou.to_f64() - coin, f.window.geometry().size.to_f64()), &mut m);
                 }
             }
         }

@@ -18,6 +18,7 @@ use crate::{
     applis::cherche,
     bus::{Annonce, Bus, Demande},
     dessin::{largeur, xml, Dessin, Pinceau},
+    ecrans::GARDER,
     etat::Bureau,
     reglages::{cadre, hex, trait_, verrou_permis, Cadre, Couleurs, LARGE},
 };
@@ -204,6 +205,7 @@ impl Bureau {
             Demande::Montre(a) => a,
             Demande::Verrouille if verrou_permis() => return self.ferme_a_cle(false),
             Demande::Verrouille => return,
+            Demande::Ecrans(places, a_garder) => return self.essaie_ecrans(places, a_garder),
             Demande::Present => {
                 self.allume();
                 return;
@@ -265,6 +267,13 @@ impl Bureau {
 
     /// L'utilisateur a répondu : l'appli l'apprend, et passe devant.
     pub fn repond(&mut self, id: u32, cle: &str) {
+        if id == GARDER {
+            // À côté des boutons : pas encore de réponse.
+            if cle != "default" {
+                self.tranche(cle == "garde");
+            }
+            return;
+        }
         let n = &mut self.rapides.notifs;
         let Some(a) = n.liste.iter().find(|a| a.id == id) else { return };
         let (appli, connue) = (a.appli.clone(), a.actions.iter().any(|(c, _)| c == cle));

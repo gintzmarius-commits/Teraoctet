@@ -1,4 +1,5 @@
 //! Le bureau de Teraoctet 5.0. Étape A : dans une fenêtre d'un autre bureau, pour l'essayer et le mesurer. Étape B : seul (`--seul`, voir seul.rs).
+mod affichage;
 mod anim;
 mod applis;
 mod bus;
@@ -35,7 +36,7 @@ use smithay::{
     reexports::{
         calloop::{
             timer::{TimeoutAction, Timer},
-            EventLoop, LoopHandle,
+            EventLoop, LoopHandle, RegistrationToken,
         },
         wayland_server::Display,
         winit::window::Fullscreen,
@@ -66,13 +67,23 @@ fn heure() -> (String, u64) {
 pub struct Peintre {
     pub pinceau: dessin::Pinceau,
     avant: Option<Instant>,
-    /// Le fil des applis est parti (applis.rs).
-    applis: bool,
+    /// Le fil des applis est parti (applis.rs) : là où il écrit.
+    applis: Option<RegistrationToken>,
 }
 
 impl Peintre {
     pub fn new(bureau: &mut Bureau, carte: &mut GlesRenderer) -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(Self { pinceau: dessin::Pinceau::new(carte, bureau.agrandi)?, avant: None, applis: false })
+        Ok(Self { pinceau: dessin::Pinceau::new(carte, bureau.agrandi)?, avant: None, applis: None })
+    }
+
+    /// Une autre taille d'interface : tout est redessiné, les icônes aussi.
+    pub fn agrandit(&mut self, bureau: &mut Bureau, e: f64) {
+        self.pinceau = self.pinceau.pour(e);
+        bureau.agrandi = e;
+        bureau.oublie_dessins();
+        if let Some(fil) = self.applis.take() {
+            bureau.boucle.remove(fil);
+        }
     }
 
     /// Avance les animations, et dit s'il faudra une image de plus.
@@ -85,9 +96,9 @@ impl Peintre {
             bureau.change_ecran(ecran);
             bureau.fond = self.pinceau.fond(carte, FOND, (ecran.w.max(1) as u32, ecran.h.max(1) as u32));
         }
-        if !std::mem::replace(&mut self.applis, true) {
+        if self.applis.is_none() {
             let (corps, large) = tiroir::nom(ecran);
-            applis::ecoute(&bureau.boucle, self.pinceau.options.fontdb.clone(), self.pinceau.e, corps, large);
+            self.applis = applis::ecoute(&bureau.boucle, self.pinceau.options.fontdb.clone(), self.pinceau.e, corps, large);
         }
         if bureau.heure.is_none() {
             bureau.heure = self.pinceau.texte(carte, &heure().0, 15);

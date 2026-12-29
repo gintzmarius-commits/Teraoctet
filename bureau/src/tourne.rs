@@ -16,15 +16,21 @@ const POSE: f64 = 0.18;
 
 pub struct Tourne {
     voulu: Transform,
-    /// Ce que l'écran montre (seul.rs).
-    pub fait: Transform,
+    fait: Transform,
+    /// Le sens choisi dans Paramètres, quand on ne tient pas le PC en tablette.
+    pub base: Transform,
     voile: Ressort,
     reste: f64,
 }
 
 impl Tourne {
     pub fn new() -> Self {
-        Self { voulu: Transform::Normal, fait: Transform::Normal, voile: Ressort::new(0.0), reste: 0.0 }
+        Self { voulu: Transform::Normal, fait: Transform::Normal, base: Transform::Normal, voile: Ressort::new(0.0), reste: 0.0 }
+    }
+
+    /// Ce que l'écran montre (seul.rs).
+    pub fn sens(&self) -> Transform {
+        if self.fait == Transform::Normal { self.base } else { self.fait }
     }
 
     pub fn avance(&mut self, dt: f64) -> bool {
@@ -90,7 +96,7 @@ impl Bureau {
 
     /// Un point de la dalle, là où il est sur l'écran tourné.
     pub fn sur_ecran<B: InputBackend>(&self, e: &impl AbsolutePositionEvent<B>) -> Point<f64, Logical> {
-        let t = self.tourne.fait;
+        let t = self.tourne.sens();
         let dalle = t.invert().transform_size(self.ecran);
         t.transform_point_in(e.position_transformed(dalle), &dalle.to_f64())
     }

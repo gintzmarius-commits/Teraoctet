@@ -17,7 +17,7 @@ use std::{
 use resvg::usvg::{fontdb, Options};
 use smithay::reexports::calloop::{
     channel::{self, Event, Sender},
-    LoopHandle,
+    LoopHandle, RegistrationToken,
 };
 
 use crate::{
@@ -375,20 +375,19 @@ fn travaille(dis: &Sender<Nouvelles>, o: &Options, e: f64, corps: u32, large: f6
     }
 }
 
-pub fn ecoute(boucle: &LoopHandle<'static, Bureau>, polices: Arc<fontdb::Database>, e: f64, corps: u32, large: f64) {
+pub fn ecoute(boucle: &LoopHandle<'static, Bureau>, polices: Arc<fontdb::Database>, e: f64, corps: u32, large: f64) -> Option<RegistrationToken> {
     let (dis, entend) = channel::channel();
     let entendu = boucle.insert_source(entend, |recu, _, bureau: &mut Bureau| {
         if let Event::Msg(n) = recu {
             bureau.nouvelles_applis(n);
         }
     });
-    if let Err(e) = entendu {
-        return eprintln!("applis : {e}");
-    }
+    let entendu = entendu.map_err(|e| eprintln!("applis : {e}")).ok()?;
     std::thread::spawn(move || {
         travaille(&dis, &options(polices), e, corps, large);
         eprintln!("applis : la liste ne suit plus les changements");
     });
+    Some(entendu)
 }
 
 #[cfg(test)]

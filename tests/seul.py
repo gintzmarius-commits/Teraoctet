@@ -2,7 +2,7 @@
 """Etape B de la 5.0 : le bureau, choisi a l'ecran de connexion, tourne seul a la place de GNOME Shell. On s'en sert, on compare la RAM, on en sort."""
 import base64, re, subprocess, sys, time
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from tailles import DOUZE, change
 from vm import SORTIE, TACTILE, VM
@@ -128,9 +128,9 @@ X11 = "apt-get update -qq; apt-get install -y -qq --no-install-recommends x11-ap
 
 
 def feu(nom):
-    """Le bouton rouge de la seule fenetre ouverte."""
+    """Le bouton rouge de la petite fenetre du milieu, pas celui d'une grande derriere elle."""
     vm.capture(nom); i = Image.open(SORTIE / f"{nom}.png").convert("RGB")
-    return next(((x, y) for y in range(40, 980, 3) for x in range(0, 1900, 3) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), (255, 95, 87))) < 6), None)
+    return next(((x, y) for y in range(40, 980, 3) for x in range(700, 1200, 3) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), (255, 95, 87))) < 6), None)
 
 
 SERVEUR = "pgrep -c Xwayland; for p in $(pgrep Xwayland) $(pgrep -f xwayland-satellit[e]); do awk '/^Pss:/{print \"PSS\", $2/1024, \"Mo\"}' /proc/$p/smaps_rollup; done"
@@ -269,7 +269,7 @@ if "OUI" not in vm.sh("pgrep -u user -x teraoctet-burea >/dev/null && echo O''UI
     vm.touches("ret"); time.sleep(20)
 E = 1.25
 vm.capture("c0-douze")
-exige("agrandi a 125 %", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep agrandi; libinput list-devices 2>/dev/null | grep -i -A3 touch"), f"agrandi {E}")
+exige("agrandi a 125 %", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep affichage; libinput list-devices 2>/dev/null | grep -i -A3 touch"), f"× {E}")
 doigt = lambda x, y, vers=None: vm.doigt(x * E, y * E, vers and (vers[0] * E, vers[1] * E))
 icone = lambda i: doigt(768 + (13 + 27 + 65 * i - 746.5 / 2) * 5 / 6, 911)  # le dock est aux cinq sixiemes de sa taille
 
@@ -378,7 +378,46 @@ clairs = lambda nom: sum(min(p) > 235 for p in Image.open(SORTIE / f"{nom}.png")
 note("la fenetre", f"premier {clairs('m2-avant')} puis {clairs('m2-premier')}, second {clairs('m1-second')} puis {clairs('m2-second')}")
 exige("une fenetre passe d'un ecran a l'autre", f"partie {clairs('m2-premier') < clairs('m2-avant') - 300}, arrivee {clairs('m2-second') > clairs('m1-second') + 300}", "partie True, arrivee True")
 cable("off"); vm.capture("m3-seul"); exige("debranche, elle revient", f"revenue {clairs('m3-seul') > clairs('m2-premier') + 300}", "revenue True")
-note("les ecrans", dit("cran", 12))
+# Parametres > Resolution et ecrans : la page de GNOME, avec les memes demandes. Sans reponse, l'ancien affichage revient.
+ECRANS = """import json, subprocess, sys
+B = ["busctl", "--user", "--json=short", "call", "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig"]
+def etat():
+    return json.loads(subprocess.check_output(B + ["GetCurrentState"]))["data"]
+serie, dalles, places, _ = etat()
+def mode(nom, taille):
+    l = next(d[1] for d in dalles if d[0][0] == nom)
+    est = lambda m, k: m[6].get(k, {}).get("data")
+    return next((m[0] for m in l if (m[0].startswith(taille + "@") if taille else est(m, "is-current"))), next(m[0] for m in l if est(m, "is-preferred")))
+if len(sys.argv) > 1:
+    a = [str(serie), sys.argv[1], str(len(sys.argv) - 2)]
+    for p in sys.argv[2:]:
+        p = p.split(); noms = p[5:]
+        a += p[:5] + [str(len(noms))] + [x for n in noms for x in (n.split(":")[0], mode(*(n + ":").split(":")[:2]), "0")]
+    print(subprocess.run(B + ["ApplyMonitorsConfig", "uua(iiduba(ssa{sv}))a{sv}"] + a + ["0"], capture_output=True, text=True))
+else:
+    for d in dalles: print("DALLE", d[0], len(d[1]), "images", d[1][0][:6], {k: v["data"] for k, v in d[2].items()})
+    for p in places: print("PLACE", p[:5], [m[0] for m in p[5]])
+"""
+pose("/tmp/ecrans.py", ECRANS); cable("on")
+regle = lambda *a: vm.user("python3 /tmp/ecrans.py " + " ".join(f"'{x}'" for x in a))
+exige("Parametres voit les deux ecrans", re.sub(r"\s+", " ", regle()), "['Virtual-2']")
+vm.souris(960, 600); vm.lancer("gnome-control-center display"); time.sleep(15); vm.capture("e0-premier"); vm.capture("e0-second", 1); vm.sh("pkill -f gnome-control-c"); time.sleep(1)
+exige("un choix impossible est refuse", regle(2, "0 0 1.25 0 true Virtual-1", "500 0 1 0 false Virtual-2"), "Invalid argument")
+note("150 %", regle(2, "0 0 1.5 0 true Virtual-1", "1280 0 1 0 false Virtual-2")); time.sleep(2.5); vm.capture("e1-150")
+exige("l'interface passe a 150 %", dit("affichage", 1), "× 1.50"); time.sleep(20); vm.capture("e1-rendu")
+exige("sans reponse, elle revient", dit("affichage", 2), "× 1.25"); regle(2, "0 0 1.5 0 true Virtual-1", "1280 0 1 0 false Virtual-2"); time.sleep(2.5)
+vm.clic(1035 * 1.5, 132 * 1.5); time.sleep(1); vm.capture("e2-garde")
+exige("Garder", dit("affichage", 2) + vm.sh("grep -c '<scale>1.5</scale>' /home/user/.config/monitors.xml && echo GAR''DE"), "GARDE")
+regle(1, "768 0 1.25 0 true Virtual-1", "0 0 1 1 false Virtual-2:1024x768"); time.sleep(2.5); vm.souris(300, 600); bouge(-900, 0); time.sleep(.5); vm.capture("e3-premier"); vm.capture("e3-second", 1)
+exige("a gauche, et debout", dit("affichage", 1), "Virtual-2 1024x768@")
+regle(1, "0 0 1 0 true Virtual-1:1024x768 Virtual-2:1024x768"); time.sleep(3); vm.capture("e4-premier"); vm.capture("e4-second", 1)
+deux = [Image.open(SORTIE / f"e4-{n}.png").convert("RGB") for n in ("premier", "second")]
+ecart = max(v for c in ImageChops.difference(deux[0], deux[1].resize(deux[0].size)).resize((64, 48)).getextrema() for v in c)
+exige("la meme image sur les deux", f"tailles {[i.size for i in deux]}, pareil {ecart < 12}", "pareil True")
+regle(1, "0 0 1 0 true Virtual-2:1024x768", "1024 0 1.25 0 false Virtual-1:1920x1200"); time.sleep(3); vm.capture("e5-premier"); vm.capture("e5-second", 1)
+exige("la barre et le dock passent sur l'autre", dit("affichage", 1), "affichage : Virtual-2")
+regle(1, "0 0 1.25 0 true Virtual-1", "1536 0 1 0 false Virtual-2"); time.sleep(3); vm.capture("e6-revenu"); cable("off"); vm.capture("e6-seul")
+note("les ecrans", dit("cran|affichage", 30))
 doigt(500, 500); time.sleep(1); doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 reconnecte()

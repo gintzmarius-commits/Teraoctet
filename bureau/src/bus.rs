@@ -1,11 +1,13 @@
 //! Les bus de la session et du système, avec la bibliothèque de systemd, déjà chargée par tout le PC. Juste ce que demandent les
-//! notifications (https://specifications.freedesktop.org/notification-spec/latest/) et les films qui gardent l'écran allumé
-//! (org.freedesktop.ScreenSaver), et ce que dit logind de la mise en veille.
+//! notifications (https://specifications.freedesktop.org/notification-spec/latest/), les films qui gardent l'écran allumé
+//! (org.freedesktop.ScreenSaver) et la page « Écrans » de Paramètres, et ce que dit logind de la mise en veille.
 use std::{
     ffi::{c_char, c_int, c_void, CStr, CString},
     os::fd::{BorrowedFd, OwnedFd, RawFd},
     ptr::{null, null_mut},
 };
+
+use crate::affichage::{echelles, mode_de, numero_de_mode, valide, Dalle, Place};
 
 type Texte = *const c_char;
 type Recoit = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> c_int;
@@ -33,6 +35,11 @@ extern "C" {
     fn sd_bus_add_object(bus: *mut c_void, slot: *mut *mut c_void, chemin: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
     fn sd_bus_emit_signal(bus: *mut c_void, chemin: Texte, interface: Texte, nom: Texte, types: Texte, ...) -> c_int;
     fn sd_bus_reply_method_return(m: *mut c_void, types: Texte, ...) -> c_int;
+    fn sd_bus_message_new_method_return(m: *mut c_void, reponse: *mut *mut c_void) -> c_int;
+    fn sd_bus_message_append(m: *mut c_void, types: Texte, ...) -> c_int;
+    fn sd_bus_message_open_container(m: *mut c_void, genre: c_char, contenu: Texte) -> c_int;
+    fn sd_bus_message_close_container(m: *mut c_void) -> c_int;
+    fn sd_bus_send(bus: *mut c_void, m: *mut c_void, numero: *mut u64) -> c_int;
     fn sd_bus_message_is_method_call(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
     fn sd_bus_message_read(m: *mut c_void, types: Texte, ...) -> c_int;
     fn sd_bus_message_skip(m: *mut c_void, types: Texte) -> c_int;
@@ -79,6 +86,8 @@ pub enum Demande {
     Verrouille,
     /// Une appli dit que quelqu'un est là.
     Present,
+    /// Paramètres change les écrans, pour garder ce choix ou juste pour voir.
+    Ecrans(Vec<Place>, bool),
 }
 
 #[derive(Default)]
@@ -87,6 +96,10 @@ struct Boite {
     demandes: Vec<Demande>,
     /// Qui garde l'écran allumé : le numéro rendu, et un « suivi », vide dès que l'appli s'en va.
     tenus: Vec<(u32, *mut c_void)>,
+    /// Les écrans, tels que Paramètres les voit. Le numéro change avec eux.
+    serie: u32,
+    dalles: Vec<Dalle>,
+    places: Vec<Place>,
 }
 
 pub struct Bus {
@@ -232,6 +245,156 @@ unsafe extern "C" fn ecran(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -
         return 0;
     }
     sd_bus_reply_method_return(m, null())
+}
+
+const AFFICHAGE: &CStr = c"org.gnome.Mutter.DisplayConfig";
+const CHEMIN_AFFICHAGE: &CStr = c"/org/gnome/Mutter/DisplayConfig";
+
+fn bien(r: c_int) -> Result<c_int, c_int> {
+    if r < 0 { Err(r) } else { Ok(r) }
+}
+
+/// La page « Écrans » de Paramètres. Le contrat est celui de Mutter (data/dbus-interfaces/org.gnome.Mutter.DisplayConfig.xml).
+unsafe extern "C" fn affichage(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
+    let boite = &mut *boite.cast::<Boite>();
+    let est = |interface: &CStr, nom: &CStr| sd_bus_message_is_method_call(m, interface.as_ptr(), nom.as_ptr()) > 0;
+    const PROPRIETES: &CStr = c"org.freedesktop.DBus.Properties";
+    if est(AFFICHAGE, c"GetCurrentState") {
+        let mut r = null_mut();
+        let fin = bien(sd_bus_message_new_method_return(m, &mut r)).and_then(|_| dis_les_ecrans(r, boite)).and_then(|()| bien(sd_bus_send(null_mut(), r, null_mut())));
+        sd_bus_message_unref(r);
+        return fin.map_or_else(|e| e, |_| 1);
+    }
+    if est(AFFICHAGE, c"ApplyMonitorsConfig") {
+        return match lis_les_ecrans(m, boite) {
+            Ok((places, methode)) => {
+                // 0 : « est-ce que ça irait ? »
+                if methode > 0 {
+                    boite.demandes.push(Demande::Ecrans(places, methode == 2));
+                }
+                sd_bus_reply_method_return(m, null())
+            }
+            Err(e) => e,
+        };
+    }
+    let exterieur = boite.dalles.iter().any(|d| !d.interne) as c_int;
+    if est(PROPRIETES, c"GetAll") {
+        #[rustfmt::skip]
+        return sd_bus_reply_method_return(m, c"a{sv}".as_ptr(), 5 as c_int,
+            c"ApplyMonitorsConfigAllowed".as_ptr(), c"b".as_ptr(), 1 as c_int,
+            c"NightLightSupported".as_ptr(), c"b".as_ptr(), 0 as c_int,
+            c"PanelOrientationManaged".as_ptr(), c"b".as_ptr(), 0 as c_int,
+            c"HasExternalMonitor".as_ptr(), c"b".as_ptr(), exterieur,
+            c"PowerSaveMode".as_ptr(), c"i".as_ptr(), 0 as c_int);
+    }
+    if est(PROPRIETES, c"Get") {
+        let (mut interface, mut nom): (Texte, Texte) = (null(), null());
+        let r = sd_bus_message_read(m, c"ss".as_ptr(), &mut interface as *mut Texte, &mut nom as *mut Texte);
+        if r < 0 {
+            return r;
+        }
+        let (genre, v) = match mots(nom, 40).as_str() {
+            "ApplyMonitorsConfigAllowed" => (c"b", 1),
+            "NightLightSupported" | "PanelOrientationManaged" => (c"b", 0),
+            "HasExternalMonitor" => (c"b", exterieur),
+            "PowerSaveMode" => (c"i", 0),
+            _ => return 0,
+        };
+        return sd_bus_reply_method_return(m, c"v".as_ptr(), genre.as_ptr(), v as c_int);
+    }
+    0
+}
+
+/// ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv}
+unsafe fn dis_les_ecrans(r: *mut c_void, b: &Boite) -> Result<(), c_int> {
+    let ouvre = |genre: u8, contenu: &CStr| bien(sd_bus_message_open_container(r, genre as c_char, contenu.as_ptr()));
+    let ferme = || bien(sd_bus_message_close_container(r));
+    let c = |t: &str| CString::new(t).unwrap_or_default();
+    let carte = |d: &Dalle| {
+        let [prise, marque, modele, numero] = [&d.nom, &d.marque, &d.modele, &d.numero].map(|t| c(t));
+        bien(sd_bus_message_append(r, c"(ssss)".as_ptr(), prise.as_ptr(), marque.as_ptr(), modele.as_ptr(), numero.as_ptr()))
+    };
+    bien(sd_bus_message_append(r, c"u".as_ptr(), b.serie))?;
+    ouvre(b'a', c"((ssss)a(siiddada{sv})a{sv})")?;
+    for d in &b.dalles {
+        let montre = b.places.iter().flat_map(|p| &p.dalles).find(|(n, _)| *n == d.nom).map(|(_, m)| *m);
+        ouvre(b'r', c"(ssss)a(siiddada{sv})a{sv}")?;
+        carte(d)?;
+        ouvre(b'a', c"(siiddada{sv})")?;
+        for (i, mode) in d.modes.iter().enumerate() {
+            ouvre(b'r', c"siiddada{sv}")?;
+            bien(sd_bus_message_append(r, c"siidd".as_ptr(), c(&numero_de_mode(*mode)).as_ptr(), mode.0, mode.1, mode.2, d.echelle(*mode, false)))?;
+            ouvre(b'a', c"d")?;
+            for e in echelles(*mode) {
+                bien(sd_bus_message_append(r, c"d".as_ptr(), e))?;
+            }
+            ferme()?;
+            #[rustfmt::skip]
+            bien(sd_bus_message_append(r, c"a{sv}".as_ptr(), 2 as c_int,
+                c"is-current".as_ptr(), c"b".as_ptr(), (montre == Some(*mode)) as c_int,
+                c"is-preferred".as_ptr(), c"b".as_ptr(), (i == d.prefere) as c_int))?;
+            ferme()?;
+        }
+        ferme()?;
+        #[rustfmt::skip]
+        bien(sd_bus_message_append(r, c"a{sv}".as_ptr(), 4 as c_int,
+            c"display-name".as_ptr(), c"s".as_ptr(), c(&d.titre()).as_ptr(),
+            c"is-builtin".as_ptr(), c"b".as_ptr(), d.interne as c_int,
+            c"width-mm".as_ptr(), c"i".as_ptr(), d.mm.0 as c_int,
+            c"height-mm".as_ptr(), c"i".as_ptr(), d.mm.1 as c_int))?;
+        ferme()?;
+    }
+    ferme()?;
+    ouvre(b'a', c"(iiduba(ssss)a{sv})")?;
+    for p in &b.places {
+        ouvre(b'r', c"iiduba(ssss)a{sv}")?;
+        bien(sd_bus_message_append(r, c"iidub".as_ptr(), p.coin.0, p.coin.1, p.echelle, p.sens, p.premier as c_int))?;
+        ouvre(b'a', c"(ssss)")?;
+        for (nom, _) in &p.dalles {
+            if let Some(d) = b.dalles.iter().find(|d| d.nom == *nom) {
+                carte(d)?;
+            }
+        }
+        ferme()?;
+        bien(sd_bus_message_append(r, c"a{sv}".as_ptr(), 0 as c_int))?;
+        ferme()?;
+    }
+    ferme()?;
+    // 1 : les places sont en points, pas en pixels.
+    bien(sd_bus_message_append(r, c"a{sv}".as_ptr(), 2 as c_int, c"layout-mode".as_ptr(), c"u".as_ptr(), 1u32, c"supports-mirroring".as_ptr(), c"b".as_ptr(), 1 as c_int))?;
+    Ok(())
+}
+
+/// uua(iiduba(ssa{sv}))a{sv} : le numéro qu'on avait dit, pour voir ou pour garder, et les places voulues.
+unsafe fn lis_les_ecrans(m: *mut c_void, b: &Boite) -> Result<(Vec<Place>, u32), c_int> {
+    let (mut serie, mut methode) = (0u32, 0u32);
+    bien(sd_bus_message_read(m, c"uu".as_ptr(), &mut serie as *mut u32, &mut methode as *mut u32))?;
+    if serie != b.serie || methode > 2 {
+        return Err(-libc::ESTALE);
+    }
+    let mut places = Vec::new();
+    bien(sd_bus_message_enter_container(m, b'a' as c_char, c"(iiduba(ssa{sv}))".as_ptr()))?;
+    while bien(sd_bus_message_enter_container(m, b'r' as c_char, c"iiduba(ssa{sv})".as_ptr()))? > 0 {
+        let (mut x, mut y, mut echelle, mut sens, mut premier) = (0i32, 0i32, 1f64, 0u32, 0 as c_int);
+        bien(sd_bus_message_read(m, c"iidub".as_ptr(), &mut x as *mut i32, &mut y as *mut i32, &mut echelle as *mut f64, &mut sens as *mut u32, &mut premier as *mut c_int))?;
+        let mut dalles = Vec::new();
+        bien(sd_bus_message_enter_container(m, b'a' as c_char, c"(ssa{sv})".as_ptr()))?;
+        while bien(sd_bus_message_enter_container(m, b'r' as c_char, c"ssa{sv}".as_ptr()))? > 0 {
+            let (mut nom, mut mode): (Texte, Texte) = (null(), null());
+            bien(sd_bus_message_read(m, c"ss".as_ptr(), &mut nom as *mut Texte, &mut mode as *mut Texte))?;
+            dalles.push((mots(nom, 40), mode_de(&mots(mode, 40)).ok_or(-libc::EINVAL)?));
+            bien(sd_bus_message_skip(m, c"a{sv}".as_ptr()))?;
+            bien(sd_bus_message_exit_container(m))?;
+        }
+        bien(sd_bus_message_exit_container(m))?;
+        bien(sd_bus_message_exit_container(m))?;
+        places.push(Place { dalles, coin: (x, y), echelle, sens, premier: premier != 0 });
+        if places.len() > 16 {
+            return Err(-libc::EINVAL);
+        }
+    }
+    bien(sd_bus_message_exit_container(m))?;
+    if valide(&places, &b.dalles) { Ok((places, methode)) } else { Err(-libc::EINVAL) }
 }
 
 impl Boite {
@@ -437,9 +600,12 @@ impl Bus {
                 ok(sd_bus_add_object(b.bus, null_mut(), chemin.as_ptr(), ecran, b.boite.cast()))?;
             }
             ok(sd_bus_request_name(b.bus, NOM.as_ptr(), 1))?; // SD_BUS_NAME_REPLACE_EXISTING
+            ok(sd_bus_add_object(b.bus, null_mut(), CHEMIN_AFFICHAGE.as_ptr(), affichage, b.boite.cast()))?;
             // Dans une fenêtre d'un autre bureau, c'est lui qui s'en occupe.
-            if let Err(e) = ok(sd_bus_request_name(b.bus, ECRAN.as_ptr(), 1)) {
-                eprintln!("écran allumé : {e}");
+            for nom in [ECRAN, AFFICHAGE] {
+                if let Err(e) = ok(sd_bus_request_name(b.bus, nom.as_ptr(), 1)) {
+                    eprintln!("{} : {e}", nom.to_string_lossy());
+                }
             }
             Ok(b)
         }
@@ -456,6 +622,20 @@ impl Bus {
         unsafe {
             avale(self.bus)?;
             Ok(std::mem::take(&mut (*self.boite).demandes))
+        }
+    }
+
+    /// Paramètres montre toujours les écrans tels qu'ils sont.
+    pub fn montre_ecrans(&self, dalles: &[Dalle], places: &[Place]) {
+        // SAFETY : on ne garde rien de « boite » après l'appel.
+        unsafe {
+            let b = &mut *self.boite;
+            if b.dalles == dalles && b.places == places {
+                return;
+            }
+            (b.serie, b.dalles, b.places) = (b.serie.wrapping_add(1), dalles.to_vec(), places.to_vec());
+            sd_bus_emit_signal(self.bus, CHEMIN_AFFICHAGE.as_ptr(), AFFICHAGE.as_ptr(), c"MonitorsChanged".as_ptr(), null());
+            sd_bus_flush(self.bus);
         }
     }
 

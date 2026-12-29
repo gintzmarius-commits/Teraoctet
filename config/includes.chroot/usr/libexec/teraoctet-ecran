@@ -64,7 +64,7 @@ def main():
     gnome, s = choisit(l, h, pouces)
     print(f"ecran : {l}x{h}, {pouces:.1f} pouces, {hz:.3f} Hz, GNOME {gnome:.2f}, choisi {s:.2f}")
     if s != gnome:
-        nom = os.path.basename(ecrans[0]).split("-", 1)[1]
+        nom = os.path.basename(ecrans[0]).split("-", 1)[1].replace("HDMI-A", "HDMI")  # le nom que lui donne GNOME
         marque, modele, numero = map(html.escape, identite(edid))
         with open(FICHIER, "w") as f:
             f.write(f"""<monitors version="2">
