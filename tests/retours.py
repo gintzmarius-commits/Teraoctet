@@ -103,8 +103,8 @@ def noms():
             vm.sh("mv /etc/NetworkManager/conf.d/teraoctet-noms.conf /tmp/; systemctl restart NetworkManager; sleep 6", 60)
         else:
             vm.sh("mv /tmp/teraoctet-noms.conf /etc/NetworkManager/conf.d/; systemctl restart NetworkManager; sleep 6", 60)
-        note(f"{memoire} memoire, box normale", vm.sh(f'nmcli con mod "{C}" ipv4.ignore-auto-dns no ipv4.dns "" ipv6.method disabled; nmcli con up "{C}" >/dev/null; sleep 4; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py; pgrep -a dnsmasq | cut -c1-90; for p in $(pgrep dnsmasq); do grep ^Pss: /proc/$p/smaps_rollup; done', 120))
-        note(f"{memoire} memoire, box defaillante", vm.sh(f'nmcli con mod "{C}" ipv4.ignore-auto-dns yes ipv4.dns 10.0.2.2; nmcli con up "{C}" >/dev/null; sleep 4; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py', 240))
+        note(f"{memoire} memoire, box normale", vm.sh(f'nmcli con mod "{C}" ipv4.ignore-auto-dns no ipv4.dns "" ipv6.method disabled; systemctl restart NetworkManager; sleep 6; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py; pgrep -a dnsmasq | cut -c1-90; for p in $(pgrep dnsmasq); do grep ^Pss: /proc/$p/smaps_rollup; done', 120))
+        note(f"{memoire} memoire, box defaillante", vm.sh(f'nmcli con mod "{C}" ipv4.ignore-auto-dns yes ipv4.dns 10.0.2.2; systemctl restart NetworkManager; sleep 6; grep nameserver /etc/resolv.conf; python3 /tmp/noms.py', 240))
     box.kill(); vm.fin()
 
 
