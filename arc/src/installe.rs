@@ -155,7 +155,7 @@ fn prepare(chemin: &Path, seulement_maj: bool, applis: &Path, neuf: &Path) -> R<
         }
         _ => {}
     }
-    let _verrou = verrou(ident, true)?;
+    let _verrou = ancienne.is_some().then(|| verrou(ident, true)).transpose()?;
 
     match &ancienne {
         Some((v, _)) => println!("{} {} → {}", f.nom, v.version, f.version),

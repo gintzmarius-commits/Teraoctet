@@ -130,7 +130,7 @@ oui "seule celle-la est accordee" "internet$" arc liste
 oui "la mise a jour ne demande que la nouvelle" "1.0 → 1.10" rep "o\n" arc met-a-jour p2.arc
 oui "le refus d'avant reste un refus" "internet,images:lecture$" arc liste
 non "version plus ancienne" "plus ancienne" rep "o\n" arc installe p3.arc
-non "mettre a jour ce qui n'est pas installe" "pas installée" arc met-a-jour futur.arc
+non "mettre a jour ce qui n'est pas installe" "pas installée" arc met-a-jour prise.arc
 if [ -e /usr/bin/bwrap ]; then
     python3 -c "
 import fcntl,time
