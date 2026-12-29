@@ -125,7 +125,8 @@ if sept:
     ouvre("b-7zip", "org.winehq.Wine.7-zip", 20, "7zFM"); vm.touches("alt", "f4"); time.sleep(10)
     exige("Windows ferme : rien ne tourne", vm.sh("pgrep -af 'wineserver|bwrap|7zFM' || echo RI''EN"), "RIEN")
     if windows("npp-installer.exe", "notepad", "c-npp", ["ret"] * 7):  # la derniere page ouvre Notepad++ : l'installation se termine quand meme
-        ouvre("c-npp", "org.winehq.Wine.notepad", 20, "notepad"); vm.touches("alt", "f4"); time.sleep(10)
+        # Deja ouvert par son installeur, il ne repasse pas toujours devant la Boutique : on clique dessus avant de le fermer.
+        ouvre("c-npp", "org.winehq.Wine.notepad", 20, "notepad"); vm.clic(900, 56); time.sleep(1); vm.touches("alt", "f4"); time.sleep(10)
         exige("Notepad++ ferme : rien ne tourne", vm.sh("pgrep -af 'wineserver|bwrap|notepad' || echo RI''EN"), "RIEN")
     if windows("putty.msi", "putty", "d-msi", ["ret", "ret", "alt+i", "attends", "ret"]):  # son installeur ne fait accepter aucune licence
         ouvre("d-msi", "org.winehq.Wine.putty-putty", 20, "putty.exe"); vm.touches("alt", "f4"); time.sleep(8)
