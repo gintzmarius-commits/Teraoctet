@@ -82,7 +82,7 @@ def disques():
     for _ in range(2):
         vm.touches("ret"); time.sleep(2)
     vm.capture("disques-a-compte"); compte(vm); vm.capture("disques-b-resume")
-    vm.touches("alt", "s"); time.sleep(4); vm.touches("ret"); time.sleep(40); vm.capture("disques-c-refus")
+    vm.touches("alt", "s"); time.sleep(30); vm.capture("disques-c-refus")
     note("journal de l'installeur", vm.sh("grep -iE 'warn|error|teraoctet' /root/.cache/calamares/session.log | tail -40"))
     vm.fin()
 
