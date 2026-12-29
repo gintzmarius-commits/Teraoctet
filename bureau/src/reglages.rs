@@ -685,7 +685,7 @@ impl Bureau {
             // Il sort de la capsule, et il y retourne.
             let (plan, v) = (r.plan(self.ecran), r.ouvre.v);
             let (z, e, alpha) = (plan.panneau, 0.7 + 0.3 * v, lisse(v, 0.0, 0.55));
-            let depart = Point::from((z.loc.x + z.size.w * 0.88, z.loc.y));
+            let depart: Point<f64, Logical> = Point::from((z.loc.x + z.size.w * 0.88, z.loc.y));
             let t = |q: Cadre| cadre(depart.x + (q.loc.x - depart.x) * e, depart.y + (q.loc.y - depart.y) * e - 26.0 * (1.0 - v), q.size.w * e, q.size.h * e);
             for (quoi, q) in &plan.curseurs {
                 r.curseur(p, *quoi, *q, &t, e, alpha, m);
