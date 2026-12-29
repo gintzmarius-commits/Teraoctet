@@ -12,6 +12,7 @@ sh outils/arc.sh
 
 lb clean --purge >/dev/null 2>&1 || true
 
+# zstd : un peu plus gros que xz, mais bien plus rapide a relire depuis une cle USB.
 O="hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris"
 lb config \
   --distribution trixie \
@@ -24,6 +25,8 @@ lb config \
   --iso-volume "Teraoctet" \
   --iso-publisher "Teraoctet" \
   --image-name teraoctet \
+  --chroot-squashfs-compression-type zstd \
+  --chroot-squashfs-compression-level 19 \
   --bootappend-live "boot=live components quiet splash loglevel=3 vt.global_cursor_default=0 $O" \
   --bootappend-live-failsafe "boot=live components nomodeset vga=791 $O"
 

@@ -72,7 +72,7 @@ def installeur(nom):
 def disques():
     """Le chemin de l'erreur : partitionnement manuel, sans formater. L'installeur doit refuser, avec un message clair."""
     vm, choix = installeur("disques")
-    vm.clic(496, 239); vm.souris(500, 241); time.sleep(1); vm.capture("disques-3-survol")  # les signes des trois boutons, dans une fenetre X11
+    vm.souris(496, 239); time.sleep(.5); vm.souris(498, 240); time.sleep(1); vm.capture("disques-3-survol")  # les signes des trois boutons, dans une fenetre X11
     vm.clic(521, choix[-1]); time.sleep(3); vm.capture("disques-4-manuel"); vm.touches("alt", "s"); time.sleep(5); vm.capture("disques-5-tableau")
     note("journal de l'installeur", vm.sh("grep -iE 'warn|error|teraoctet' /root/.cache/calamares/session.log | tail -40"))
     vm.fin()
