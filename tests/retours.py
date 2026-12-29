@@ -74,6 +74,7 @@ def disques():
     vm, choix = installeur("disques")
     vm.souris(496, 239); time.sleep(.5); vm.souris(498, 240); time.sleep(1); vm.capture("disques-3-survol")  # les signes des trois boutons, dans une fenetre X11
     vm.clic(521, choix[-1]); time.sleep(3); vm.capture("disques-4-manuel"); vm.touches("alt", "s"); time.sleep(5); vm.capture("disques-5-tableau")
+    vm.clic(575, 558); time.sleep(1); vm.clic(1242, 754); time.sleep(3); vm.capture("disques-6-modifier")  # SAUV, puis « Modifier »
     note("journal de l'installeur", vm.sh("grep -iE 'warn|error|teraoctet' /root/.cache/calamares/session.log | tail -40"))
     vm.fin()
 
