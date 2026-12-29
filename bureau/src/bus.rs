@@ -36,6 +36,17 @@ extern "C" {
 const CHEMIN: &CStr = c"/org/freedesktop/Notifications";
 const NOM: &CStr = c"org.freedesktop.Notifications";
 
+/// Ce qu'on sait faire, pour les programmes qui le demandent avant de parler.
+const DESCRIPTION: &CStr = c"<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\" \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">
+<node><interface name=\"org.freedesktop.Notifications\">
+<method name=\"Notify\"><arg type=\"s\" direction=\"in\"/><arg type=\"u\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"as\" direction=\"in\"/><arg type=\"a{sv}\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/><arg type=\"u\" direction=\"out\"/></method>
+<method name=\"CloseNotification\"><arg type=\"u\" direction=\"in\"/></method>
+<method name=\"GetCapabilities\"><arg type=\"as\" direction=\"out\"/></method>
+<method name=\"GetServerInformation\"><arg type=\"s\" direction=\"out\"/><arg type=\"s\" direction=\"out\"/><arg type=\"s\" direction=\"out\"/><arg type=\"s\" direction=\"out\"/></method>
+<signal name=\"NotificationClosed\"><arg type=\"u\"/><arg type=\"u\"/></signal>
+<signal name=\"ActionInvoked\"><arg type=\"u\"/><arg type=\"s\"/></signal>
+</interface></node>";
+
 /// Ce qu'une appli demande d'afficher.
 #[derive(Default, Debug)]
 pub struct Annonce {
@@ -157,6 +168,9 @@ unsafe extern "C" fn recoit(m: *mut c_void, boite: *mut c_void, _: *mut c_void) 
     }
     if est(c"GetCapabilities") {
         return sd_bus_reply_method_return(m, c"as".as_ptr(), 3 as c_int, c"body".as_ptr(), c"actions".as_ptr(), c"persistence".as_ptr());
+    }
+    if sd_bus_message_is_method_call(m, c"org.freedesktop.DBus.Introspectable".as_ptr(), c"Introspect".as_ptr()) > 0 {
+        return sd_bus_reply_method_return(m, c"s".as_ptr(), DESCRIPTION.as_ptr());
     }
     if est(c"GetServerInformation") {
         return sd_bus_reply_method_return(m, c"ssss".as_ptr(), c"Teraoctet".as_ptr(), c"Teraoctet".as_ptr(), c"5.0".as_ptr(), c"1.2".as_ptr());

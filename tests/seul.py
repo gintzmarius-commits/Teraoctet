@@ -108,7 +108,7 @@ dit("En silence", "Je ne me montre pas"); time.sleep(1); exige("en silence, rien
 dit("Urgent", "Batterie presque vide", plus=", 'urgency': <byte 2>"); time.sleep(1); exige("sauf si c'est urgent", banniere("n8-urgent"), "banniere True")
 vm.clic(1870, 16); time.sleep(1); vm.clic(1750, 90); time.sleep(1); vm.capture("n9-liste-pleine")
 vm.clic(1860, 338); time.sleep(1); vm.capture("n9-effacee"); vm.touches("esc"); time.sleep(1)
-dit("Photos t'attend", "Clique pour ouvrir"); time.sleep(1); vm.clic(1700, 60); time.sleep(8); vm.capture("n10-ouvre-photos")
+dit("Photos est là", "Clique pour ouvrir"); time.sleep(1); vm.clic(1700, 60); time.sleep(8); vm.capture("n10-ouvre-photos")
 exige("cliquer ouvre l'appli", vm.sh("pgrep -af photos.py"), "photos"); vm.clic(47, 61); time.sleep(1); vm.capture("n10-fin")
 note("ce que les applis ont entendu", vm.sh("cat /tmp/ecoute; pkill gdbus"))
 exige("repos, apres les reglages rapides", vm.sh(REPOS, 60), "CPU-REPOS")
