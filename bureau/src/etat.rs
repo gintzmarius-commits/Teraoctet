@@ -1,0 +1,501 @@
+//! Les fenêtres : où elles sont, ce qu'elles font, et leurs vols entre l'icône et l'écran.
+use std::{ffi::OsString, sync::Arc, time::Instant};
+
+use smithay::{
+    backend::renderer::{
+        element::{texture::TextureBuffer, utils::{Relocate, RelocateRenderElement, RescaleRenderElement}, AsRenderElements},
+        gles::{GlesRenderer, GlesTexture},
+        utils::with_renderer_surface_state,
+    },
+    desktop::{PopupManager, Space, Window, WindowSurfaceType},
+    input::{Seat, SeatState},
+    reexports::{
+        calloop::{generic::Generic, EventLoop, Interest, LoopSignal, Mode, PostAction},
+        wayland_protocols::xdg::shell::server::xdg_toplevel::State,
+        wayland_server::{
+            backend::{ClientData, ClientId, DisconnectReason},
+            protocol::wl_surface::WlSurface,
+            Display, DisplayHandle,
+        },
+    },
+    utils::{Logical, Point, Rectangle, Scale, Size, SERIAL_COUNTER},
+    wayland::{
+        compositor::{with_states, CompositorClientState, CompositorState},
+        output::OutputManagerState,
+        selection::data_device::DataDeviceState,
+        shell::xdg::{ToplevelSurface, XdgShellState, XdgToplevelSurfaceData},
+        shm::ShmState,
+        socket::ListeningSocketSource,
+    },
+};
+
+use crate::{
+    anim::{lisse, Regle, Ressort, ACCUEIL, FERME, OUVRE, UI},
+    dessin::{image, Morceau, Pinceau, Tuile},
+    dock::{Dock, FUITE, IC},
+};
+
+pub const BARRE: i32 = 34;
+const RAYON: f64 = 22.0;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Etat {
+    /// L'appli n'a encore rien dessiné.
+    Attend,
+    Posee,
+    Cachee,
+}
+
+/// Le cadre visible d'une fenêtre en mouvement. `t` : 0 = l'icône, 1 = la fenêtre.
+pub struct Vol {
+    x: Ressort,
+    y: Ressort,
+    l: Ressort,
+    h: Ressort,
+    t: Ressort,
+}
+
+impl Vol {
+    fn new(r: Rectangle<f64, Logical>, t: f64) -> Self {
+        Self { x: Ressort::new(r.loc.x), y: Ressort::new(r.loc.y), l: Ressort::new(r.size.w), h: Ressort::new(r.size.h), t: Ressort::new(t) }
+    }
+
+    fn va(&mut self, r: Rectangle<f64, Logical>, t: f64, regle: Regle) {
+        self.x.va(r.loc.x, regle);
+        self.y.va(r.loc.y, regle);
+        self.l.va(r.size.w, regle);
+        self.h.va(r.size.h, regle);
+        self.t.va(t, regle);
+    }
+
+    fn avance(&mut self, dt: f64) -> bool {
+        // Sans « || » : tous doivent avancer.
+        self.x.avance(dt, 0.3) | self.y.avance(dt, 0.3) | self.l.avance(dt, 0.3) | self.h.avance(dt, 0.3) | self.t.avance(dt, 0.004)
+    }
+
+    fn cadre(&self) -> Rectangle<f64, Logical> {
+        Rectangle::new((self.x.v, self.y.v).into(), (self.l.v.max(1.0), self.h.v.max(1.0)).into())
+    }
+
+    fn rentre(&self) -> bool {
+        self.t.but == 0.0
+    }
+}
+
+pub struct Fen {
+    pub window: Window,
+    pub etat: Etat,
+    pub icone: Option<usize>,
+    pub vol: Option<Vol>,
+    /// Sa place avant d'être agrandie.
+    avant: Option<Rectangle<i32, Logical>>,
+    /// Sa place quand elle est réduite.
+    avant_cachee: Option<Point<i32, Logical>>,
+    /// Agrandie (sous la barre) ou en plein écran (par-dessus tout).
+    pub agrandie: bool,
+    pub plein: bool,
+}
+
+impl Fen {
+    pub fn new(window: Window) -> Self {
+        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false }
+    }
+}
+
+pub struct Bureau {
+    pub depart: Instant,
+    pub prise: OsString,
+    pub display_handle: DisplayHandle,
+    pub space: Space<Window>,
+    pub loop_signal: LoopSignal,
+    pub compositor_state: CompositorState,
+    pub xdg_shell_state: XdgShellState,
+    pub shm_state: ShmState,
+    pub output_manager_state: OutputManagerState,
+    pub seat_state: SeatState<Bureau>,
+    pub data_device_state: DataDeviceState,
+    pub popups: PopupManager,
+    pub seat: Seat<Self>,
+
+    pub ecran: Size<i32, Logical>,
+    pub fens: Vec<Fen>,
+    pub dock: Dock,
+    pub fond: Option<TextureBuffer<GlesTexture>>,
+    pub heure: Option<TextureBuffer<GlesTexture>>,
+    /// Quelque chose a changé à l'écran. Sinon, on ne redessine rien.
+    pub sale: bool,
+}
+
+impl Bureau {
+    pub fn new(boucle: &mut EventLoop<Self>, display: Display<Self>) -> Self {
+        let dh = display.handle();
+        let mut seat_state = SeatState::new();
+        let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "bureau");
+        seat.add_keyboard(smithay::input::keyboard::XkbConfig { layout: "fr", ..Default::default() }, 400, 30).expect("clavier");
+        seat.add_pointer();
+        Self {
+            depart: Instant::now(),
+            prise: Self::ecoute(display, boucle),
+            space: Space::default(),
+            loop_signal: boucle.get_signal(),
+            compositor_state: CompositorState::new::<Self>(&dh),
+            xdg_shell_state: XdgShellState::new::<Self>(&dh),
+            shm_state: ShmState::new::<Self>(&dh, vec![]),
+            output_manager_state: OutputManagerState::new_with_xdg_output::<Self>(&dh),
+            data_device_state: DataDeviceState::new::<Self>(&dh),
+            popups: PopupManager::default(),
+            seat_state,
+            seat,
+            display_handle: dh,
+            ecran: (1280, 720).into(),
+            fens: Vec::new(),
+            dock: Dock::new(),
+            fond: None,
+            heure: None,
+            sale: true,
+        }
+    }
+
+    fn ecoute(display: Display<Self>, boucle: &mut EventLoop<Self>) -> OsString {
+        let prise = ListeningSocketSource::new_auto().expect("aucune prise Wayland libre");
+        let nom = prise.socket_name().to_os_string();
+        let poignee = boucle.handle();
+        poignee
+            .insert_source(prise, |client, _, bureau| {
+                if let Err(e) = bureau.display_handle.insert_client(client, Arc::new(ClientState::default())) {
+                    eprintln!("appli refusée : {e}");
+                }
+            })
+            .expect("prise Wayland");
+        poignee
+            .insert_source(Generic::new(display, Interest::READ, Mode::Level), |_, display, bureau| {
+                // Le « Display » n'est jamais détruit avant la boucle.
+                unsafe { display.get_mut().dispatch_clients(bureau)? };
+                Ok(PostAction::Continue)
+            })
+            .expect("boucle Wayland");
+        nom
+    }
+
+    // --- Retrouver une fenêtre ---
+
+    pub fn position(&self, s: &WlSurface) -> Option<usize> {
+        self.fens.iter().position(|f| f.window.toplevel().is_some_and(|t| t.wl_surface() == s))
+    }
+
+    fn de(&self, w: &Window) -> Option<usize> {
+        self.fens.iter().position(|f| &f.window == w)
+    }
+
+    /// Celle du dessus, parmi celles qu'on voit.
+    pub fn dessus(&self) -> Option<usize> {
+        self.space.elements().rev().filter_map(|w| self.de(w)).find(|&i| !self.fens[i].vol.as_ref().is_some_and(Vol::rentre))
+    }
+
+    pub fn sous(&self, p: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
+        let (w, coin) = self.space.element_under(p)?;
+        w.surface_under(p - coin.to_f64(), WindowSurfaceType::ALL).map(|(s, q)| (s, (q + coin).to_f64()))
+    }
+
+    // --- Ouvrir, réduire, agrandir ---
+
+    pub fn donne_la_main(&mut self, i: Option<usize>) {
+        let window = i.map(|i| self.fens[i].window.clone());
+        if let Some(w) = &window {
+            self.space.raise_element(w, true);
+        }
+        for f in &self.fens {
+            f.window.set_activated(Some(&f.window) == window.as_ref());
+            if let Some(t) = f.window.toplevel().filter(|t| t.is_initial_configure_sent()) {
+                t.send_pending_configure();
+            }
+        }
+        let surface = window.and_then(|w| w.toplevel().map(|t| t.wl_surface().clone()));
+        let clavier = self.seat.get_keyboard().expect("clavier");
+        clavier.set_focus(self, surface, SERIAL_COUNTER.next_serial());
+        self.sale = true;
+    }
+
+    /// Le cadre où la fenêtre doit finir.
+    fn but(&self, i: usize) -> Rectangle<f64, Logical> {
+        let f = &self.fens[i];
+        let taille = f.window.geometry().size;
+        let coin = self.space.element_location(&f.window).unwrap_or_else(|| {
+            let libre = self.ecran.h - BARRE - 100;
+            ((self.ecran.w - taille.w) / 2, BARRE + ((libre - taille.h) / 2).max(0)).into()
+        });
+        Rectangle::new(coin, taille).to_f64()
+    }
+
+    /// Le point d'où part une fenêtre, et où elle revient.
+    fn nid(&self, i: usize) -> Rectangle<f64, Logical> {
+        match self.fens[i].icone {
+            Some(k) => self.dock.place(k, self.ecran),
+            None => Rectangle::new((self.ecran.w as f64 / 2.0 - IC / 2.0, self.ecran.h as f64 - 90.0).into(), (IC, IC).into()),
+        }
+    }
+
+    /// Appelé à chaque nouvelle image d'une appli.
+    pub fn nouvelle_image(&mut self, s: &WlSurface) {
+        self.sale = true;
+        let Some(i) = self.position(s) else { return };
+        let f = &mut self.fens[i];
+        let dessinee = with_renderer_surface_state(s, |e| e.buffer().is_some()).unwrap_or(false);
+        if f.etat != Etat::Attend || !dessinee || f.window.geometry().size.w <= 0 {
+            return;
+        }
+        let id = with_states(s, |e| e.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().app_id.clone()));
+        f.icone = id.and_then(|id| self.dock.trouve(&id));
+        self.fens[i].etat = Etat::Posee;
+        let but = if self.fens[i].plein {
+            Rectangle::from_size(self.ecran).to_f64()
+        } else if self.fens[i].agrandie {
+            self.libre().to_f64()
+        } else {
+            self.but(i)
+        };
+        let window = self.fens[i].window.clone();
+        self.space.map_element(window, but.loc.to_i32_round(), true);
+        self.fens[i].vol = Some(Vol::new(self.nid(i), 0.0));
+        self.fens[i].vol.as_mut().unwrap().va(but, 1.0, OUVRE);
+        self.donne_la_main(Some(i));
+    }
+
+    pub fn reduit(&mut self, i: usize) {
+        if self.fens[i].etat != Etat::Posee {
+            return;
+        }
+        let nid = self.nid(i);
+        let but = self.but(i);
+        self.fens[i].vol.get_or_insert_with(|| Vol::new(but, 1.0)).va(nid, 0.0, FERME);
+        let suivante = self.dessus();
+        self.donne_la_main(suivante);
+    }
+
+    fn ressort(&mut self, i: usize) {
+        let nid = self.nid(i);
+        let window = self.fens[i].window.clone();
+        // Encore en route vers l'icône : elle n'a pas quitté sa place.
+        let coin = self.fens[i].avant_cachee.take().or_else(|| self.space.element_location(&window)).unwrap_or_default();
+        self.fens[i].etat = Etat::Posee;
+        self.space.map_element(window, coin, true);
+        let but = self.but(i);
+        self.fens[i].vol.get_or_insert_with(|| Vol::new(nid, 0.0)).va(but, 1.0, OUVRE);
+        self.donne_la_main(Some(i));
+    }
+
+    fn libre(&self) -> Rectangle<i32, Logical> {
+        Rectangle::new((0, BARRE).into(), (self.ecran.w, self.ecran.h - BARRE).into())
+    }
+
+    /// Agrandie, plein écran, ou de retour à sa taille.
+    pub fn change(&mut self, t: &ToplevelSurface, agrandie: bool, plein: bool) {
+        let Some(i) = self.position(t.wl_surface()) else { return };
+        let normale = !self.fens[i].agrandie && !self.fens[i].plein;
+        let depart = self.but(i);
+        if normale && (agrandie || plein) && self.fens[i].etat == Etat::Posee {
+            self.fens[i].avant = Some(depart.to_i32_round());
+        }
+        self.fens[i].agrandie = agrandie;
+        self.fens[i].plein = plein;
+        let but = if plein {
+            Some(Rectangle::from_size(self.ecran))
+        } else if agrandie {
+            Some(self.libre())
+        } else {
+            self.fens[i].avant.take()
+        };
+        t.with_pending_state(|s| {
+            for (etat, oui) in [(State::Maximized, agrandie), (State::Fullscreen, plein)] {
+                if oui {
+                    s.states.set(etat);
+                } else {
+                    s.states.unset(etat);
+                }
+            }
+            s.size = but.map(|b| b.size);
+        });
+        if t.is_initial_configure_sent() {
+            t.send_configure();
+        }
+        if let Some(b) = but.filter(|_| self.fens[i].etat == Etat::Posee) {
+            let window = self.fens[i].window.clone();
+            self.space.map_element(window, b.loc, true);
+            self.fens[i].vol.get_or_insert_with(|| Vol::new(depart, 1.0)).va(b.to_f64(), 1.0, UI);
+        }
+        self.sale = true;
+    }
+
+    pub fn ferme(&mut self, s: &WlSurface) {
+        let Some(i) = self.position(s) else { return };
+        let f = self.fens.remove(i);
+        self.space.unmap_elem(&f.window);
+        let suivante = self.dessus();
+        self.donne_la_main(suivante);
+    }
+
+    /// Un clic sur une icône du dock : ouvrir, montrer ou réduire.
+    pub fn clic_dock(&mut self, k: usize) {
+        self.dock.applis[k].appui.v = 0.86;
+        self.dock.applis[k].appui.va(1.0, OUVRE);
+        self.sale = true;
+        let dessus = self.dessus();
+        let siennes: Vec<usize> = (0..self.fens.len()).filter(|&i| self.fens[i].icone == Some(k) && self.fens[i].etat != Etat::Attend).collect();
+        // En route vers l'icône : elle fait demi-tour.
+        let rentrent: Vec<usize> = siennes.iter().copied().filter(|&i| self.fens[i].etat == Etat::Cachee || self.fens[i].vol.as_ref().is_some_and(Vol::rentre)).collect();
+        if siennes.is_empty() {
+            self.lance(self.dock.applis[k].commande);
+        } else if let Some(&i) = rentrent.last() {
+            self.ressort(i);
+        } else if dessus.is_some_and(|d| siennes.contains(&d)) {
+            siennes.into_iter().for_each(|i| self.reduit(i));
+        } else {
+            self.donne_la_main(siennes.last().copied());
+        }
+    }
+
+    pub fn lance(&self, commande: &str) {
+        // « & » : c'est le système qui devient responsable de l'appli, pas nous.
+        let r = std::process::Command::new("sh").arg("-c").arg(format!("{commande} &")).env("WAYLAND_DISPLAY", &self.prise).env_remove("DISPLAY").status();
+        if let Err(e) = r {
+            eprintln!("{commande} : {e}");
+        }
+    }
+
+    // --- À chaque image ---
+
+    /// Fait avancer tout ce qui bouge ; dit s'il faut une image de plus.
+    pub fn avance(&mut self, dt: f64) -> bool {
+        let mut bouge = false;
+        for i in 0..self.fens.len() {
+            // La fenêtre peut changer de taille pendant qu'elle vole : elle suit.
+            if self.fens[i].vol.as_ref().is_some_and(|v| !v.rentre()) && !self.fens[i].agrandie && !self.fens[i].plein {
+                let but = self.but(i);
+                let v = self.fens[i].vol.as_mut().unwrap();
+                (v.l.but, v.h.but) = (but.size.w, but.size.h);
+            }
+            let Some(v) = &mut self.fens[i].vol else { continue };
+            if v.avance(dt) {
+                bouge = true;
+                continue;
+            }
+            if v.rentre() {
+                let window = self.fens[i].window.clone();
+                self.fens[i].avant_cachee = self.space.element_location(&window);
+                self.fens[i].etat = Etat::Cachee;
+                self.space.unmap_elem(&window);
+            }
+            self.fens[i].vol = None;
+        }
+        let dessus = self.dessus();
+        let plein = dessus.is_some_and(|i| self.fens[i].agrandie || self.fens[i].plein);
+        let accueille = self.fens.iter().any(|f| f.vol.as_ref().is_some_and(Vol::rentre));
+        let but = if plein && !accueille && !self.dock.rappele { FUITE } else { 0.0 };
+        if self.dock.y.but != but {
+            self.dock.y.va(but, if accueille { ACCUEIL } else { UI });
+        }
+        bouge |= self.dock.y.avance(dt, 0.3);
+        for (k, a) in self.dock.applis.iter_mut().enumerate() {
+            let siennes = || self.fens.iter().filter(|f| f.icone == Some(k) && f.etat != Etat::Attend);
+            let (ouverte, en_vol) = (siennes().count() > 0, siennes().any(|f| f.vol.as_ref().is_some_and(|v| v.t.v < 0.98 && (v.rentre() || v.t.v < 0.6))));
+            for (r, but) in [(&mut a.temoin, ouverte as u8 as f64), (&mut a.presente, !en_vol as u8 as f64)] {
+                if r.but != but {
+                    r.va(but, UI);
+                }
+                bouge |= r.avance(dt, 0.004);
+            }
+            bouge |= a.appui.avance(dt, 0.002);
+        }
+        bouge
+    }
+
+    /// Tout ce qu'il y a à l'écran, de haut en bas.
+    pub fn morceaux(&self, r: &mut GlesRenderer, p: &Pinceau) -> Vec<Morceau> {
+        let mut m = Vec::new();
+        let un = Scale::from(1.0);
+        let plein = self.dessus().is_some_and(|i| self.fens[i].plein && self.fens[i].vol.is_none());
+        // Les fenêtres en vol passent devant le dock : elles entrent dans leur icône.
+        for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
+            if f.vol.as_ref().is_some_and(|v| v.t.but == 0.0 || v.t.v < 0.999) {
+                self.vol(r, p, f, &mut m);
+            }
+        }
+        if !plein {
+            if let Some(h) = &self.heure {
+                let t: Size<f64, Logical> = (h.texture().size().w as f64, h.texture().size().h as f64).into();
+                m.push(image(h, ((self.ecran.w as f64 - t.w) / 2.0, 7.0).into(), t, 1.0));
+            }
+        }
+        if self.dock.y.v < FUITE - 1.0 {
+            let z = self.dock.zone(self.ecran);
+            for (k, a) in self.dock.applis.iter().enumerate() {
+                let mut c = self.dock.place(k, self.ecran);
+                c.loc.y += self.dock.y.v;
+                if a.temoin.v > 0.01 {
+                    let l = 6.0 * a.temoin.v.min(1.0);
+                    let point = Rectangle::new((c.loc.x + (IC - l) / 2.0, c.loc.y + IC + 8.5 - l / 2.0).into(), (l, l).into());
+                    m.push(p.tuile(point, &Tuile::unie([1.0; 4], 3.0), a.temoin.v.min(1.0)));
+                }
+                if let Some(i) = a.image.as_ref().filter(|_| a.presente.v > 0.01) {
+                    let cote = IC * a.appui.v;
+                    let d = (IC - cote) / 2.0;
+                    m.push(image(i, (c.loc.x + d, c.loc.y + d).into(), (cote, cote).into(), a.presente.v.clamp(0.0, 1.0)));
+                }
+            }
+            m.push(p.tuile(z, &Tuile { haut: [1.0, 1.0, 1.0, 0.36], bas: [1.0, 1.0, 1.0, 0.26], rayon: 30.0, marge: 26.0, ombre: 0.2 }, 1.0));
+        }
+        for f in self.space.elements().rev().filter_map(|w| self.de(w)).map(|i| &self.fens[i]) {
+            match &f.vol {
+                Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => {}
+                Some(v) => self.contenu(r, f, v.cadre(), 1.0, &mut m),
+                None => {
+                    let Some(coin) = self.space.element_location(&f.window) else { continue };
+                    m.extend(f.window.render_elements::<Morceau>(r, (coin - f.window.geometry().loc).to_physical(1), un, 1.0));
+                }
+            }
+        }
+        if let Some(f) = &self.fond {
+            m.push(image(f, (0.0, 0.0).into(), self.ecran.to_f64(), 1.0));
+        }
+        m
+    }
+
+    /// Le contenu d'une fenêtre, étiré dans un cadre.
+    fn contenu(&self, r: &mut GlesRenderer, f: &Fen, cadre: Rectangle<f64, Logical>, alpha: f64, m: &mut Vec<Morceau>) {
+        let g = f.window.geometry();
+        let zoom = Scale::from((cadre.size.w / g.size.w.max(1) as f64, cadre.size.h / g.size.h.max(1) as f64));
+        let coin = Point::from((-g.loc.x, -g.loc.y));
+        m.extend(
+            f.window
+                .render_elements::<smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement<GlesRenderer>>(r, coin, Scale::from(1.0), alpha as f32)
+                .into_iter()
+                .map(|e| RelocateRenderElement::from_element(RescaleRenderElement::from_element(e, (0, 0).into(), zoom), cadre.loc.to_physical(1.0).to_i32_round(), Relocate::Relative).into()),
+        );
+    }
+
+    /// De l'icône à la fenêtre : la couleur de l'icône s'efface pendant que l'appli apparaît.
+    fn vol(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, m: &mut Vec<Morceau>) {
+        let v = f.vol.as_ref().unwrap();
+        let (cadre, t) = (v.cadre(), v.t.v.clamp(0.0, 1.0));
+        let appli = f.icone.map(|k| &self.dock.applis[k]);
+        if let Some(i) = appli.and_then(|a| a.image.as_ref()) {
+            let c = cadre.size.w.min(cadre.size.h);
+            let coin = (cadre.loc.x + (cadre.size.w - c) / 2.0, cadre.loc.y + (cadre.size.h - c) / 2.0);
+            m.push(image(i, coin.into(), (c, c).into(), 1.0 - lisse(t, 0.0, 0.35)));
+        }
+        self.contenu(r, f, cadre, lisse(t, 0.2, 0.6), m);
+        let (haut, bas) = appli.map_or(([1.0; 4], [1.0; 4]), |a| a.couleurs);
+        let rayon = (IC * 0.3 + (RAYON - IC * 0.3) * t) as f32;
+        m.push(p.tuile(cadre, &Tuile { haut, bas, rayon, marge: 30.0, ombre: 0.24 }, 1.0 - lisse(t, 0.55, 1.0)));
+    }
+}
+
+#[derive(Default)]
+pub struct ClientState {
+    pub compositor_state: CompositorClientState,
+}
+
+impl ClientData for ClientState {
+    fn initialized(&self, _: ClientId) {}
+    fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
+}

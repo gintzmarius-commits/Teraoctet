@@ -1,0 +1,61 @@
+name: Bureau 5.0
+
+# Fabrique notre bureau, puis l'essaie dans une fenetre de GNOME sur la derniere ISO.
+on:
+  push:
+    branches: ["5.0"]
+    paths: ["bureau/**", "tests/bureau.py", ".github/workflows/bureau.yml"]
+
+concurrency:
+  group: bureau
+  cancel-in-progress: true
+
+env:
+  ISO_DE: "52507795957" # la 4.6
+
+jobs:
+  bureau:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            bureau/target
+            cargo
+          key: bureau-${{ hashFiles('bureau/Cargo.toml') }}-${{ github.run_id }}
+          restore-keys: bureau-
+      - name: Fabriquer
+        run: |
+          docker run --rm -v "$PWD:/b" -w /b/bureau -e CARGO_HOME=/b/cargo rust:1-trixie sh -c "
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends libxkbcommon-dev libwayland-dev > /dev/null
+            cargo test --release && cargo build --release"
+          sudo chown -R "$USER" bureau cargo
+          ls -l bureau/target/release/teraoctet-bureau
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teraoctet-bureau
+          path: |
+            bureau/target/release/teraoctet-bureau
+            bureau/Cargo.lock
+          retention-days: 7
+      - uses: actions/download-artifact@v4
+        with:
+          name: teraoctet-iso
+          run-id: ${{ env.ISO_DE }}
+          github-token: ${{ github.token }}
+      - name: Essayer dans une machine virtuelle
+        run: |
+          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil
+          mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
+          sudo python3 tests/bureau.py teraoctet-amd64.hybrid.iso /tmp/iso captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-bureau
+          path: captures
+          retention-days: 7

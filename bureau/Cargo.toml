@@ -1,0 +1,21 @@
+[package]
+name = "teraoctet-bureau"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+bitflags = "2.2.1"
+libc = "0.2"
+resvg = { version = "0.45.1", default-features = false, features = ["text", "raster-images"] }
+
+[dependencies.smithay]
+version = "0.7.1"
+default-features = false
+features = ["backend_winit", "wayland_frontend", "desktop"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
