@@ -194,6 +194,7 @@ pub fn lance() -> Result<(), Erreur> {
     // Le reste de la session (portails, mots de passe) doit savoir où afficher ses fenêtres.
     std::env::set_var("WAYLAND_DISPLAY", &bureau.prise);
     let _ = std::process::Command::new("dbus-update-activation-environment").args(["--systemd", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"]).status();
+    let _ = std::process::Command::new("systemctl").args(["--user", "start", "teraoctet.target"]).status();
 
     crate::demarre(&poignee, &bureau)?;
     boucle.run(None, &mut bureau, move |bureau| {

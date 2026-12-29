@@ -5,4 +5,4 @@ Comment=Le nouveau bureau, sans GNOME
 Exec=/usr/bin/teraoctet-session
 TryExec=/usr/bin/teraoctet-bureau
 Type=Application
-DesktopNames=GNOME
+DesktopNames=Teraoctet;GNOME

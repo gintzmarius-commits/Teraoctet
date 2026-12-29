@@ -18,8 +18,9 @@ def exige(titre, texte, mot):
         rates.append(titre)
 
 
-subprocess.run("mkdir -p /tmp/s/usr/bin /tmp/s/usr/share/wayland-sessions && install -m755 bureau/target/release/teraoctet-bureau bureau/session/teraoctet-session /tmp/s/usr/bin/ && "
-               "cp bureau/session/teraoctet.desktop /tmp/s/usr/share/wayland-sessions/ && tar cf /tmp/seul.tar --owner=0 --group=0 -C /tmp/s usr", shell=True, check=True)
+subprocess.run("mkdir -p /tmp/s/usr/bin /tmp/s/usr/share/wayland-sessions /tmp/s/usr/share/xdg-desktop-portal /tmp/s/usr/lib/systemd/user && install -m755 bureau/target/release/teraoctet-bureau bureau/session/teraoctet-session /tmp/s/usr/bin/ && "
+               "cp bureau/session/teraoctet.desktop /tmp/s/usr/share/wayland-sessions/ && cp bureau/session/teraoctet-portals.conf /tmp/s/usr/share/xdg-desktop-portal/ && cp bureau/session/teraoctet.target /tmp/s/usr/lib/systemd/user/ && "
+               "tar cf /tmp/seul.tar --owner=0 --group=0 -C /tmp/s usr", shell=True, check=True)
 vm = VM("seul", ram="8G", options=["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"])
 vm.pret(); time.sleep(60)
 RAM = "sync; echo 3 > /proc/sys/vm/drop_caches; sleep 2; free -m | awk '/^Mem/{print \"UTILISEE\", $3, \"Mo\"}'; for p in $(pgrep -u user -x gnome-shell) $(pgrep -u user -x teraoctet-burea); do awk -v n=$(cat /proc/$p/comm) '/^Pss:/{p=$2} END{printf \"RAM %s %.0f Mo\\n\", n, p/1024}' /proc/$p/smaps_rollup; done"
@@ -46,12 +47,17 @@ for n in ("console", "fichiers", "parametres"):
     clic(n); time.sleep(9); vm.capture(f"b4-{n}")
 ram("notre bureau, cinq fenetres")
 exige("repos, cinq fenetres, Parametres devant", vm.sh(REPOS, 60), "CPU-REPOS")
+note("qui travaille", vm.sh("top -b -d 10 -n 2 -w 120 | awk '/^top/{n++} n==2' | sed -n '7,16p'", 60))
 # Partir sur une autre session et revenir, comme au changement d'utilisateur.
 vm.touches("ctrl", "alt", "f5"); time.sleep(4); vm.capture("b5-ailleurs")
 note("retour", vm.sh("N=$(ps -o tty= -p $(pgrep -u user -x teraoctet-burea) | tr -dc 0-9); echo ecran $N; chvt $N")); time.sleep(4); vm.capture("b5-revenu"); clic("notes"); time.sleep(3); vm.capture("b5-revenu-clic")
 note("journal du bureau", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -60; echo; journalctl -b --no-pager -o short-monotonic _UID=1000 -p warning | tail -50"))
+avant = vm.sh("echo PID-$(pgrep -u user -x teraoctet-burea)-")
 vm.touches("ctrl", "alt", "delete"); time.sleep(12); vm.capture("b6-sorti")
-exige("sortie", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
+# En mode essai, l'ecran de connexion rouvre tout seul la session : c'est donc un autre programme qui tourne.
+note("sortie", vm.sh("echo PID-$(pgrep -u user -x teraoctet-burea)-"))
+if re.findall(r"PID-(\d*)-", avant)[-1:] == re.findall(r"PID-(\d*)-", journal[-1])[-1:]:
+    rates.append("sortie")
 vm.fin()
 if rates:
     sys.exit("RATE : " + ", ".join(rates))
