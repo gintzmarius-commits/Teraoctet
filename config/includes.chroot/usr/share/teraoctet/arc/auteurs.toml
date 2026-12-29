@@ -1,0 +1,6 @@
+# Les auteurs d'applis .arc que Teraoctet connait. Seulement des cles PUBLIQUES : elles servent a verifier, pas a signer.
+#
+# [[auteur]]
+# nom = "Teraoctet"
+# cle = "RWQ..."
+# bloque = true      # si sa cle secrete a ete volee : ses applis ne s'installent plus

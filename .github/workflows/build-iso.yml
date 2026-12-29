@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: ${{ fromJSON(inputs.essais || '["captures", "installation", "demarrage", "boutique", "essentiel", "externe", "autres", "mesures"]') }}
+        essai: ${{ fromJSON(inputs.essais || '["captures", "installation", "demarrage", "boutique", "essentiel", "externe", "autres", "arc", "mesures"]') }}
     needs: iso
     if: ${{ !cancelled() && (needs.iso.result == 'success' || inputs.iso_de) }}
     permissions:
@@ -63,7 +63,8 @@ jobs:
           github-token: ${{ github.token }}
       - name: Refaire ce que la construction fabrique
         if: ${{ inputs.iso_de }}
-        run: sudo apt-get update && sudo sh outils/ramene.sh
+        run: |
+          docker run --rm -v "$PWD:/build" -w /build debian:trixie sh -c "apt-get update && sh outils/ramene.sh && sh outils/arc.sh"
       - name: Photographier le bureau
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil

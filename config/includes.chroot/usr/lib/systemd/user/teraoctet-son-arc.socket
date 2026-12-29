@@ -1,0 +1,9 @@
+[Unit]
+Description=Son des applis .arc, sans micro
+ConditionUser=!root
+
+[Socket]
+ListenStream=%t/pulse/arc
+
+[Install]
+WantedBy=sockets.target

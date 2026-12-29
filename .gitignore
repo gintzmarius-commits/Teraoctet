@@ -1,2 +1,4 @@
 __pycache__/
 config/includes.chroot/usr/share/teraoctet/applis/ramene.exe
+arc/target/
+config/includes.chroot/usr/bin/arc

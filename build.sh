@@ -8,6 +8,7 @@ cd "$(dirname "$0")"
 chmod +x config/hooks/normal/*.hook.chroot
 
 sh outils/ramene.sh
+sh outils/arc.sh
 
 lb clean --purge >/dev/null 2>&1 || true
 
