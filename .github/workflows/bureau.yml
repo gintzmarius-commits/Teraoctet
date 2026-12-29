@@ -4,7 +4,7 @@ name: Bureau 5.0
 on:
   push:
     branches: ["5.0"]
-    paths: ["bureau/**", "tests/bureau.py", "tests/seul.py", ".github/workflows/bureau.yml"]
+    paths: ["bureau/**", "outils/bureau.sh", "tests/bureau.py", "tests/seul.py", ".github/workflows/bureau.yml"]
 
 concurrency:
   group: bureau
@@ -27,21 +27,17 @@ jobs:
           path: |
             bureau/target
             cargo
-          key: bureau-${{ hashFiles('bureau/Cargo.toml') }}-${{ github.run_id }}
-          restore-keys: bureau-
+          key: bureau-debian-${{ hashFiles('bureau/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: bureau-debian-
       - name: Fabriquer
         run: |
-          docker run --rm -v "$PWD:/b" -w /b/bureau -e CARGO_HOME=/b/cargo rust:1-trixie sh -c "
-            apt-get update -qq && apt-get install -y -qq --no-install-recommends libxkbcommon-dev libwayland-dev libudev-dev libinput-dev libgbm-dev libdrm-dev libseat-dev > /dev/null
-            cargo test --release && cargo build --release"
+          docker run --rm -v "$PWD:/b" -w /b -e CARGO_HOME=/b/cargo debian:trixie sh -c "apt-get update -qq && sh outils/bureau.sh"
           sudo chown -R "$USER" bureau cargo
           ls -l bureau/target/release/teraoctet-bureau
       - uses: actions/upload-artifact@v4
         with:
           name: teraoctet-bureau
-          path: |
-            bureau/target/release/teraoctet-bureau
-            bureau/Cargo.lock
+          path: bureau/target/release/teraoctet-bureau
           retention-days: 7
       - uses: actions/download-artifact@v4
         with:
@@ -52,7 +48,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
-          sudo python3 tests/seul.py teraoctet-amd64.hybrid.iso /tmp/iso captures/seul
+          sudo python3 tests/seul.py teraoctet-amd64.hybrid.iso /tmp/iso captures/seul greffe
           sudo python3 tests/bureau.py teraoctet-amd64.hybrid.iso /tmp/iso captures/fenetre
       - uses: actions/upload-artifact@v4
         if: always()

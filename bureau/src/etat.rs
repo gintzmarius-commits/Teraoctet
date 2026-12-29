@@ -134,6 +134,9 @@ pub struct Bureau {
     pub session: Option<LibSeatSession>,
     /// Notre flèche. Sans elle, c'est l'autre bureau qui dessine la souris.
     pub fleche: Option<Dessin>,
+    /// « Quitter l'essai », en haut à droite, et s'il est en train d'être cliqué.
+    pub sortie: Option<Dessin>,
+    pub sortie_appuyee: bool,
     pub curseur: CursorImageStatus,
     pub dmabuf_state: DmabufState,
     pub importe: Option<Box<dyn FnMut(&Dmabuf) -> bool>>,
@@ -168,6 +171,8 @@ impl Bureau {
             sale: true,
             session: None,
             fleche: None,
+            sortie: None,
+            sortie_appuyee: false,
             curseur: CursorImageStatus::default_named(),
             dmabuf_state: DmabufState::new(),
             importe: None,
@@ -464,6 +469,10 @@ impl Bureau {
                 m.push(image(h, ((self.ecran.w as f64 - h.taille.w) / 2.0, 7.0).into(), h.taille, 1.0));
             }
         }
+        if let (Some(z), Some(s)) = (self.zone_sortie(), &self.sortie) {
+            m.push(image(s, (z.loc.x + 12.0, z.loc.y + (z.size.h - s.taille.h) / 2.0).into(), s.taille, 1.0));
+            m.push(p.tuile(z, &Tuile::unie([1.0; 4], 12.0), if self.sortie_appuyee { 0.38 } else { 0.22 }));
+        }
         if self.dock.y.v < FUITE - 1.0 {
             let z = self.dock.zone(self.ecran);
             let (x, vue) = (&self.dock.barre.0, self.dock.barre.1.v.clamp(0.0, 1.0));
@@ -501,6 +510,13 @@ impl Bureau {
             m.push(image(f, (0.0, 0.0).into(), self.ecran.to_f64(), 1.0));
         }
         m
+    }
+
+    /// Où est « Quitter l'essai ». Caché sous une appli en plein écran.
+    pub fn zone_sortie(&self) -> Option<Rectangle<f64, Logical>> {
+        let t = self.sortie.as_ref()?.taille;
+        let plein = self.dessus().is_some_and(|i| self.fens[i].plein && self.fens[i].vol.is_none());
+        (!plein).then(|| Rectangle::new((self.ecran.w as f64 - t.w - 32.0, 4.0).into(), (t.w + 24.0, 24.0).into()))
     }
 
     /// La souris : le dessin que l'appli demande, ou notre flèche.

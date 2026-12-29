@@ -9,6 +9,7 @@ chmod +x config/hooks/normal/*.hook.chroot
 
 sh outils/ramene.sh
 sh outils/arc.sh
+sh outils/bureau.sh
 
 lb clean --purge >/dev/null 2>&1 || true
 

@@ -73,7 +73,20 @@ impl Bureau {
             InputEvent::PointerButton { event } => {
                 let souris = self.seat.get_pointer().unwrap();
                 let pos = souris.current_location();
+                let sortie = self.zone_sortie().is_some_and(|z| z.contains(pos));
+                if event.state() == ButtonState::Released && std::mem::take(&mut self.sortie_appuyee) {
+                    self.sale = true;
+                    if sortie {
+                        self.loop_signal.stop();
+                    }
+                    return;
+                }
                 if event.state() == ButtonState::Pressed && !souris.is_grabbed() {
+                    if sortie {
+                        self.sortie_appuyee = true;
+                        self.sale = true;
+                        return;
+                    }
                     if let Some(place) = self.dock.sous(pos, self.ecran) {
                         self.dock.appuyee = place;
                         if let Some(k) = place {

@@ -13,7 +13,7 @@ on:
         description: Pour l'essai "mesures", commandes a passer d'abord dans le systeme installe
         required: false
   push:
-    branches: [main, "4.3", "4.4", "4.5", "4.6", "4.7"]
+    branches: [main, "4.3", "4.4", "4.5", "4.6", "4.7"] # la 5.0 se lance a la main
 
 jobs:
   iso:
@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: ${{ fromJSON(inputs.essais || '["captures", "installation", "demarrage", "boutique", "essentiel", "externe", "autres", "arc", "mesures", "retours dock propos noms --nu", "retours usb --nu"]') }}
+        essai: ${{ fromJSON(inputs.essais || '["captures", "installation", "demarrage", "boutique", "essentiel", "externe", "autres", "arc", "mesures", "retours dock propos noms --nu", "retours usb --nu", "seul"]') }}
     needs: iso
     if: ${{ !cancelled() && (needs.iso.result == 'success' || inputs.iso_de) }}
     permissions:
@@ -64,7 +64,7 @@ jobs:
       - name: Refaire ce que la construction fabrique
         if: ${{ inputs.iso_de }}
         run: |
-          docker run --rm -v "$PWD:/build" -w /build debian:trixie sh -c "apt-get update && sh outils/ramene.sh && sh outils/arc.sh"
+          docker run --rm -v "$PWD:/build" -w /build debian:trixie sh -c "apt-get update && sh outils/ramene.sh && sh outils/arc.sh && sh outils/bureau.sh"
       - name: Photographier le bureau
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil

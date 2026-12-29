@@ -130,6 +130,7 @@ pub fn lance() -> Result<(), Erreur> {
 
     let peintre = Peintre::new(&mut bureau, &mut carte)?;
     bureau.fleche = peintre.pinceau.svg(&mut carte, FLECHE, (24, 28));
+    bureau.sortie = peintre.pinceau.texte(&mut carte, "Quitter l'essai", 13);
     let carte = Rc::new(RefCell::new(carte));
     bureau.importe = Some(Box::new({
         let carte = carte.clone();

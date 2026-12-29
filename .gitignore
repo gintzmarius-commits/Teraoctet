@@ -6,3 +6,7 @@ config/includes.chroot/usr/bin/arc
 # La cle secrete des applis .arc ne vient jamais ici.
 cle-secrete*
 Cle-Teraoctet/
+
+# Le bureau de la 5.0
+bureau/target/
+config/includes.chroot/usr/bin/teraoctet-bureau
