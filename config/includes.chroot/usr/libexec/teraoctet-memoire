@@ -3,5 +3,6 @@
 # On n'attend pas que le disque serve : c'est la que tout ralentit (essais dans MESURES.md).
 # Le seuil est un pourcentage du total, donc il depend de la taille de la partition d'echange du PC.
 s=$(awk 'NR > 1 { t += $3 } /zram/ { z += $3 } END { print z ? int(100 - 92 * z / t) : 10 }' /proc/swaps)
-exec /usr/bin/earlyoom -r 0 -m 5,2 -s "$s,$((s * 85 / 100))" \
+# -n : il le dit sur le bus du systeme, et le bureau l'affiche (extension.js).
+exec /usr/bin/earlyoom -n -r 0 -m 5,2 -s "$s,$((s * 85 / 100))" \
   --avoid '^(gnome-shell|gnome-session|gdm|Xwayland|mutter-x11|systemd|dbus-|pipewire|wireplumber|xdg-|gsd-|firefox-esr$|calamares|unsquashfs|rsync|dpkg|apt)'

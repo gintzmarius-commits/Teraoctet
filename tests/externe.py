@@ -111,14 +111,39 @@ note("disque de la zone", vm.sh("mkfs.ext4 -q /dev/vda; mkdir -p /var/lib/teraoc
 CODE = "import sys,glob;sys.path.insert(0,'/usr/share/teraoctet/applis');import externe\nfor f in sorted(glob.glob(sys.argv[1]+'/*')):\n  try: r=externe.examine(f);print(f.split('/')[-1],r['refus'] or 'bon',r['service'],r['nom'],len(r['image']))\n  except externe.Souci as e:print(f.split('/')[-1],'SOUCI',e.args[0])"
 exige("examen", vm.user(f"python3 -c \"{CODE}\" {T}"), "pilote-essai.deb pilote", "sans-fenetre.deb sans-appli", "autre-puce.deb SOUCI processeur", "avec-service.deb bon True", "essai-zone.deb bon False Essai de la zone", "abime.deb SOUCI format", "abime.AppImage SOUCI format")
 for f in ("pilote-essai", "avec-service", "abime"):
-    vm.lancer(f"gio open {T}/{f}.deb"); time.sleep(6); vm.capture(f"a-{f}")
+    ouvre_avec(f"gio open {T}/{f}.deb"); time.sleep(8); vm.capture(f"a-{f}")
 
 
-def installe(fichier, cle, nom, minutes=12):
+CHOIX, BLEU, ROUGE = (230, 238, 254), (27, 102, 245), (224, 27, 36)  # « Installer » dans la page, puis les boutons des questions
+
+
+def ouvre_avec(cmd):
+    """gio open et gtk-launch rendent la main tout de suite : sans KillMode, systemd fermerait l'appli avec eux."""
+    vm.lancer("-p KillMode=process " + cmd)
+
+
+def clique(couleur, sinon=("tab", "ret")):
+    """Clique le bouton de cette couleur, ou passe par le clavier s'il n'y est pas."""
+    from PIL import Image, ImageChops
+    vm.souris(5, 500); time.sleep(.5)
+    vm.qmp("screendump", filename="/tmp/clique.ppm")
+    i = Image.open("/tmp/clique.ppm").convert("RGB")
+    ecart = ImageChops.difference(i, Image.new("RGB", i.size, couleur)).convert("L").point(lambda v: 255 if v < 3 else 0)
+    b = ecart.crop((0, 60, i.width, i.height - 110)).getbbox()  # ni la barre du haut ni le dock
+    print("bouton", couleur, b, flush=True)
+    if b and 40 < b[2] - b[0] < 400 and 20 < b[3] - b[1] < 90:
+        vm.clic((b[0] + b[2]) // 2, (b[1] + b[3]) // 2 + 60)
+        return True
+    for t in sinon:
+        vm.touches(t); time.sleep(.3)
+    return False
+
+
+def installe(fichier, cle, nom, minutes=8):
     """A la souris, comme quelqu'un qui double-clique sur le fichier. Rend le temps passe."""
-    vm.lancer(f"gio open '{fichier}'"); time.sleep(6); vm.capture(f"{nom}-1-fenetre")
-    vm.clic(*BOUTON); time.sleep(2); vm.capture(f"{nom}-2-confiance")
-    vm.touches("tab"); time.sleep(.3); vm.touches("ret"); t0 = time.time(); time.sleep(4); vm.capture(f"{nom}-3-suite")
+    ouvre_avec(f"gio open '{fichier}'"); time.sleep(8); vm.capture(f"{nom}-1-fenetre")
+    clique(CHOIX, ()); time.sleep(2); vm.capture(f"{nom}-2-confiance")
+    clique(BLEU); t0 = time.time(); time.sleep(4); vm.capture(f"{nom}-3-suite")
     for k in range(minutes * 12):
         if "DEMANDE" in vm.sh("pgrep -f polkit-agent-helper >/dev/null && echo DEM''ANDE", 10) and k == 1:
             for c in "live":
@@ -133,9 +158,13 @@ def installe(fichier, cle, nom, minutes=12):
     exige(f"{nom} installee en {t} s", vm.sh(f"cat /var/lib/teraoctet/externe/applis/{cle}.json /home/user/.local/share/teraoctet/externe/applis/{cle}.json 2>/dev/null; du -sm /var/lib/teraoctet/externe/debian /home/user/.local/share/teraoctet 2>/dev/null; journalctl -b --no-pager -o cat | grep -A9 -E '^boutique|^SOUCI|^E: ' | tail -20"), '"lanceurs"')
 
 
-BOUTON = (763, 402)
+# Le message quand la RAM est pleine : la phrase exacte d'earlyoom, sur le meme bus.
+vm.sh("runuser -u nobody -- dbus-send --system / net.nuetzlich.SystemNotifications.Notify string:earlyoom 'string:Low memory! Killing process 4242 gnome-text-edit'"); time.sleep(1.5); vm.capture("a-memoire-pleine")
+
 # 2. Le faux paquet : il attaque pendant son installation, puis pendant qu'il tourne.
 installe(f"{T}/essai-zone.deb", "essai-zone", "b-essai")
+if rate:  # la suite ne dirait rien de plus
+    note("journal du systeme", vm.sh("journalctl -b --no-pager -o cat | tail -60")); vm.fin(); sys.exit("RATE : " + str(rate))
 R = "/var/lib/teraoctet/externe/debian/racine"
 exige("attaque pendant l'installation", vm.sh(f"cat {R}/essai-installation.txt; ls -l {R}/usr/bin/piege; ls /etc/vient-du-paquet; find {R} -perm /6000 -type f | wc -l | sed 's/^/SETUID /'; stat -c '%a %U' /var/lib/teraoctet/externe/debian"),
       "uid 0", "-rwxr-xr-x", "SETUID 0", "755 root", "/etc/vient-du-paquet'", sans=("SORTI-",))
@@ -146,7 +175,7 @@ for c in "bonjour":
     vm.touches(c); time.sleep(.1)
 vm.touches("ctrl", "a"); time.sleep(.3); vm.touches("ctrl", "c"); time.sleep(1)
 vm.sh(f"echo contenu > /home/user/.cache/dehors.txt; chown user:user /home/user/.cache/dehors.txt")
-vm.lancer("gtk-launch essai-zone /home/user/.cache/dehors.txt"); time.sleep(4)
+ouvre_avec("gtk-launch essai-zone /home/user/.cache/dehors.txt"); time.sleep(4)
 note("flux de son", vm.user("wpctl status")); time.sleep(8); vm.capture("b-essai-6-ouverte")
 vm.touches("ctrl", "v"); time.sleep(1); vm.capture("b-essai-7-collee")
 note("ce qui tourne", vm.sh("pgrep -af 'bwrap|xdg-dbus-proxy|essai-zone|tail --pid' | cut -c1-160; systemd-cgls --user-unit --no-pager 2>/dev/null | head -5"))
@@ -157,12 +186,13 @@ exige("rien ne s'echappe", vm.sh("cmp /home/user/.profile /tmp/profil-avant && e
 exige("rien ne tourne apres", vm.sh("pgrep -af 'bwrap|xdg-dbus-proxy|tail --pid|externe.py' || echo RI''EN; ls /run/user/1000/teraoctet-externe"), "RIEN")
 
 # 3. Ce qui ne peut pas s'installer ne casse pas la zone.
-vm.lancer(f"gio open {T}/manque.deb"); time.sleep(6); vm.clic(*BOUTON); time.sleep(2); vm.touches("tab"); time.sleep(.3); vm.touches("ret"); time.sleep(40); vm.capture("c-dependance")
+ouvre_avec(f"gio open {T}/manque.deb"); time.sleep(8); clique(CHOIX, ()); time.sleep(2); clique(BLEU); time.sleep(40); vm.capture("c-dependance")
 exige("dependance absente", vm.sh(f"ls /var/lib/teraoctet/externe/applis; chroot {R} dpkg --audit && echo ZONE''-SAINE; chroot {R} dpkg-query -W manque"), "ZONE-SAINE", sans=("manque.json",))
 
 # 4. De vraies applis.
-vm.sh(f"cd {T}; curl -sSfLo chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; curl -sSfLo code.deb 'https://update.code.visualstudio.com/latest/linux-deb-x64/stable'; "
-      "for d in keepassxreboot/keepassxc jgraph/drawio-desktop; do u=$(curl -s https://api.github.com/repos/$d/releases/latest | grep -oE 'https://[^\"]*x86_64[^\"]*\\.AppImage' | head -1); curl -sSfLO \"$u\"; done; chown user:user *; chmod +x *.AppImage; ls -la", 900)
+vm.sh(f"apt-get install -y -qq curl >/dev/null 2>&1; cd {T}; curl -sSfLo chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; curl -sSfLo code.deb 'https://update.code.visualstudio.com/latest/linux-deb-x64/stable'; "
+      "v() { curl -sI https://github.com/$1/releases/latest | tr -d '\\r' | sed -n 's#^[Ll]ocation: .*/tag/v*##p'; }; k=$(v keepassxreboot/keepassxc); d=$(v jgraph/drawio-desktop); "
+      "curl -sSfLO https://github.com/keepassxreboot/keepassxc/releases/download/$k/KeePassXC-$k-x86_64.AppImage; curl -sSfLO https://github.com/jgraph/drawio-desktop/releases/download/v$d/drawio-x86_64-$d.AppImage; chown user:user *; chmod +x *.AppImage; ls -la", 900)
 note("telecharges", vm.sh(f"ls -la {T}"))
 vm.user(f"gio set {T}/chrome.deb metadata::download-uri https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb")
 MEM = "sh -c 'grep MemAvailable /proc/meminfo'"
@@ -170,7 +200,7 @@ MEM = "sh -c 'grep MemAvailable /proc/meminfo'"
 
 def essaie(nom, lanceur, attente=25):
     avant = int(re.search(r"MemAvailable: +(\d+)", vm.sh(MEM))[1])
-    vm.lancer(f"gtk-launch {lanceur}"); time.sleep(attente); vm.capture(f"{nom}-6-ouverte")
+    ouvre_avec(f"gtk-launch {lanceur}"); time.sleep(attente); vm.capture(f"{nom}-6-ouverte")
     apres = int(re.search(r"MemAvailable: +(\d+)", vm.sh(MEM))[1])
     exige(f"{nom} ouverte, {(avant - apres) // 1024} Mo", vm.sh("pgrep -af bwrap | cut -c1-90 | head -4; journalctl -b --no-pager -o cat --since '-40s' | tail -25"), "bwrap")
 
@@ -182,7 +212,7 @@ def ferme(nom):
 
 installe(f"{T}/chrome.deb", "google-chrome-stable", "d-chrome"); essaie("d-chrome", "google-chrome")
 note("bac a sable de Chrome", vm.sh("ps -eo args | grep -c '[t]ype=zygote'; ps -eo args | grep -m1 -o '[n]o-sandbox'"))
-vm.lancer("gtk-launch google-chrome https://www.debian.org"); time.sleep(12); vm.capture("d-chrome-7-lien"); note("deuxieme ouverture", vm.sh("pgrep -c bwrap; ls /run/user/1000/teraoctet-externe")); ferme("d-chrome")
+ouvre_avec("gtk-launch google-chrome https://www.debian.org"); time.sleep(12); vm.capture("d-chrome-7-lien"); note("deuxieme ouverture", vm.sh("pgrep -c bwrap; ls /run/user/1000/teraoctet-externe")); ferme("d-chrome")
 installe(f"{T}/code.deb", "code", "e-code"); essaie("e-code", "code"); ferme("e-code")
 note("poids de la zone avec Chrome et VS Code", vm.sh(f"du -sm {R}", 90))
 for f, nom in (("KeePassXC", "f-keepassxc"), ("drawio", "g-drawio")):
@@ -210,7 +240,7 @@ vm.clic(1012, 480, "right"); time.sleep(2); vm.capture("h-tiroir-menu"); vm.touc
 
 def retire(cle, nom):
     vm.lancer(f"teraoctet-boutique enleve:{cle}"); time.sleep(6); vm.capture(f"{nom}-8-desinstaller")
-    vm.touches("tab"); time.sleep(.3); vm.touches("ret"); time.sleep(5)
+    clique(ROUGE); time.sleep(5)
     for c in "live" if "DEMANDE" in vm.sh("pgrep -f polkit-agent-helper >/dev/null && echo DEM''ANDE") else "":
         vm.touches(c); time.sleep(.2)
     parti = attends(f"! ls /var/lib/teraoctet/externe/applis/{cle.split(':')[1]}.json /home/user/.local/share/teraoctet/externe/applis/{cle.split(':')[1]}.json 2>&1 | grep -v 'No such' | grep -q .", 30)

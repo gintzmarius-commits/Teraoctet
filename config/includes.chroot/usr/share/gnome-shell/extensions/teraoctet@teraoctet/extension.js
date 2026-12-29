@@ -1,5 +1,6 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as LoginDialog from 'resource:///org/gnome/shell/gdm/loginDialog.js';
@@ -9,11 +10,20 @@ import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extension
 
 import {Barre} from './barre.js';
 import {Dock} from './dock.js';
-import {LEGER} from './outils.js';
+import {LEGER, T} from './outils.js';
 import {Recents} from './recents.js';
 import {reglages, toutArreter} from './ressorts.js';
 import {Tiroir} from './tiroir.js';
 import {Vols} from './vols.js';
+
+// earlyoom ne donne que le nom du programme, coupé à 15 lettres : on cherche l'appli qui va avec.
+function memoirePleine(programme) {
+    const p = programme.toLowerCase(), onglet = /^(isolated|privileged|web|webkit)/.test(p);
+    const appli = onglet ? null : Shell.AppSystem.get_default().get_installed().find(i => i.should_show() &&
+        ((i.get_executable() ?? '').split('/').pop().toLowerCase().startsWith(p) || i.get_id().toLowerCase().includes(p)));
+    const nom = onglet ? T('Un onglet du navigateur', 'A browser tab') : appli?.get_display_name() ?? programme;
+    Main.notify(T('La mémoire était pleine', 'Memory was full'), T(`${nom} : fermé pour que le PC ne se bloque pas. Tu peux le rouvrir.`, `${nom}: closed so the PC does not freeze. You can open it again.`));
+}
 
 export default class Teraoctet extends Extension {
     enable() {
@@ -59,6 +69,13 @@ export default class Teraoctet extends Extension {
             }
             return;
         }
+
+        // Sans ce message, une appli disparaîtrait sans explication (voir teraoctet-memoire).
+        this._memoire = Gio.DBus.system.signal_subscribe(null, 'net.nuetzlich.SystemNotifications', 'Notify', '/', null, Gio.DBusSignalFlags.NONE, (_c, _e, _o, _i, _s, v) => {
+            const programme = v.deepUnpack()[1]?.match(/^Low memory! Killing process \d+ (.+)$/)?.[1];
+            if (programme)
+                memoirePleine(programme);
+        });
 
         // GNOME coupe ses animations sans carte graphique (machine virtuelle) : on les garde.
         this._sansGpu = !LEGER && !global.backend.is_rendering_hardware_accelerated();
@@ -120,6 +137,7 @@ export default class Teraoctet extends Extension {
         this._injections = null;
         if (!this.dock)
             return;
+        Gio.DBus.system.signal_unsubscribe(this._memoire);
         for (const n of ['toggle', 'show', 'showApps'])
             delete Main.overview[n];
         if (Main.overview._swipeTracker)
