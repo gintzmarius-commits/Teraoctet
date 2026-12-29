@@ -466,9 +466,28 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
                 p.set_update_frequency(150)
                 p.connect("changed", lambda p: avance(min(99, 100 * (sum(poids[:n]) + poids[n] * p.get_progress() / 100) / sum(poids))))
             t.connect("new-operation", nouvelle)
-            t.connect("ready", lambda _t: True)
+
+            def assez(t):
+                """Flatpak telecharge d'abord et ne compte qu'apres. On ne refuse que ce qui est sur de ne pas tenir, avec les 500 Mo qu'il garde libres :
+                les langues comptent pour rien (il n'en prend que quelques-unes), et deux versions d'un meme module pour une (il partage leurs fichiers)."""
+                tailles = {}
+                for o in t.get_operations():
+                    nom = o.get_ref().split("/")[1]
+                    if o.get_operation_type() == Flatpak.TransactionOperationType.INSTALL and not nom.endswith(".Locale"):
+                        tailles[nom] = max(tailles.get(nom, 0), o.get_installed_size())
+                besoin = sum(tailles.values())
+                d = os.statvfs("/var/lib/flatpak")
+                plein[:] = [besoin] if besoin and besoin + 500_000_000 > d.f_bavail * d.f_frsize else []
+                return not plein
+            plein = []
+            t.connect("ready", assez)
             t.connect("operation-error", lambda _t, _o, _e, d: bool(int(d) & 1))  # 1 : sans consequence, on continue (Python ne connait pas ce nom)
-            t.run(None)
+            try:
+                t.run(None)
+            except GLib.Error:
+                if plein:
+                    raise RuntimeError(f"space: {plein[0] / 1e6:.0f} Mo") from None
+                raise
         self._met(ident, travail, suite)
 
     def _met(self, ident, travail, suite=None, a_part=False):
@@ -728,6 +747,10 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             return self.attente()
         l = self.listes or {}
         b = boite(vertical=True)
+        if os.path.exists("/run/live"):
+            b.append(boite(texte(T("Tu essaies Teraoctet depuis la clé : les applis y sont plus lentes, il y a peu de place, et tout s'efface à l'arrêt.", "You are trying Teraoctet from the USB drive: apps are slower, there is little room, and everything is erased at shutdown."),
+                                 wrap=True, hexpand=True, margin_top=12, margin_bottom=12),
+                           bouton(T("Installer Teraoctet", "Install Teraoctet"), "obtenir", lambda: lance("gtk-launch", "calamares-install-debian")), espace=18, classes=["bloc"], margin_bottom=20))
         jour = next((i for i in [l.get("jour"), *l.get("trending", []), "org.kde.krita"] if self.applis.get(i, {}).get("vues")), None)
         if jour:
             nom, genre = self.fiche_de(jour)[:2]

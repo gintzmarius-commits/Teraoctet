@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Les retours d'essai sur un vrai PC (4.6) : le dock qui accueille les fenetres, et l'installation sur une cle USB.
 
-retours.py ISO MONTAGE CAPTURES [dock] [disques] [usb] : sans argument, tout."""
+retours.py ISO MONTAGE CAPTURES [dock] [propos] [disques] [usb] : sans argument, tout."""
 import pathlib, subprocess, sys, time
 
 from PIL import Image
 
 from vm import SORTIE, VM, charger, greffe
 
-PARTIES = sys.argv[4:] or ["dock", "disques", "usb"]
+PARTIES = sys.argv[4:] or ["dock", "propos", "disques", "usb"]
 GREFFE = "--nu" not in PARTIES  # --nu : une ISO qui contient deja les fichiers du projet
 journal, rates = [], []
 
@@ -47,6 +47,23 @@ def dock():
     vm.fin()
 
 
+def propos():
+    """Parametres > A propos : le bouton « Mesurer » donne la vitesse de la cle et celle d'Internet."""
+    vm = demarre("propos")
+    vm.lancer("teraoctet-parametres infos"); time.sleep(6); vm.capture("propos-1"); vm.touches("meta_l", "up"); time.sleep(3); vm.capture("propos-2-agrandi")
+    image = Image.open(SORTIE / "propos-2-agrandi.png").convert("RGB")
+    bleus = [(x, y) for y in range(300, 1000, 2) for x in range(960, 1900, 2) if image.getpixel((x, y))[2] - image.getpixel((x, y))[0] > 150]
+    if not bleus:
+        rates.append("bouton « Mesurer » introuvable")
+    else:
+        vm.clic(*bleus[len(bleus) // 2]); time.sleep(1); vm.capture("propos-3-en-cours"); time.sleep(16); vm.capture("propos-4-mesure")
+    r = vm.user("sh -c 'cd /usr/share/teraoctet/applis; python3 -c \"import parametres; print(parametres.vitesses())\"'")
+    note("vitesses", r + vm.sh("grep . /etc/NetworkManager/conf.d/teraoctet-wifi.conf; NetworkManager --print-config | grep -A3 '^.connection'"))
+    if r.count("Mo/s") + r.count("MB/s") < 2:
+        rates.append("mesure des vitesses")
+    vm.fin()
+
+
 CIBLE = ["-device", "qemu-xhci,id=x", "-drive", "if=none,id=cible,file=/tmp/cible.img,format=raw", "-device", "usb-storage,bus=x.0,drive=cible,removable=on"]
 
 
@@ -76,13 +93,13 @@ def disques():
     vm.clic(521, choix[-1]); time.sleep(3); vm.capture("disques-4-manuel"); vm.touches("alt", "s"); time.sleep(5); vm.capture("disques-5-tableau")
     vm.clic(575, 558); time.sleep(1); vm.clic(1242, 816); time.sleep(3); vm.capture("disques-6-modifier")  # SAUV, puis « Modifier »
     # Point de montage « / », en gardant le contenu : le chemin de la photo.
-    vm.touches("alt", "m"); time.sleep(.5); vm.touches("ctrl", "q"); time.sleep(.3); vm.touches("shift", "dot"); time.sleep(1); vm.capture("disques-7-racine")
+    vm.touches("alt", "semicolon"); time.sleep(.5); vm.touches("ctrl", "q"); time.sleep(.3); vm.touches("shift", "dot"); time.sleep(1); vm.capture("disques-7-racine")
     vm.touches("ret"); time.sleep(3); vm.capture("disques-8-tableau")
     vm.touches("alt", "s"); time.sleep(4); vm.capture("disques-9-avis")
     for _ in range(2):
         vm.touches("ret"); time.sleep(2)
     vm.capture("disques-a-compte"); compte(vm); vm.capture("disques-b-resume")
-    vm.touches("alt", "s"); time.sleep(4); vm.touches("ret"); time.sleep(40); vm.capture("disques-c-refus")
+    vm.touches("alt", "s"); time.sleep(30); vm.capture("disques-c-refus")
     note("journal de l'installeur", vm.sh("grep -iE 'warn|error|teraoctet' /root/.cache/calamares/session.log | tail -40"))
     vm.fin()
 
@@ -121,7 +138,7 @@ def usb():
     vm.fin()
 
 
-for p in ("dock", "disques", "usb"):
+for p in ("dock", "propos", "disques", "usb"):
     if p in PARTIES:
         globals()[p]()
 if rates:
