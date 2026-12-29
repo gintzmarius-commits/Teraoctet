@@ -107,13 +107,6 @@ if "ABSENTE" in vm.sh("test -f /usr/share/teraoctet/applis/externe.py || echo AB
 note("disque de la zone", vm.sh("mkfs.ext4 -q /dev/vda; mkdir -p /var/lib/teraoctet; mount /dev/vda /var/lib/teraoctet; mkdir /var/lib/teraoctet/pris; "
                               f"mkdir -p {T} {D}; tar xf /dev/vdc -C {T}; cd /home/user; echo clef > .secret; echo coucou > Images/photo.txt; echo a-moi > note.txt; mkdir -p .mozilla .ssh; cp .profile /tmp/profil-avant; chown -R user:user /home/user; ls -la {T}; df -h /var/lib/teraoctet /home"))
 
-# 1. Reconnaitre ce qui ne peut pas marcher, avant d'installer quoi que ce soit.
-CODE = "import sys,glob;sys.path.insert(0,'/usr/share/teraoctet/applis');import externe\nfor f in sorted(glob.glob(sys.argv[1]+'/*')):\n  try: r=externe.examine(f);print(f.split('/')[-1],r['refus'] or 'bon',r['service'],r['nom'],len(r['image']))\n  except externe.Souci as e:print(f.split('/')[-1],'SOUCI',e.args[0])"
-exige("examen", vm.user(f"python3 -c \"{CODE}\" {T}"), "pilote-essai.deb pilote", "sans-fenetre.deb sans-appli", "autre-puce.deb SOUCI processeur", "avec-service.deb bon True", "essai-zone.deb bon False Essai de la zone", "abime.deb SOUCI format", "abime.AppImage SOUCI format")
-for f in ("pilote-essai", "avec-service", "abime"):
-    ouvre_avec(f"gio open {T}/{f}.deb"); time.sleep(8); vm.capture(f"a-{f}")
-
-
 CHOIX, BLEU, ROUGE = (230, 238, 254), (27, 102, 245), (224, 27, 36)  # « Installer » dans la page, puis les boutons des questions
 
 
@@ -137,6 +130,13 @@ def clique(couleur, sinon=("tab", "ret")):
     for t in sinon:
         vm.touches(t); time.sleep(.3)
     return False
+
+
+# 1. Reconnaitre ce qui ne peut pas marcher, avant d'installer quoi que ce soit.
+CODE = "import sys,glob;sys.path.insert(0,'/usr/share/teraoctet/applis');import externe\nfor f in sorted(glob.glob(sys.argv[1]+'/*')):\n  try: r=externe.examine(f);print(f.split('/')[-1],r['refus'] or 'bon',r['service'],r['nom'],len(r['image']))\n  except externe.Souci as e:print(f.split('/')[-1],'SOUCI',e.args[0])"
+exige("examen", vm.user(f"python3 -c \"{CODE}\" {T}"), "pilote-essai.deb pilote", "sans-fenetre.deb sans-appli", "autre-puce.deb SOUCI processeur", "avec-service.deb bon True", "essai-zone.deb bon False Essai de la zone", "abime.deb SOUCI format", "abime.AppImage SOUCI format")
+for f in ("pilote-essai", "avec-service", "abime"):
+    ouvre_avec(f"gio open {T}/{f}.deb"); time.sleep(8); vm.capture(f"a-{f}")
 
 
 def installe(fichier, cle, nom, minutes=8):
