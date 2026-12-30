@@ -225,6 +225,7 @@ impl Bureau {
                 let clavier = self.seat.get_keyboard().unwrap();
                 let (seul, appui) = (self.session.is_some(), event.state() == KeyState::Pressed);
                 let (mut panneau, mut lache) = (false, false);
+                self.frappe_cesse(event.key_code(), appui);
                 let raccourci = clavier.input(self, event.key_code(), event.state(), serial, event.time_msec(), |bureau, touches, touche| {
                     let sym = touche.modified_sym().raw();
                     // Super, pressée puis relâchée seule : toutes les applis. L'appli la voit passer aussi, sinon elle la croirait encore enfoncée.
@@ -295,7 +296,7 @@ impl Bureau {
                     }
                     Some(Raccourci::Quitte) => self.loop_signal.stop(),
                     Some(Raccourci::Verrouille) => self.ferme_a_cle(false),
-                    Some(Raccourci::Tape(sym, tenue)) => self.tiroir_tape(sym, tenue),
+                    Some(Raccourci::Tape(sym, tenue)) => self.frappe(event.key_code(), sym, tenue),
                     Some(Raccourci::Menu(sym)) => self.menus_tape(sym),
                     Some(Raccourci::Fenetres(sym)) => self.recents_tape(sym),
                     Some(Raccourci::Loupe(cran)) => {

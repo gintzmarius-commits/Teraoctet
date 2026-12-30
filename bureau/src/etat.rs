@@ -15,6 +15,7 @@ use smithay::{
     input::{keyboard::XkbConfig, pointer::{CursorImageStatus, CursorImageSurfaceData}, Seat, SeatState},
     reexports::{
         calloop::{generic::Generic, EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken},
+        input::Device,
         wayland_protocols::xdg::shell::server::xdg_toplevel::State,
         wayland_server::{
             backend::{ClientData, ClientId, DisconnectReason},
@@ -50,6 +51,7 @@ use crate::{
     dock::{c, Dock, APPLIS, CORBEILLE, FUITE},
     doigt::Doigt,
     ecrans::Autre,
+    frappe::Frappe,
     loupe,
     menus::Menus,
     partage::{est_le_portail, Partage},
@@ -242,6 +244,9 @@ pub struct Bureau {
     pub langue: String,
     /// Le clavier à l'écran, les champs de texte des applis, et le sens de l'écran.
     pub clavier: Clavier,
+    pub frappe: Frappe,
+    /// Les souris, les pavés tactiles, et tout ce qui est branché.
+    pub appareils: Vec<Device>,
     pub champs: Champs,
     pub tourne: Tourne,
     /// Ce que dit logind : la veille, le verrouillage. Seulement seul à l'écran.
@@ -336,6 +341,8 @@ impl Bureau {
             dispo: String::new(),
             langue: dispo,
             clavier: Clavier::new(),
+            frappe: Frappe::new(),
+            appareils: Vec::new(),
             champs,
             tourne: Tourne::new(),
             systeme: None,

@@ -264,6 +264,14 @@ exige("repos, toutes les fenetres", vm.sh(REPOS, 60), "CPU-REPOS"); vm.touches("
 i = Image.open(SORTIE / "j7-fini.png").convert("RGB"); vert = next(((x, y) for y in range(40, 980, 2) for x in range(100, 1800, 2) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), (40, 201, 64))) < 6), (0, 0)); note("le bouton vert", str(vert))
 vm.clic(vert[0] + 3, vert[1] + 3); time.sleep(2.5); vm.souris(300, 600); time.sleep(.5); vm.capture("j8-agrandie"); exige("agrandie, la barre devient blanche", f"barre {min(point('j8-agrandie', 600, 5)) > 235}", "barre True")
 vm.sh("pkill -f gnome-text-edito[r]; pkill -x kgx"); time.sleep(3); vm.capture("j9-vide"); exige("plus rien d'agrandi, elle redevient transparente", f"barre {min(point('j9-vide', 600, 5)) > 235}", "barre False")
+# Le pave tactile, un faux : toucher pour cliquer, trois doigts pour voir les fenetres. Puis une souris de gaucher.
+pave = lambda ordre: (vm.sh(f"echo {ordre} > /tmp/pave"), time.sleep(2)); pose("/tmp/pave.py", open("tests/pave.py").read()); vm.user("gsettings set org.gnome.desktop.peripherals.touchpad tap-to-click true")
+note("le pave tactile", vm.sh("systemd-run -q -u pave python3 /tmp/pave.py; sleep 5; journalctl -u pave --no-pager -o cat | tail -5") + vm.user("gsettings list-recursively org.gnome.desktop.peripherals.touchpad"))
+vm.souris(26, 17); pave("touche"); exige("toucher le pave clique", menu_blanc("w2-touche", 226, 100), "menu True"); vm.touches("esc"); time.sleep(1)
+clic("console"); time.sleep(8); vm.souris(300, 600); pave("doigts 3 0 -35"); exige("trois doigts vers le haut montrent les fenetres", sombre("w3-haut"), "voile True")
+pave("doigts 3 0 35"); exige("vers le bas, elles reviennent", sombre("w3-bas"), "voile False"); note("le pave a dit", vm.sh("systemctl stop pave; journalctl -u pave --no-pager -o cat | tail -5; pkill -x kgx"))
+vm.user("gsettings set org.gnome.desktop.peripherals.mouse left-handed true"); time.sleep(3); vm.clic(300, 600); time.sleep(1); exige("une souris de gaucher", menu_blanc("w4-gaucher", 300 + 222, 660), "menu True")
+vm.user("gsettings set org.gnome.desktop.peripherals.mouse left-handed false"); time.sleep(3); vm.touches("esc"); time.sleep(1)
 # Le fond d'ecran, le dock et les mouvements, choisis dans Parametres.
 tera = lambda cle, v: (vm.user(f"gsettings set org.teraoctet {cle} {v}"), time.sleep(2))
 FOND = "gsettings set org.gnome.desktop.background picture-uri file:///usr/share/backgrounds/teraoctet/"
@@ -374,6 +382,11 @@ exige("bon mot de passe", fenetre("e4-ouvert"), "fenetre True")
 vm.touches("meta_l", "l"); time.sleep(1); exige("Super+L", fenetre("e5-super-l"), "fenetre False")
 vm.clic(500, 500); time.sleep(1); vm.capture("e5-champ"); vm.touches("esc"); time.sleep(1); vm.capture("e5-repos")
 vm.sh("loginctl unlock-sessions"); time.sleep(1.5); exige("logind deverrouille", fenetre("e6-logind"), "fenetre True")
+# Un accent compose dans le mot de passe, et la touche Effacer gardee enfoncee. En francais, « ^ » est a droite du P.
+vm.sh("printf 'user:for\\303\\252t\\n' | chpasswd"); vm.touches("meta_l", "l"); time.sleep(1); vm.ecrit("lune"); vm.ecrit("lune"); vm.ecrit("lune")
+effacer = lambda bas: vm.qmp("input-send-event", events=[{"type": "key", "data": {"down": bas, "key": {"type": "qcode", "data": "backspace"}}}])
+effacer(True); time.sleep(2); effacer(False); vm.capture("e6-efface"); vm.ecrit("for"); vm.touches("bracket_left"); vm.touches("e"); vm.touches("t"); vm.touches("ret"); time.sleep(3)
+exige("un accent dans le mot de passe, et Effacer se repete", fenetre("e6-accent"), "fenetre True"); vm.sh("echo user:soleil | chpasswd; loginctl unlock-sessions"); time.sleep(1.5)
 exige("la veille attend l'ecran", vm.sh("systemd-inhibit --list --no-pager"), "Teraoctet")
 vm.user("gsettings set org.gnome.desktop.screensaver lock-enabled true")
 vm.sh("busctl emit /org/freedesktop/login1 org.freedesktop.login1.Manager PrepareForSleep b true"); time.sleep(1)

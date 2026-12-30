@@ -214,12 +214,13 @@ impl Bureau {
             InputEvent::Keyboard { event } => {
                 let clavier = self.seat.get_keyboard().unwrap();
                 let appui = event.state() == KeyState::Pressed;
+                self.frappe_cesse(event.key_code(), appui);
                 // Tout s'arrête ici, même les touches relâchées : les applis ne voient rien.
                 let touche = clavier.input(self, event.key_code(), event.state(), SERIAL_COUNTER.next_serial(), event.time_msec(), |_, tenues, touche| {
                     FilterResult::Intercept((touche.modified_sym(), tenues.ctrl || tenues.alt || tenues.logo))
                 });
                 if let Some((sym, tenue)) = touche.filter(|_| appui) {
-                    self.verrou_touche(sym, tenue);
+                    self.frappe(event.key_code(), sym, tenue);
                 }
             }
             InputEvent::PointerMotion { event } => bouge(self, souris.current_location() + event.delta(), event.time_msec()),

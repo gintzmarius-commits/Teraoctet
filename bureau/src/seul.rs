@@ -452,19 +452,14 @@ pub fn lance() -> Result<(), Erreur> {
     // Les claviers, les charnières qui disent « replié » et les écrans tactiles branchés.
     let vus = Rc::new(Cell::new([0i32; 3]));
     let capot = machine.clone();
-    poignee.insert_source(LibinputInputBackend::new(entrees.clone()), move |mut evenement, _, bureau| {
+    poignee.insert_source(LibinputInputBackend::new(entrees.clone()), move |evenement, _, bureau| {
         if let InputEvent::SwitchToggle { event } = &evenement {
             if matches!(event.switch(), Some(Switch::Lid)) {
                 capot.borrow_mut().capot = event.state() == SwitchState::On;
                 revoit_bientot(&capot, bureau);
             }
         }
-        if let InputEvent::DeviceAdded { device } = &mut evenement {
-            // Pavé tactile : toucher pour cliquer, et la page suit les doigts.
-            if device.config_tap_finger_count() > 0 {
-                let _ = device.config_tap_set_enabled(true);
-                let _ = device.config_scroll_set_natural_scroll_enabled(true);
-            }
+        if let InputEvent::DeviceAdded { device } = &evenement {
             if device.has_capability(DeviceCapability::Touch) && bureau.seat.get_touch().is_none() {
                 bureau.seat.add_touch();
             }
@@ -476,6 +471,7 @@ pub fn lance() -> Result<(), Erreur> {
             _ => (None, 0),
         };
         if let Some(d) = compte {
+            bureau.appareil(d.clone(), n > 0);
             let mut v = vus.get();
             // La lettre A : un bouton de volume n'est pas un clavier.
             v[0] += n * (d.has_capability(DeviceCapability::Keyboard) && d.keyboard_has_key(30) == Ok(true)) as i32;

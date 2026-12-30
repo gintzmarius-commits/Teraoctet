@@ -27,6 +27,7 @@ use crate::{
     etat::Bureau,
     loupe::curseur,
     notifs::{icone, tient, Notifs},
+    pointeurs::Pointeurs,
     repos::{dans, nombre, Delais, MARCHE},
 };
 
@@ -121,6 +122,7 @@ struct Valeurs {
     /// Combien de fois la loupe grossit, si elle est allumée, et la taille de la flèche.
     loupe: (bool, f64),
     fleche: f64,
+    pointeurs: Pointeurs,
     /// Ce que fait le bouton du PC : « suspend », « interactive » ou « nothing ».
     bouton: String,
 }
@@ -243,6 +245,8 @@ impl Valeurs {
         let loupe = dit("gsettings", &["get", "org.gnome.desktop.a11y.applications", "screen-magnifier-enabled"]).trim() == "true";
         self.loupe = (loupe, dit("gsettings", &["get", "org.gnome.desktop.a11y.magnifier", "mag-factor"]).trim().parse().unwrap_or(2.0_f64).clamp(1.0, 10.0));
         self.fleche = curseur(nombre(&dit("gsettings", &["get", "org.gnome.desktop.interface", "cursor-size"])));
+        let [souris, pave] = ["mouse", "touchpad"].map(|quoi| dit("gsettings", &["list-recursively", &format!("org.gnome.desktop.peripherals.{quoi}")]));
+        self.pointeurs = Pointeurs::lis(&souris, &pave);
         let energie = dit("gsettings", &["list-recursively", "org.gnome.settings-daemon.plugins.power"]);
         let ecran = dit("gsettings", &["list-recursively", "org.gnome.desktop.screensaver"]);
         let veille = |quand: &str| if dans(&energie, &format!("sleep-inactive-{quand}-type")) == "'suspend'" { nombre(dans(&energie, &format!("sleep-inactive-{quand}-timeout"))) } else { 0 };
@@ -509,6 +513,7 @@ impl Rapides {
                     if bureau.rapides.recois(v) {
                         bureau.suit_le_capteur();
                         bureau.loupe_suit();
+                        bureau.accorde();
                         if bureau.rapides.v.delais != delais {
                             bureau.surveille();
                         }
@@ -560,6 +565,10 @@ impl Rapides {
             soleil: None,
             son: None,
         }
+    }
+
+    pub fn pointeurs(&self) -> Pointeurs {
+        self.v.pointeurs
     }
 
     /// Combien de fois l'écran est grossi.
