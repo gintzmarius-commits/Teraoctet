@@ -938,9 +938,8 @@ impl Bureau {
     pub fn posee(&self, r: &mut GlesRenderer, p: &Pinceau, f: &Fen, cadre: Rectangle<f64, Logical>, m: &mut Vec<Morceau>) {
         self.contenu(r, p, f, cadre, 1.0, m);
         if f.nue() {
-            // Rien que l'ombre : une appli .arc a des coins ronds, et du blanc dessous les remplirait.
-            let rayon = if f.arc.is_some() { RAYON as f32 } else { 2.0 };
-            m.push(p.tuile(cadre, &Tuile { haut: [0.0; 4], bas: [0.0; 4], rayon, marge: 38.0, ombre: 0.24, lisere: 0.0 }, 1.0));
+            // Rien que l'ombre : ses coins sont peut-être ronds, et du blanc dessous les remplirait.
+            m.push(p.tuile(cadre, &Tuile { haut: [0.0; 4], bas: [0.0; 4], rayon: RAYON as f32, marge: 38.0, ombre: 0.24, lisere: 0.0 }, 1.0));
         }
     }
 

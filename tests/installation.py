@@ -8,6 +8,7 @@ DISQUE = "/tmp/disque.qcow2"
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", DISQUE, "30G"], check=True)
 vm = VM("installation", disque=DISQUE)
 vm.pret(); time.sleep(25)
+DY = -44 if vm.neuf else 0  # notre bureau centre les fenetres entre la barre et le dock
 
 
 def ecrire(texte):  # lettres placees au meme endroit en AZERTY et en QWERTY
@@ -18,10 +19,10 @@ def ecrire(texte):  # lettres placees au meme endroit en AZERTY et en QWERTY
 vm.clic(1147, 1024); time.sleep(20); vm.capture("30-bienvenue")
 for nom in ("31-emplacement", "32-clavier", "33-partitions"):
     vm.touches("alt", "s"); time.sleep(6); vm.capture(nom)
-vm.clic(700, 415); time.sleep(4); vm.capture("34-effacer")
+vm.clic(700, 415 + DY); time.sleep(4); vm.capture("34-effacer")
 vm.touches("alt", "s"); time.sleep(5); vm.capture("35-utilisateur")
 for y, t in ((386, "teo"), (455, "tresordunord"), (523, "tresordunord")):  # mot de passe de la VM d'essai
-    vm.clic(960, y); time.sleep(0.5); ecrire(t)
+    vm.clic(960, y + DY); time.sleep(0.5); ecrire(t)
 time.sleep(3); vm.capture("36-utilisateur-rempli")
 vm.touches("alt", "s"); time.sleep(5); vm.capture("37-resume")
 vm.touches("alt", "s"); time.sleep(4); vm.capture("38-confirmation")
