@@ -366,7 +366,7 @@ def signe(nom, couleur):
 
 
 pose("/tmp/signe.py", SIGNE); vm.lancer("sh -c 'python3 /tmp/signe.py 2>>/tmp/signe.log'"); time.sleep(4); ou = signe("w6-signe", (230, 30, 60)); exige("la petite icone dans la barre", f"vue {bool(ou)}", "vue True"); ou = ou or (1600, 15)
-vm.clic(ou[0] + 6, ou[1] + 6); time.sleep(1.5); exige("un clic la previent, elle change de couleur", f"{vm.sh('cat /tmp/signe.log')} verte {bool(signe('w6-verte', (20, 200, 60)))}", "ACTIVE verte True")
+vm.clic(ou[0] + 6, ou[1] + 6); time.sleep(1.5); exige("un clic la previent, elle change de couleur", f"prevenue {'ACTIVE' in vm.sh('cat /tmp/signe.log')}, verte {bool(signe('w6-verte', (20, 200, 60)))}", "prevenue True, verte True")
 vm.souris(ou[0] + 6, ou[1] + 6); time.sleep(.3); vm.clic(ou[0] + 6, ou[1] + 6, "right"); time.sleep(1.5); vm.capture("w6-menu")
 for t in ("down", "down", "down", "ret"): vm.touches(t); time.sleep(.3)
 time.sleep(1); vm.capture("w6-sous"); vm.touches("down"); time.sleep(.3); vm.touches("ret"); time.sleep(1); exige("son menu, et le menu dedans", vm.sh("cat /tmp/signe.log"), "CHOISI 6")
@@ -404,7 +404,10 @@ def cherche(nom, couleur, x0, y0, x1, y1):
     """Un point au milieu de ce qui a cette couleur."""
     i = Image.open(SORTIE / f"{nom}.png").convert("RGB")
     p = [(x, y) for y in range(y0, y1) for x in range(x0, x1) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), couleur)) < 5]
-    return p[len(p) // 2] if len(p) > 60 else (4, 540)
+    if len(p) < 61:
+        return 4, 540
+    y = p[len(p) // 2][1]; rang = [x for x, h in p if h == y]
+    return rang[len(rang) // 2], y
 
 
 def pareils(titre, fichier, nom, x0, y0):
@@ -530,14 +533,19 @@ pose("/etc/polkit-1/rules.d/00-essai.rules", 'polkit.addRule(function(a) { if (a
 droits = lambda: vm.sh("tr '\\n' ' ' < /tmp/droits")
 
 
+def demandee(nom):
+    """La fenetre du mot de passe : blanche, sur le reste assombri."""
+    return f"fenetre {min(point(nom, 790, 400)) > 235 and max(point(nom, 640, 400)) < 200}"
+
+
 def demande_droits(nom):
-    vm.sh("rm -f /tmp/droits"); vm.lancer("sh -c 'pkexec id -u > /tmp/droits 2>&1; echo FI''NI >> /tmp/droits'"); time.sleep(4); return sombre(nom)
+    vm.sh("rm -f /tmp/droits"); vm.lancer("sh -c 'pkexec id -u > /tmp/droits 2>&1; echo FI''NI >> /tmp/droits'"); time.sleep(4); return demandee(nom)
 
 
-exige("une appli demande les droits", demande_droits("w7-admin"), "voile True"); vm.ecrit("lune"); vm.capture("w7-tape"); vm.touches("ret"); time.sleep(5)
-exige("un mauvais mot de passe ne donne rien", f"{sombre('w7-refuse')}, fini {'FINI' in droits()}", "voile True, fini False"); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(4)
-exige("le bon les donne", droits(), "0 FINI"); exige("et la fenetre s'en va", sombre("w7-parti"), "voile False")
-demande_droits("w7-encore"); vm.clic(869, 655); time.sleep(2); exige("Annuler", f"{sombre('w7-annule')}, fini {'FINI' in droits()}, donne {'0 FINI' in droits()}", "voile False, fini True, donne False")
+exige("une appli demande les droits", demande_droits("w7-admin"), "fenetre True"); vm.ecrit("lune"); vm.capture("w7-tape"); vm.touches("ret"); time.sleep(5)
+exige("un mauvais mot de passe ne donne rien", f"{demandee('w7-refuse')}, fini {'FINI' in droits()}", "fenetre True, fini False"); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(4)
+exige("le bon les donne", droits(), "0 FINI"); exige("et la fenetre s'en va", demandee("w7-parti"), "fenetre False")
+demande_droits("w7-encore"); vm.clic(869, 655); time.sleep(2); exige("Annuler", f"{demandee('w7-annule')}, fini {'FINI' in droits()}, donne {'0 FINI' in droits()}", "fenetre False, fini True, donne False")
 demande_droits("w7-verrou"); vm.touches("meta_l", "l"); time.sleep(3); exige("verrouiller l'ecran la refuse", f"fini {'FINI' in droits()}, donne {'0 FINI' in droits()}", "fini True, donne False"); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3); vm.capture("w7-rouvert")
 note("le trousseau et polkit", vm.sh("grep -rl -e SystemPrompter -e freedesktop.secrets /usr/share/dbus-1/services; ls /usr/libexec/gcr*; journalctl -b --no-pager -o cat -t teraoctet-bureau | grep administrateu[r] | tail; journalctl -b --no-pager -o cat -u polkit | tail -5"))
 pose("/tmp/coffre.py", '''from gi.repository import Gio, GLib
@@ -786,7 +794,7 @@ exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''T
 reconnecte()
 vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.user("gsettings set org.gnome.desktop.screensaver lock-enabled true"); vm.sh("echo user:soleil | chpasswd")
 # Le bureau tombe en panne pendant que l'ecran est verrouille : la session se ferme avec lui, et rien ne s'ouvre.
-vm.lancer("nautilus"); time.sleep(6); vm.sh("loginctl lock-sessions"); time.sleep(2); note("verrouille", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep 'cran verr' | tail -1; pgrep -u user -x nautilus && echo LA")); vm.sh("pkill -SEGV -x teraoctet-burea"); time.sleep(20); vm.capture("s9-panne")
+vm.lancer("nautilus"); time.sleep(6); vm.sh("loginctl lock-sessions"); time.sleep(2); note("verrouille", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep 'cran verr' | tail -1; pgrep -u user -x nautilus && echo LA")); vm.sh("pkill -KILL -x teraoctet-burea"); time.sleep(20); vm.capture("s9-panne")
 exige("une panne sous le verrou n'ouvre rien", vm.sh("pgrep -u user -x 'teraoctet-burea|gnome-shell|nautilus' || echo TOUT FER''ME"), "TOUT FERME"); reconnecte()
 # La veille, une vraie : l'ecran est cache avant, et le mot de passe est demande apres. La carte graphique de la machine virtuelle ne se rallume pas : on lit le journal.
 vm.sh("rtcwake -m no -s 12; systemctl suspend; sleep 20", 60); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3)

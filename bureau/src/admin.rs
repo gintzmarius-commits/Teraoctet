@@ -70,6 +70,14 @@ impl Admin {
     }
 }
 
+/// polkit n'a pas de traduction française pour cette phrase-là.
+pub fn en_francais(phrase: String) -> String {
+    match phrase.strip_prefix("Authentication is needed to run `").and_then(|p| p.strip_suffix("' as the super user")) {
+        Some(commande) => format!("Un programme veut lancer « {commande} » avec tous les droits."),
+        None => phrase,
+    }
+}
+
 /// Soi-même si on a le droit, sinon le premier qui l'a : son nom de compte, et celui qu'on montre.
 fn compte(comptes: &[u32]) -> Option<(String, String)> {
     // SAFETY : la fiche rendue par getpwuid est copiée tout de suite.
@@ -348,6 +356,12 @@ mod essais {
             assert!(p.iter().all(|(_, z)| cadre(0.0, 0.0, LARGE, haut).contains_rect(*z)));
             assert!(p[0].1.loc.y > 134.0 + 20.0 * (lignes - 1.0) && p[1].1.loc.y > p[0].1.loc.y + 70.0 && !p[1].1.overlaps(p[2].1));
         }
+    }
+
+    #[test]
+    fn la_phrase_de_polkit_est_en_francais() {
+        assert_eq!(en_francais("Authentication is needed to run `/usr/bin/id -u' as the super user".into()), "Un programme veut lancer « /usr/bin/id -u » avec tous les droits.");
+        assert_eq!(en_francais("Monter la clé".into()), "Monter la clé");
     }
 
     #[test]

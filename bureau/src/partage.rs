@@ -325,7 +325,7 @@ impl Bureau {
         if mots == p.mots && (p.dessin.is_some() || mots.is_empty()) {
             return;
         }
-        p.larges = mots.iter().map(|(_, m)| largeur(&pinceau.options, m, 13, 600).ceil() + 38.0).collect();
+        p.larges = mots.iter().map(|(_, m)| largeur(&pinceau.options, &m.replace(|c: char| c.is_ascii_digit(), "0"), 13, 600).ceil() + 38.0).collect();
         let (mut x, mut s) = (0.0, String::new());
         for ((film, m), l) in mots.iter().zip(&p.larges) {
             let fond = hex(if *film { ROUGE } else { BLEU });

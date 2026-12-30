@@ -604,7 +604,7 @@ unsafe fn question(m: *mut c_void) -> Result<Question, c_int> {
         bien(sd_bus_message_exit_container(m))?;
     }
     bien(sd_bus_message_exit_container(m))?;
-    Ok(Question { m: sd_bus_message_ref(m), jeton: mots(jeton, 1000), pourquoi: mots(pourquoi, 600), comptes })
+    Ok(Question { m: sd_bus_message_ref(m), jeton: mots(jeton, 1000), pourquoi: crate::admin::en_francais(mots(pourquoi, 600)), comptes })
 }
 
 /// polkit nous parle. Le bus du système ne laisse personne d'autre que lui le faire.
