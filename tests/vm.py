@@ -6,7 +6,8 @@ SORTIE.mkdir(parents=True, exist_ok=True)
 L, H = 1920, 1080
 # « neuf » : l'essai se fait sur le bureau de Teraoctet, celui par defaut. Sinon sur GNOME, garde en secours.
 NEUF = "neuf" in sys.argv
-BASE = "boot=live components quiet splash noeject hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris systemd.debug_shell=ttyS0"
+BASE = "boot=live components quiet splash noeject hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris systemd.debug_shell=ttyS0 usbcore.autosuspend=-1"
+# usbcore.autosuspend : sans lui, la souris USB de QEMU s'endort, et parfois ne se reveille plus.
 
 
 TACTILE = ["-device", "virtio-multitouch-pci"]
