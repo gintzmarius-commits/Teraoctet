@@ -1,0 +1,12 @@
+# Le mode de secours de la cle USB (build.sh) ouvre GNOME, qui sait se passer de la carte graphique.
+[Unit]
+Description=Mode de secours : le bureau GNOME
+ConditionKernelCommandLine=teraoctet.gnome
+Before=accounts-daemon.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'mkdir -p /run/accountsservice/user-templates && cd /run/accountsservice/user-templates && sed "s/^Session=.*/Session=gnome/" /etc/accountsservice/user-templates/standard | tee standard > administrator'
+
+[Install]
+WantedBy=graphical.target

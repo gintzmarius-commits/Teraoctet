@@ -1,0 +1,7 @@
+nom = "Horloge"
+identifiant = "org.teraoctet.Horloge"
+version = "1.0"
+teraoctet-minimum = "5.0"
+programme = "horloge"
+resume = "L'heure, les alarmes, un minuteur et un chronomètre"
+permissions = ["alarmes"]

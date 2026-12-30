@@ -103,6 +103,8 @@ pub struct Annonce {
     pub urgente: bool,
     /// À ne pas garder dans la liste.
     pub passagere: bool,
+    /// Une alarme qui sonne (arc/src/reveils.rs).
+    pub reveil: bool,
 }
 
 impl Annonce {
@@ -196,6 +198,11 @@ unsafe fn annonce(m: *mut c_void) -> Result<Annonce, c_int> {
                 let mut b: c_int = 0;
                 ok(sd_bus_message_read(m, c"v".as_ptr(), c"b".as_ptr(), &mut b as *mut c_int))?;
                 a.passagere = b != 0;
+            }
+            ("x-teraoctet-reveil", "b") => {
+                let mut b: c_int = 0;
+                ok(sd_bus_message_read(m, c"v".as_ptr(), c"b".as_ptr(), &mut b as *mut c_int))?;
+                a.reveil = b != 0;
             }
             _ => {
                 ok(sd_bus_message_skip(m, c"v".as_ptr()))?;

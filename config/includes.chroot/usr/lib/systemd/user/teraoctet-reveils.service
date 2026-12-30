@@ -1,0 +1,11 @@
+# Fait sonner les alarmes arrivees a l'heure et prevoit la suivante, puis s'arrete : rien ne tourne en attendant (arc/src/reveils.rs).
+[Unit]
+Description=Alarmes des applis
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/arc reveils
+
+[Install]
+WantedBy=graphical-session.target

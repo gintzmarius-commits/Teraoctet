@@ -21,14 +21,17 @@ use smithay::{
 
 use crate::{
     anim::{lisse, Ressort, ACCUEIL, OUVRE, UI},
-    bus::Nouvelle,
+    bus::{Annonce, Nouvelle},
     dessin::{xml, Dessin, Morceau, Pinceau, Tuile},
     etat::Bureau,
+    notifs::tient,
     pam,
     reglages::{cadre, monte_seul, trait_, verrou_en_veille, verrou_permis, Cadre},
 };
 
 const CHAMP: (f64, f64) = (300.0, 48.0);
+/// Une alarme qui sonne : son panneau sous l'heure, avec ses deux boutons.
+const REVEIL: (f64, f64) = (340.0, 124.0);
 const JOURS: [&str; 7] = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 const MOIS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
@@ -55,6 +58,16 @@ pub struct Verrou {
     appui: Option<Point<f64, Logical>>,
     horloge: Option<Dessin>,
     champ: Option<Dessin>,
+    /// Avec le numéro de l'alarme qu'il montre.
+    reveil: Option<(u32, Dessin)>,
+}
+
+fn zone_reveil(ecran: Size<i32, Logical>) -> Cadre {
+    cadre(((ecran.w as f64 - REVEIL.0) / 2.0).round(), (ecran.h as f64 * 0.15 + 218.0).round(), REVEIL.0, REVEIL.1)
+}
+
+fn bouton_reveil(i: usize) -> Cadre {
+    cadre(16.0 + 158.0 * i as f64, 68.0, 150.0, 40.0)
 }
 
 fn jour(t: &libc::tm) -> String {
@@ -78,7 +91,23 @@ impl Verrou {
         cadre((ecran.w as f64 - CHAMP.0) / 2.0, (ecran.h as f64 * 0.64).min(clavier - 110.0).round(), CHAMP.0, CHAMP.1)
     }
 
-    fn dessine(&mut self, p: &Pinceau, r: &mut GlesRenderer, t: &libc::tm) {
+    fn dessine(&mut self, p: &Pinceau, r: &mut GlesRenderer, t: &libc::tm, reveil: Option<&Annonce>) {
+        if reveil.map(|a| a.id) != self.reveil.as_ref().map(|(n, _)| *n) {
+            self.reveil = reveil.and_then(|a| {
+                let (l, h) = REVEIL;
+                let mut s = format!(
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}"><rect width="{l}" height="{h}" rx="24" fill="#fff"/><g text-anchor="middle"><text x="{x}" y="31" font-size="17" font-weight="600" fill="#10182a">{}</text><text x="{x}" y="53" font-size="14" fill="#566178">{}</text>"##,
+                    xml(&tient(&p.options, &a.titre, 17, 600, l - 32.0)),
+                    xml(&tient(&p.options, &a.corps, 14, 400, l - 32.0)),
+                    x = l / 2.0,
+                );
+                for (i, (_, mots)) in a.actions.iter().take(2).enumerate() {
+                    let (z, fond, encre) = (bouton_reveil(i), ["#1b66f5", "#e7ebf3"][i], ["#fff", "#10182a"][i]);
+                    let _ = write!(s, r#"<rect x="{}" y="{}" width="{}" height="{}" rx="20" fill="{fond}"/><text x="{}" y="{}" font-size="15" font-weight="600" fill="{encre}">{}</text>"#, z.loc.x, z.loc.y, z.size.w, z.size.h, z.loc.x + z.size.w / 2.0, z.loc.y + 25.0, xml(mots));
+                }
+                Some((a.id, p.svg(r, (s + "</g></svg>").as_bytes(), (l as u32, h as u32))?))
+            });
+        }
         if self.horloge.is_none() {
             let svg = format!(
                 r##"<svg xmlns="http://www.w3.org/2000/svg" width="560" height="210"><g fill="#fff" text-anchor="middle"><text x="280" y="26" font-size="23" font-weight="600">{}</text><text x="280" y="164" font-size="144" font-weight="600">{:02}:{:02}</text></g></svg>"##,
@@ -137,7 +166,7 @@ impl Bureau {
         if tout_de_suite {
             vue = Ressort::new(1.0);
         }
-        self.verrou = Some(Verrou { numero: self.numero_verrou, etat: Etat::Repos, mots: String::new(), message: String::new(), vue, demande: Ressort::new(0.0), secoue: Ressort::new(0.0), appui: None, horloge: None, champ: None });
+        self.verrou = Some(Verrou { numero: self.numero_verrou, etat: Etat::Repos, mots: String::new(), message: String::new(), vue, demande: Ressort::new(0.0), secoue: Ressort::new(0.0), appui: None, horloge: None, champ: None, reveil: None });
         println!("écran verrouillé");
         // Les applis lâchent tout ce qu'elles tenaient.
         self.stylet_lache(0);
@@ -294,6 +323,10 @@ impl Bureau {
             return;
         }
         let repos = self.verrou.as_ref().is_some_and(|v| v.etat == Etat::Repos);
+        // Les yeux fermés, une grande touche suffit.
+        if repos && matches!(brut, keysyms::KEY_Return | keysyms::KEY_KP_Enter | keysyms::KEY_Escape | keysyms::KEY_space) && self.reveil_repond(0) {
+            return;
+        }
         if repos && brut != keysyms::KEY_Escape {
             self.demande();
         }
@@ -320,12 +353,23 @@ impl Bureau {
         }
     }
 
+    /// Le premier bouton de l'alarme l'arrête, le second la repousse.
+    fn reveil_repond(&mut self, i: usize) -> bool {
+        let Some((id, cle)) = self.rapides.notifs.reveil().and_then(|a| Some((a.id, a.actions.get(i)?.0.clone()))) else { return false };
+        self.repond(id, &cle);
+        true
+    }
+
     /// Un clic, un doigt posé ou glissé vers le haut : tout fait venir le champ. Sur la flèche : on vérifie.
     fn verrou_leve(&mut self) {
         let (ecran, clavier) = (self.ecran, self.clavier_haut());
         let Some((pos, v)) = self.verrou.as_mut().and_then(|v| Some((v.appui.take()?, v))) else { return };
-        let z = v.zone(ecran, clavier);
-        if v.etat == Etat::Repos {
+        let (z, r) = (v.zone(ecran, clavier), zone_reveil(ecran));
+        if v.etat == Etat::Repos && v.reveil.is_some() && r.contains(pos) {
+            if let Some(i) = (0..2).find(|&i| bouton_reveil(i).contains(pos - r.loc)) {
+                self.reveil_repond(i);
+            }
+        } else if v.etat == Etat::Repos {
             self.demande();
         } else if z.contains(pos) && pos.x > z.loc.x + z.size.w - 48.0 {
             self.verifie();
@@ -395,7 +439,7 @@ impl Bureau {
 
     pub fn verrou_prepare(&mut self, p: &Pinceau, r: &mut GlesRenderer, t: &libc::tm) {
         if let Some(v) = &mut self.verrou {
-            v.dessine(p, r, t);
+            v.dessine(p, r, t, self.rapides.notifs.reveil());
         }
     }
 
@@ -408,6 +452,10 @@ impl Bureau {
         let milieu = self.ecran.w as f64 / 2.0;
         if let Some(h) = &v.horloge {
             m.push(p.image(h, (milieu - h.taille.w / 2.0, self.ecran.h as f64 * 0.15 + monte).into(), h.taille, alpha));
+        }
+        if let Some((_, r)) = v.reveil.as_ref().filter(|_| demande < 0.996) {
+            let z = zone_reveil(self.ecran);
+            m.push(p.image(r, (z.loc.x, z.loc.y + monte).into(), r.taille, alpha * (1.0 - demande)));
         }
         if let Some(c) = v.champ.as_ref().filter(|_| demande > 0.004) {
             let mut z = v.zone(self.ecran, self.clavier_haut());

@@ -12,3 +12,10 @@ bureau/target/
 config/includes.chroot/usr/bin/teraoctet-bureau
 config/includes.chroot/usr/libexec/xwayland-satellite
 config/includes.chroot/usr/share/doc/teraoctet/
+
+# Les applis .arc du systeme (outils/applis.sh)
+applis/target/
+applis/softbuffer/
+sortie/
+config/includes.chroot/usr/share/teraoctet/arc/applis/
+config/includes.chroot/usr/share/applications/org.teraoctet.Horloge.desktop

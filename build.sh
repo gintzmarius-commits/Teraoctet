@@ -10,6 +10,8 @@ chmod +x config/hooks/normal/*.hook.chroot
 sh outils/ramene.sh
 sh outils/arc.sh
 sh outils/bureau.sh
+# Les applis .arc viennent d'un autre conteneur (.github/workflows/build-iso.yml) : Slint demande un Rust plus recent.
+test -s config/includes.chroot/usr/share/teraoctet/arc/applis/org.teraoctet.Horloge/contenu/horloge
 
 lb clean --purge >/dev/null 2>&1 || true
 
@@ -29,7 +31,7 @@ lb config \
   --chroot-squashfs-compression-type zstd \
   --chroot-squashfs-compression-level 19 \
   --bootappend-live "boot=live components quiet splash loglevel=3 vt.global_cursor_default=0 noeject $O" \
-  --bootappend-live-failsafe "boot=live components nomodeset vga=791 noeject $O"
+  --bootappend-live-failsafe "boot=live components nomodeset vga=791 noeject teraoctet.gnome $O"
 
 # Menu de demarrage de la cle USB a notre nom.
 M=/usr/share/live/build/bootloaders

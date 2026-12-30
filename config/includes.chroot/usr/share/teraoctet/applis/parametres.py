@@ -368,7 +368,7 @@ class Fenetre(Adw.ApplicationWindow):
             rang(T("Mémoire", "Memory"), f"{mem} Go" if FR else f"{mem} GB"),
             rang("Base", f"Debian {os_.get('VERSION_ID', '13')}"),
             rang("Applications", T("Debian et Flathub", "Debian and Flathub"))),
-            self._vitesse(), *self._essai(), vertical=True)
+            self._vitesse(), *self._bureau(), vertical=True)
 
     def _vitesse(self):
         def mesure():
@@ -382,31 +382,35 @@ class Fenetre(Adw.ApplicationWindow):
         l = ligne(T("Vitesse", "Speed"), T("Trouver ce qui ralentit ce PC", "Find what slows this PC down"), b)
         return bloc(l)
 
-    def _essai(self):
-        """Le bureau de la 5.0. On n'y entre que pour une session : il rend toujours la place a GNOME en se fermant."""
-        if not os.path.exists("/usr/bin/teraoctet-bureau") or "Teraoctet" in os.environ.get("XDG_CURRENT_DESKTOP", ""):
+    def _bureau(self):
+        """Passer du bureau de Teraoctet a celui de GNOME, garde en secours, et revenir."""
+        if not os.path.exists("/usr/bin/teraoctet-bureau") or not os.path.exists("/usr/share/wayland-sessions/gnome.desktop"):
             return []
-        def entre(_d, r):
+        neuf = "Teraoctet" in os.environ.get("XDG_CURRENT_DESKTOP", "")
+
+        def change(_d, r):
             if r != "oui":
                 return
             try:
                 Gio.bus_get_sync(Gio.BusType.SYSTEM).call_sync("org.freedesktop.Accounts", f"/org/freedesktop/Accounts/User{os.getuid()}", "org.freedesktop.Accounts.User",
-                                                               "SetSession", GLib.Variant("(s)", ("teraoctet",)), None, Gio.DBusCallFlags.NONE, 10000)
+                                                               "SetSession", GLib.Variant("(s)", ("gnome" if neuf else "teraoctet",)), None, Gio.DBusCallFlags.NONE, 10000)
             except GLib.Error as e:
                 l.detail.set_label(e.message)
                 return
-            lance("gnome-session-quit", "--logout", "--no-prompt")
+            lance("pkill", "-TERM", "-u", str(os.getuid()), "-x", "teraoctet-burea") if neuf else lance("gnome-session-quit", "--logout", "--no-prompt")
+
         def demande():
-            d = Adw.AlertDialog(heading=T("Essayer le nouveau bureau ?", "Try the new desktop?"),
-                                body=T("Tes applis ouvertes vont se fermer : enregistre d'abord ton travail. Pour revenir, clique « Quitter l'essai » en haut à droite.",
-                                       "Your open apps will close: save your work first. To come back, click \"Quitter l'essai\" at the top right."))
+            d = Adw.AlertDialog(heading=T("Changer de bureau ?", "Switch desktops?"),
+                                body=T("Tes applis ouvertes vont se fermer : enregistre d'abord ton travail. Tu pourras revenir au même endroit.",
+                                       "Your open apps will close: save your work first. You can switch back from the same place."))
             d.add_response("non", T("Annuler", "Cancel"))
-            d.add_response("oui", T("Essayer", "Try"))
+            d.add_response("oui", T("Changer", "Switch"))
             d.set_response_appearance("oui", Adw.ResponseAppearance.SUGGESTED)
             d.set_default_response("oui")
-            d.connect("response", entre)
+            d.connect("response", change)
             d.present(self)
-        l = ligne(T("Nouveau bureau (essai)", "New desktop (preview)"), T("Celui de la 5.0, sans GNOME. Il est encore incomplet.", "The one from 5.0, without GNOME. It is still incomplete."), bouton(T("Essayer", "Try"), "obtenir", demande))
+        l = ligne(T("Ancien bureau", "Old desktop"), T("Celui de GNOME. Il prend plus de mémoire : garde-le pour dépanner.", "The GNOME one. It uses more memory: keep it as a backup."), bouton(T("Changer", "Switch"), "discret", demande)) if neuf else ligne(
+            T("Nouveau bureau", "New desktop"), T("Celui de Teraoctet, plus léger", "The Teraoctet one, which is lighter"), bouton(T("Changer", "Switch"), "obtenir", demande))
         return [bloc(l)]
 
 

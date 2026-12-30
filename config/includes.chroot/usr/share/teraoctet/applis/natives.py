@@ -37,4 +37,6 @@ def retire(ident):
 
 
 def lanceur(cle):
-    return os.path.join(LANCEURS, cle.removeprefix("arc:") + ".desktop")
+    nom = cle.removeprefix("arc:") + ".desktop"
+    ici = os.path.join(LANCEURS, nom)
+    return ici if os.path.exists(ici) else "/usr/share/applications/" + nom

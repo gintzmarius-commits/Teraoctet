@@ -242,9 +242,6 @@ pub struct Bureau {
     /// La flèche à deux bouts, tournée tous les huitièmes de tour, et celle qu'on voit au bord d'une fenêtre.
     pub etireurs: Vec<Dessin>,
     pub etire: Option<usize>,
-    /// « Quitter l'essai », en haut au milieu, et s'il est en train d'être cliqué.
-    pub sortie: Option<Dessin>,
-    pub sortie_appuyee: bool,
     /// Le doigt posé sur le bureau lui-même, et si le dernier geste vient d'un doigt : la flèche se cache.
     pub doigt: Option<Doigt>,
     pub au_doigt: bool,
@@ -351,8 +348,6 @@ impl Bureau {
             loupe: loupe::eteinte(),
             etireurs: Vec::new(),
             etire: None,
-            sortie: None,
-            sortie_appuyee: false,
             doigt: None,
             au_doigt: false,
             stylet: None,
@@ -889,12 +884,6 @@ impl Bureau {
             m.push(p.image(f, (0.0, 0.0).into(), self.ecran.to_f64(), 1.0));
         }
         m
-    }
-
-    /// Où est « Quitter l'essai ». Caché sous une appli en plein écran.
-    pub fn zone_sortie(&self) -> Option<Rectangle<f64, Logical>> {
-        let t = self.sortie.as_ref()?.taille;
-        (!self.en_plein_ecran()).then(|| Rectangle::new(((self.ecran.w as f64 - t.w - 24.0) / 2.0, 4.0).into(), (t.w + 24.0, 24.0).into()))
     }
 
     pub fn en_plein_ecran(&self) -> bool {

@@ -82,7 +82,7 @@ impl Bureau {
 
     /// Ce qui s'écrit dans la barre change de couleur avec elle.
     pub fn oublie_barre(&mut self) {
-        (self.barre.dessin, self.heure, self.sortie, self.clavier.bouton) = (None, None, None, None);
+        (self.barre.dessin, self.heure, self.clavier.bouton) = (None, None, None);
         self.rapides.oublie_signes();
         self.signets_oublie();
     }
@@ -104,9 +104,6 @@ impl Bureau {
 
     pub fn barre_prepare(&mut self, p: &Pinceau, r: &mut GlesRenderer) {
         let encre = self.rapides.encre_barre();
-        if self.session.is_some() && self.sortie.is_none() {
-            self.sortie = p.texte(r, "Quitter l'essai", 13, encre);
-        }
         if self.barre.dessin.is_some() {
             return;
         }
@@ -139,11 +136,6 @@ impl Bureau {
         let [t, fenetres] = b;
         if let Some(d) = &self.barre.dessin {
             m.push(p.image(d, COIN, d.taille, 1.0));
-        }
-        if let (Some(z), Some(s)) = (self.zone_sortie(), &self.sortie) {
-            let (fond, v) = if self.rapides.claire { (c(self.rapides.couleurs().creux2), 1.0_f64) } else { ([1.0; 4], 0.22) };
-            m.push(p.image(s, (z.loc.x + 12.0, z.loc.y + (z.size.h - s.taille.h) / 2.0).into(), s.taille, 1.0));
-            m.push(p.tuile(z, &Tuile::unie(fond, 12.0), (if self.sortie_appuyee { 1.6 * v } else { v }).min(1.0)));
         }
         for (z, v) in [(t, self.menus.vue_du_t()), (fenetres, self.recents.ouvert() as u8 as f64)] {
             if v > 0.01 {

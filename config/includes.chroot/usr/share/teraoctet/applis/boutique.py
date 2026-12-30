@@ -644,6 +644,9 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
         d.present(self)
 
     def enleve(self, i):
+        if self.arcs.get(i, {}).get("systeme"):
+            self.infos.add_toast(Adw.Toast(title=T("Cette appli fait partie de Teraoctet : elle ne se désinstalle pas.", "This app is part of Teraoctet: it cannot be uninstalled.")))
+            return
         if i in self.externes and externe.ouverte(i):
             self.infos.add_toast(Adw.Toast(title=dit(externe.Souci("ouverte"))))
             return
@@ -917,7 +920,8 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
             ("Version", n["version"]), (T("Auteur", "Author"), n["auteur"] or T("Inconnu de Teraoctet", "Unknown to Teraoctet")),
             (T("Autorisé", "Allowed"), "\n".join(p["phrase"] for p in n["permission"] if p["accordee"]) or T("Rien", "Nothing")),
             (T("Refusé", "Refused"), "\n".join(p["phrase"] for p in n["permission"] if not p["accordee"])),
-            (T("Pour changer", "To change"), T("Ouvre à nouveau son fichier .arc", "Open its .arc file again") if n["permission"] else "")) if n else (
+            (T("Pour changer", "To change"), T("Ouvre à nouveau son fichier .arc", "Open its .arc file again") if n["permission"] and not n["systeme"] else ""),
+            (T("À savoir", "Good to know"), T("Livrée avec Teraoctet", "Comes with Teraoctet") if n["systeme"] else "")) if n else (
             (T("Éditeur", "Publisher"), qui), (T("Licence", "Licence"), licence), ("Source", "Flathub")) if not a else (
             ("Version", a["version"]), (T("Éditeur", "Publisher"), a["auteur"]), ("Source", a["origine"] or T("Un fichier téléchargé", "A downloaded file")),
             (T("Mises à jour", "Updates"), T("Une fois par jour, si l'éditeur les propose", "Once a day, if the publisher offers them") if a["genre"] == "deb" else T("Télécharge le nouveau fichier et ouvre-le", "Download the new file and open it")), (T("À savoir", "Good to know"), dit_avis(a)))

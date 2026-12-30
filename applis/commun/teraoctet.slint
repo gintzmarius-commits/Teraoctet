@@ -1,0 +1,433 @@
+// L'aspect des applis .arc : les memes couleurs, tailles et formes que Boutique, Parametres et Photos (interface.css, applis/commun.py).
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    out property <bool> sombre: Palette.color-scheme == ColorScheme.dark;
+    out property <color> fond: sombre ? #1d1d20 : #ffffff;
+    out property <color> encre: sombre ? #f2f4f8 : #10182a;
+    out property <color> gris: sombre ? #a3abba : #566178;
+    out property <color> creux: sombre ? #29292e : #f3f5f9;
+    out property <color> creux2: sombre ? #36363c : #e7ebf3;
+    out property <color> choix: sombre ? #1d2a45 : #e6eefe;
+    out property <color> bleu: #1b66f5;
+    out property <color> bleu-texte: sombre ? #7fb0ff : #1b66f5;
+    out property <color> rouge: sombre ? #ff8078 : #c9302a;
+    out property <duration> duree: 220ms;
+}
+
+export global Langue {
+    in property <bool> francais: true;
+    pure public function t(fr: string, en: string) -> string {
+        return francais ? fr : en;
+    }
+}
+
+component Feu inherits Rectangle {
+    in property <color> couleur;
+    in property <string> signe;
+    in property <string> nom;
+    in property <bool> survol;
+    out property <bool> touche: t.has-hover;
+    callback clic;
+
+    width: 23px;
+    height: 32px;
+    accessible-role: button;
+    accessible-label: root.nom;
+    accessible-action-default => { root.clic(); }
+
+    Rectangle {
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: t.pressed ? root.couleur.darker(20%) : root.couleur;
+        border-width: 1phx;
+        border-color: #0000001f;
+        if root.survol: Path {
+            viewbox-width: 14;
+            viewbox-height: 14;
+            commands: root.signe;
+            stroke: #00000094;
+            stroke-width: 1.4px;
+            stroke-line-cap: round;
+        }
+    }
+    t := TouchArea {
+        clicked => { root.clic(); }
+    }
+}
+
+component Etiquette inherits Rectangle {
+    in property <string> texte;
+    in property <bool> choisie;
+    callback clic;
+
+    accessible-role: tab;
+    accessible-label: root.texte;
+    accessible-item-selected: root.choisie;
+    accessible-action-default => { root.clic(); }
+
+    Text {
+        text: root.texte;
+        font-size: 15px;
+        font-weight: 500;
+        color: root.choisie || t.has-hover ? Theme.encre : Theme.gris;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    t := TouchArea {
+        clicked => { root.clic(); }
+    }
+}
+
+// Un choix parmi quelques mots : la pastille glisse de l'un a l'autre.
+export component Segment inherits Rectangle {
+    in property <[string]> mots;
+    in-out property <int> choix;
+    in property <length> large: 112px;
+
+    width: root.mots.length * root.large + 8px;
+    height: 40px;
+    border-radius: 20px;
+    background: Theme.creux2;
+    accessible-role: tab-list;
+
+    Rectangle {
+        x: 4px + root.choix * root.large;
+        y: 4px;
+        width: root.large;
+        height: 32px;
+        border-radius: 16px;
+        background: Theme.sombre ? #4a4f5c : #ffffff;
+        animate x { duration: Theme.duree; easing: ease-out; }
+    }
+    for mot[i] in root.mots: Etiquette {
+        x: 4px + i * root.large;
+        y: 4px;
+        width: root.large;
+        height: 32px;
+        texte: mot;
+        choisie: i == root.choix;
+        clic => { root.choix = i; }
+    }
+}
+
+export enum Genre { plein, doux, discret, danger }
+
+export component Bouton inherits Rectangle {
+    in property <string> texte;
+    in property <Genre> genre: Genre.doux;
+    in property <bool> actif: true;
+    callback clic;
+
+    private property <color> base: root.genre == Genre.plein ? Theme.bleu : root.genre == Genre.doux ? Theme.choix : root.genre == Genre.danger ? Theme.creux : transparent;
+
+    min-width: 96px;
+    preferred-width: mot.preferred-width + 44px;
+    horizontal-stretch: 0;
+    height: 40px;
+    border-radius: 20px;
+    opacity: root.actif ? 1 : 0.45;
+    background: root.genre == Genre.discret ? (t.has-hover ? Theme.creux : transparent) : t.pressed ? root.base.darker(18%) : t.has-hover ? root.base.darker(6%) : root.base;
+    forward-focus: f;
+    accessible-role: button;
+    accessible-label: root.texte;
+    accessible-enabled: root.actif;
+    accessible-action-default => { root.clic(); }
+
+    if f.has-focus && f.au-clavier: Rectangle {
+        border-radius: 20px;
+        border-width: 2px;
+        border-color: root.genre == Genre.plein ? Theme.encre : Theme.bleu;
+    }
+    mot := Text {
+        text: root.texte;
+        font-size: 15px;
+        font-weight: 600;
+        color: root.genre == Genre.plein ? white : root.genre == Genre.doux ? Theme.bleu-texte : root.genre == Genre.danger ? Theme.rouge : Theme.encre;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    f := FocusScope {
+        property <bool> au-clavier;
+        enabled: root.actif;
+        focus-changed-event(raison) => { self.au-clavier = raison == FocusReason.tab-navigation; }
+        key-pressed(touche) => {
+            if (touche.text == " " || touche.text == "\n") {
+                root.clic();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    t := TouchArea {
+        enabled: root.actif;
+        clicked => { root.clic(); }
+    }
+}
+
+// Un bouton rond avec un trait dessine, dans un carre de 24 sur 24.
+export component Rond inherits Rectangle {
+    in property <string> nom;
+    in property <string> signe;
+    in property <color> encre: Theme.encre;
+    in property <length> cote: 38px;
+    callback clic;
+
+    width: root.cote;
+    height: root.cote;
+    border-radius: root.cote / 2;
+    background: t.pressed ? Theme.creux2 : t.has-hover ? Theme.creux : transparent;
+    accessible-role: button;
+    accessible-label: root.nom;
+    accessible-action-default => { root.clic(); }
+
+    Path {
+        width: 24px;
+        height: 24px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.signe;
+        stroke: root.encre;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+    t := TouchArea {
+        clicked => { root.clic(); }
+    }
+}
+
+export component Interrupteur inherits Rectangle {
+    in property <bool> oui;
+    in property <string> nom;
+    callback change;
+
+    width: 46px;
+    height: 28px;
+    border-radius: 14px;
+    background: root.oui ? Theme.bleu : Theme.sombre ? #4a4f5c : #cfd6e3;
+    animate background { duration: Theme.duree; }
+    accessible-role: switch;
+    accessible-label: root.nom;
+    accessible-checkable: true;
+    accessible-checked: root.oui;
+    accessible-action-default => { root.change(); }
+
+    Rectangle {
+        x: root.oui ? 21px : 3px;
+        y: 3px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: white;
+        animate x { duration: Theme.duree; easing: ease-out; }
+    }
+    TouchArea {
+        clicked => { root.change(); }
+    }
+}
+
+// Un texte dont les chiffres ont tous la meme largeur : l'heure ne tremble pas en avancant.
+export component Chiffres inherits HorizontalLayout {
+    in property <[string]> signes;
+    in property <length> taille: 64px;
+    in property <color> encre: Theme.encre;
+    in property <int> graisse: 600;
+
+    alignment: center;
+    for s in root.signes: Text {
+        width: s == ":" || s == "," || s == "." ? root.taille * 0.30 : s == " " ? root.taille * 0.24 : root.taille * 0.62;
+        text: s;
+        font-size: root.taille;
+        font-weight: root.graisse;
+        color: root.encre;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Un nombre qu'on regle : fleches, molette, ou touches haut et bas.
+export component Pas inherits VerticalLayout {
+    in-out property <int> valeur;
+    in property <int> max: 59;
+    in property <int> cran: 1;
+    in property <string> nom;
+    in property <[string]> signes;
+    callback change(int);
+
+    function va(d: int) {
+        root.valeur = Math.mod(root.valeur + d + root.max + 1, root.max + 1);
+        root.change(root.valeur);
+    }
+
+    alignment: center;
+    spacing: 2px;
+    accessible-role: spinbox;
+    accessible-label: root.nom;
+    accessible-value: root.valeur;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.max;
+    accessible-action-increment => { root.va(root.cran); }
+    accessible-action-decrement => { root.va(-root.cran); }
+
+    HorizontalLayout {
+        alignment: center;
+        Rond { nom: Langue.t("Plus", "More"); signe: "M6 15l6-6 6 6"; encre: Theme.gris; clic => { root.va(root.cran); } }
+    }
+    boite := Rectangle {
+        width: 104px;
+        height: 76px;
+        border-radius: 20px;
+        background: f.has-focus ? Theme.choix : Theme.creux;
+        Text {
+            text: root.valeur < 10 ? "0" + root.valeur : root.valeur;
+            font-size: 44px;
+            font-weight: 600;
+            color: f.has-focus ? Theme.bleu-texte : Theme.encre;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        f := FocusScope {
+            key-pressed(touche) => {
+                if (touche.text == Key.UpArrow) {
+                    root.va(root.cran);
+                    return accept;
+                }
+                if (touche.text == Key.DownArrow) {
+                    root.va(-root.cran);
+                    return accept;
+                }
+                return reject;
+            }
+        }
+        TouchArea {
+            clicked => { f.focus(); }
+            scroll-event(e) => {
+                if (e.delta-y > 0) {
+                    root.va(root.cran);
+                } else if (e.delta-y < 0) {
+                    root.va(-root.cran);
+                }
+                return accept;
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        Rond { nom: Langue.t("Moins", "Less"); signe: "M6 9l6 6 6-6"; encre: Theme.gris; clic => { root.va(-root.cran); } }
+    }
+    Text {
+        text: root.nom;
+        font-size: 13.5px;
+        color: Theme.gris;
+        horizontal-alignment: center;
+    }
+}
+
+export component Champ inherits Rectangle {
+    in-out property <string> texte <=> saisie.text;
+    in property <string> indice;
+
+    height: 44px;
+    border-radius: 14px;
+    background: Theme.creux;
+    border-width: saisie.has-focus ? 2px : 0px;
+    border-color: Theme.bleu;
+    forward-focus: saisie;
+
+    if saisie.text == "": Text {
+        x: 16px;
+        text: root.indice;
+        font-size: 15px;
+        color: Theme.gris;
+        vertical-alignment: center;
+    }
+    saisie := TextInput {
+        x: 16px;
+        width: root.width - 32px;
+        height: root.height;
+        font-size: 15px;
+        color: Theme.encre;
+        single-line: true;
+        vertical-alignment: center;
+        accessible-role: text-input;
+        accessible-label: root.indice;
+    }
+}
+
+// La fenetre de Teraoctet : blanche et pleine, boutons rouge, jaune et vert, coins ronds. Son contenu se met dedans.
+export component Fenetre inherits Window {
+    in property <[string]> onglets;
+    in-out property <int> onglet;
+    // Un bouton a droite de la barre, si son nom n'est pas vide.
+    in property <string> droite;
+    in property <string> droite-signe;
+    callback clic-droite;
+
+    property <length> coin: root.maximized || root.full-screen ? 0px : 22px;
+
+    no-frame: true;
+    background: transparent;
+    default-font-family: "Figtree";
+    default-font-size: 15px;
+    resize-border-width: root.maximized || root.full-screen ? 0px : 6px;
+
+    Rectangle {
+        background: Theme.fond;
+        border-radius: root.coin;
+        clip: true;
+
+        VerticalLayout {
+            Rectangle {
+                height: 56px;
+                accessible-role: window-title-bar;
+                accessible-label: root.title;
+                WindowMoveArea {
+                    TouchArea {
+                        double-clicked => { root.maximized = !root.maximized; }
+                    }
+                }
+                feux := HorizontalLayout {
+                    property <bool> survol: a.touche || b.touche || c.touche;
+                    x: 13px;
+                    y: 12px;
+                    width: 69px;
+                    height: 32px;
+                    a := Feu { couleur: #ff5f57; nom: Langue.t("Fermer", "Close"); signe: "M4.5 4.5l5 5M9.5 4.5l-5 5"; survol: feux.survol; clic => { root.close(); } }
+                    b := Feu { couleur: #febc2e; nom: Langue.t("Réduire", "Minimize"); signe: "M4 7h6"; survol: feux.survol; clic => { root.minimized = true; } }
+                    c := Feu { couleur: #28c840; nom: Langue.t("Agrandir", "Maximize"); signe: "M7 4v6M4 7h6"; survol: feux.survol; clic => { root.maximized = !root.maximized; } }
+                }
+                if root.onglets.length > 0: Segment {
+                    x: (parent.width - self.width) / 2;
+                    y: 8px;
+                    mots: root.onglets;
+                    choix <=> root.onglet;
+                }
+                if root.onglets.length == 0: Text {
+                    text: root.title;
+                    font-size: 17px;
+                    font-weight: 600;
+                    color: Theme.encre;
+                }
+                if root.droite != "": Rond {
+                    x: parent.width - self.width - 12px;
+                    y: 9px;
+                    nom: root.droite;
+                    signe: root.droite-signe;
+                    encre: Theme.bleu-texte;
+                    clic => { root.clic-droite(); }
+                }
+            }
+            Rectangle {
+                @children
+            }
+        }
+    }
+    // Le trait fin qui separe deux fenetres blanches l'une sur l'autre.
+    Rectangle {
+        border-radius: root.coin;
+        border-width: root.coin > 0px ? 1phx : 0px;
+        border-color: Theme.sombre ? #ffffff24 : #0b1b401a;
+    }
+}

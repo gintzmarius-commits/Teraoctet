@@ -1,11 +1,11 @@
-name: Fabriquer arc.exe
+name: Outil arc et applis
 
 # L'outil pour creer sa cle et signer ses applis sous Windows. Celui de Teraoctet est fabrique avec l'ISO.
 on:
   workflow_dispatch:
   push:
-    branches: ["4.6", "5.0", "arc-2"]
-    paths: ["arc/**", "tests/arc/**", ".github/workflows/arc.yml"]
+    branches: ["4.6", "5.0", "arc-2", "applis"]
+    paths: ["arc/**", "applis/**", "outils/applis.sh", "tests/arc/**", ".github/workflows/arc.yml"]
 
 jobs:
   windows:
@@ -36,3 +36,30 @@ jobs:
             cp config/includes.chroot/usr/bin/arc /usr/bin/ && cp -r config/includes.chroot/usr/share/teraoctet /usr/share/
             sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME=\"Teraoctet 5.0-essai\"/' /usr/lib/os-release && mkdir -p /usr/share/applications
             bash tests/arc/outil.sh"
+  # Les applis livrees avec Teraoctet. Le .arc sorti d'ici n'est pas signe : la cle secrete n'est jamais sur GitHub.
+  applis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            applis/target
+            cargo
+          key: applis-${{ hashFiles('applis/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: applis-
+      - run: |
+          docker run --rm -v "$PWD:/build" -w /build -e CARGO_HOME=/build/cargo rust:1.95-trixie sh -c "
+            apt-get update -qq && sh outils/arc.sh > /tmp/dit 2>&1 || { tail -80 /tmp/dit; exit 1; }
+            sh outils/applis.sh"
+          sudo chown -R "$USER" applis cargo sortie
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: applis
+          path: |
+            sortie/*.arc
+            applis/Cargo.lock
+            applis/target/release/horloge
+          retention-days: 7

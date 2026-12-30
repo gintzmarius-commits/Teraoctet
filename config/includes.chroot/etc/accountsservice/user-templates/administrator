@@ -1,0 +1,7 @@
+# Le bureau d'un compte qui n'a encore rien choisi.
+[Template]
+EnvironmentFiles=/etc/os-release;
+
+[User]
+Session=teraoctet
+Icon=${HOME}/.face

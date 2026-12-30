@@ -8,6 +8,15 @@ mod installe;
 mod paquet;
 #[cfg(target_os = "linux")]
 mod pause;
+#[cfg(target_os = "linux")]
+#[path = "../../applis/commun/src/reveils.rs"]
+#[allow(dead_code)] // le cote de l'appli
+mod quand;
+#[cfg(target_os = "linux")]
+mod reveils;
+#[cfg(target_os = "linux")]
+#[path = "../../applis/commun/src/temps.rs"]
+mod temps;
 
 use minisign::{KeyAlgorithm, KeyPair, SecretKey, SecretKeyBox};
 use paquet::{Arc, Fiche, R, cree, dit, phrase, signe};
@@ -141,6 +150,12 @@ fn commande(a: &[String]) -> R<()> {
         ["installees"] => installe::installees(),
         #[cfg(target_os = "linux")]
         ["pause", numero] => pause::pause(numero),
+        #[cfg(target_os = "linux")]
+        ["reveils"] => reveils::reveils(),
+        #[cfg(target_os = "linux")]
+        ["sonne", i, heure, titre] => reveils::sonne(i, heure, titre),
+        #[cfg(target_os = "linux")]
+        ["manquee", i, heure, titre] => reveils::manquee(i, heure, titre),
         _ => Err(AIDE.into()),
     }
 }

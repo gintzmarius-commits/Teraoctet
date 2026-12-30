@@ -84,10 +84,21 @@ oui "l'ancienne est toujours la" "1.0" cat $A/fr.exemple.Essai/contenu/images/ve
 appli faux org.teraoctet.Horloge 1.0 ''; fait faux b
 non "un inconnu se fait passer pour Teraoctet" "se fait passer" rep "o\n" arc installe faux.arc
 printf '[[auteur]]\nnom = "Studio Essai"\ncle = "%s"\n' "$(cat cle-b/cle-publique.txt)" > $AUTEURS
-oui "auteur connu : aucune question" "Studio Essai (vérifié)" rep "" arc installe faux.arc
+non "un auteur connu non plus" "se fait passer" rep "o\n" arc installe faux.arc
+appli connu fr.studio.Dessin 1.0 '"alarmes", "carte-graphique"'; fait connu b
+oui "auteur connu : aucune question sur lui" "Studio Essai (vérifié)" rep "n\nn\n" arc installe connu.arc
 echo 'bloque = true' >> $AUTEURS
-non "cle volee, bloquee" "bloquée" rep "o\n" arc installe faux.arc
-cp auteurs.avant $AUTEURS; arc desinstalle org.teraoctet.Horloge > dit 2>&1
+non "cle volee, bloquee" "bloquée" rep "o\n" arc installe connu.arc
+arc desinstalle fr.studio.Dessin > dit 2>&1
+sed -i 's/Studio Essai/Teraoctet/; /bloque = true/d' $AUTEURS
+oui "la cle de Teraoctet, elle, peut" "Teraoctet (vérifié)" rep "" arc installe faux.arc
+arc desinstalle org.teraoctet.Horloge > dit 2>&1; cp auteurs.avant $AUTEURS
+# Une appli livree avec le systeme : elle est dans la liste de la Boutique, et ne se desinstalle pas.
+S=/usr/share/teraoctet/arc/applis/fr.exemple.Systeme; appli syst fr.exemple.Systeme 1.0 '"alarmes"'; mkdir -p $S; cp -r syst/. $S/
+printf 'cle = ""\ndemandees = ["alarmes"]\naccordees = ["alarmes"]\n' > $S/installee.toml
+oui "une appli du systeme est connue" "systeme = true" arc installees
+non "elle ne se desinstalle pas" "fait partie de Teraoctet" arc desinstalle fr.exemple.Systeme
+rm -r $S
 
 # 3. La fiche.
 mauvaise() { titre="$1"; rm -rf m; cp -r un m; sed -i "$2" m/fiche.toml; non "$1" "$3" arc cree m m.arc; }

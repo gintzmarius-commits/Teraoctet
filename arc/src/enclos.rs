@@ -1,7 +1,7 @@
 //! Ouvrir une appli dans son enclos. bubblewrap isole, xdg-dbus-proxy filtre les messages, le noyau (Landlock, seccomp) ferme le reste.
 //! Quand l'appli est ouverte, « arc » a laisse sa place a bubblewrap : il ne reste rien de lui en memoire.
 
-use crate::installe::{lis_installee, racine, verrou};
+use crate::installe::{lis_installee, place, racine, verrou};
 use crate::paquet::{DOSSIERS, R, dit, dossier};
 use crate::pause;
 use landlock::{CompatLevel, Compatible, Ruleset, RulesetAttr, Scope};
@@ -132,7 +132,7 @@ fn filtre(ident: &str, d: &Path, info: &str, marche: &str, camera: bool) -> R<Ow
 
 pub fn ouvre(ident: &str) -> R<()> {
     let r = racine()?;
-    let place = r.join("applis").join(ident);
+    let place = place(ident)?;
     let (f, n) = lis_installee(&place)?;
     if f.identifiant != ident {
         return Err("Cette appli n'est pas installée.".into());
@@ -186,6 +186,18 @@ pub fn ouvre(ident: &str) -> R<()> {
             noms += &format!("XDG_{cle}_DIR=\"$HOME/{b}\"\n");
             met(&[if lecture { "--ro-bind" } else { "--bind" }, &vrai.display().to_string(), &format!("/maison/{b}")]);
         }
+    }
+    // Ses alarmes : un fichier qu'elle ecrit et que le systeme lit (reveils.rs). Rien d'autre ne passe par la.
+    if oui("alarmes") {
+        let f = r.join("reveils").join(ident);
+        if !f.exists() {
+            fs::create_dir_all(r.join("reveils")).and_then(|()| File::create(&f)).map_err(dit(f.display()))?;
+        }
+        met(&["--bind", &f.display().to_string(), "/run/arc/reveils", "--setenv", "ARC_REVEILS", "/run/arc/reveils"]);
+    }
+    // Sans elle, le processeur dessine : pour une appli simple, c'est plus leger. Un jeu ou une video en a besoin.
+    if oui("carte-graphique") {
+        met(&["--dev-bind-try", "/dev/dri", "/dev/dri", "--ro-bind-try", "/sys/dev/char", "/sys/dev/char", "--ro-bind-try", "/sys/devices", "/sys/devices", "--ro-bind-try", "/etc/vulkan", "/etc/vulkan"]);
     }
     let (noms, info, filtre_noyau) = (donnee(noms.as_bytes())?, donnee(info.as_bytes())?, donnee(&noyau()?)?);
     // Les boutons rouge, jaune et vert, et les coins ronds choisis dans Parametres.

@@ -1,0 +1,11 @@
+# Une appli a change ses alarmes, ou le PC a change de fuseau horaire.
+[Unit]
+Description=Alarmes des applis
+
+[Path]
+PathChanged=%h/.local/share/teraoctet-arc/reveils
+PathChanged=/etc/localtime
+MakeDirectory=yes
+
+[Install]
+WantedBy=paths.target

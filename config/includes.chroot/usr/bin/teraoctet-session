@@ -1,6 +1,20 @@
 #!/bin/sh
-# Ouvre le nouveau bureau. Quand il se ferme, meme sur une panne, la prochaine session est de nouveau celle de GNOME.
-busctl call org.freedesktop.Accounts "/org/freedesktop/Accounts/User$(id -u)" org.freedesktop.Accounts.User SetSession s gnome
+# Ouvre le bureau de Teraoctet. S'il tombe en panne deux fois de suite en moins d'une minute, la prochaine session
+# est celle de GNOME : on n'est jamais enferme dehors. Parametres > A propos permet de changer quand on veut.
+panne=${XDG_STATE_HOME:-$HOME/.local/state}/teraoctet/panne
+heure() { read -r h _ < /proc/uptime; echo "${h%.*}"; } # l'horloge, elle, peut sauter en se mettant a l'heure
+debut=$(heure)
 systemd-cat -t teraoctet-bureau /usr/bin/teraoctet-bureau --seul
+r=$?
 systemctl --user stop teraoctet.target
 systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY
+# 143 : Parametres lui a demande de s'arreter.
+[ $r = 0 ] || [ $r = 143 ] || echo "le bureau s'est arrete tout seul : $r" | systemd-cat -t teraoctet-session
+if [ $r = 0 ] || [ $r = 143 ] || [ $(($(heure) - debut)) -gt 60 ]; then
+  rm -f "$panne"
+elif [ -n "$(find "$panne" -mmin -10 2>/dev/null)" ]; then
+  rm -f "$panne"
+  busctl call org.freedesktop.Accounts "/org/freedesktop/Accounts/User$(id -u)" org.freedesktop.Accounts.User SetSession s gnome
+else
+  mkdir -p "${panne%/*}" && : > "$panne"
+fi

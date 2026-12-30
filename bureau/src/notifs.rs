@@ -184,6 +184,11 @@ impl Notifs {
         }
     }
 
+    /// L'alarme qui sonne.
+    pub fn reveil(&self) -> Option<&Annonce> {
+        self.liste.iter().rev().find(|a| a.reveil)
+    }
+
     pub fn retire(&mut self, id: u32, raison: u32) {
         let n = self.liste.len();
         self.liste.retain(|a| a.id != id);
@@ -216,6 +221,9 @@ impl Bureau {
                 return;
             }
         };
+        if a.reveil {
+            self.allume();
+        }
         let cachee = (self.rapides.silence() || self.en_plein_ecran()) && !a.urgente || self.rapides.ouvert();
         let (id, urgente) = (a.id, a.urgente);
         let n = &mut self.rapides.notifs;

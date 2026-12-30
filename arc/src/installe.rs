@@ -13,6 +13,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const AUTEURS: &str = "/usr/share/teraoctet/arc/auteurs.toml";
+/// Les applis livrees avec Teraoctet (outils/applis.sh). Leur confiance vient du systeme, comme pour tout ce qui est dans /usr.
+const SYSTEME: &str = "/usr/share/teraoctet/arc/applis";
+/// Le seul auteur qui peut prendre un nom en « org.teraoctet. ».
+const MAISON: &str = "Teraoctet";
 
 /// Ce qui a ete decide a l'installation. L'appli ne voit pas ce fichier.
 #[derive(Serialize, Deserialize, Default)]
@@ -46,6 +50,15 @@ pub fn partage() -> R<PathBuf> {
 
 pub fn racine() -> R<PathBuf> {
     Ok(partage()?.join("teraoctet-arc"))
+}
+
+/// Le dossier d'une appli : celle que tu as installee, sinon celle du systeme.
+pub fn place(ident: &str) -> R<PathBuf> {
+    if ident.is_empty() || ident.contains('/') || ident.starts_with('.') {
+        return Err("Cette appli n'est pas installée.".into());
+    }
+    let ici = racine()?.join("applis").join(ident);
+    Ok(if ici.exists() { ici } else { Path::new(SYSTEME).join(ident) })
 }
 
 fn systeme() -> R<String> {
@@ -147,13 +160,13 @@ fn controle(chemin: &Path) -> R<Controle> {
     let (f, icone) = arc.fiche_et_icone(Some(&systeme()?))?;
     let auteur = auteur(&arc.cle)?;
     let ident = &f.identifiant;
-    if auteur.is_none() && ident.to_lowercase().starts_with("org.teraoctet.") {
+    if auteur.as_deref() != Some(MAISON) && ident.to_lowercase().starts_with("org.teraoctet.") {
         return Err("Cette appli se fait passer pour une appli de Teraoctet. Elle est refusée.".into());
     }
     let place = racine()?.join("applis").join(ident);
     let ancienne = place.exists().then(|| lis_installee(&place)).transpose()?;
     match &ancienne {
-        None if deja_pris(ident)? => return Err(format!("Une autre appli s'appelle déjà {ident}. Celle-ci est refusée.")),
+        None if !Path::new(SYSTEME).join(ident).exists() && deja_pris(ident)? => return Err(format!("Une autre appli s'appelle déjà {ident}. Celle-ci est refusée.")),
         Some((_, n)) if n.cle != arc.cle => return Err("Cette mise à jour n'est pas signée par l'auteur de l'appli installée. Elle est refusée.".into()),
         Some((v, _)) if version(&f.version)? < version(&v.version)? => {
             return Err(format!("La version {} est déjà installée : celle-ci est plus ancienne ({}).", v.version, f.version));
@@ -313,6 +326,9 @@ pub fn desinstalle(ident: &str) -> R<()> {
     let (_tour, applis) = tour()?;
     let place = applis.join(ident);
     // L'identifiant vient de la ligne de commande : il doit etre celui d'une appli installee, pas un chemin.
+    if !place.exists() && Path::new(SYSTEME).join(ident).exists() {
+        return Err("Cette appli fait partie de Teraoctet : elle ne se désinstalle pas.".into());
+    }
     let (f, _) = lis_installee(&place)?;
     if f.identifiant != ident {
         return Err("Cette appli n'est pas installée.".into());
@@ -333,12 +349,13 @@ pub fn desinstalle(ident: &str) -> R<()> {
     let neuf = applis.join(".neuf");
     fs::rename(&place, &neuf).and_then(|()| fs::remove_dir_all(&neuf)).map_err(dit("Désinstallation"))?;
     let _ = fs::remove_file(r.join("verrous").join(ident));
+    let _ = fs::remove_file(r.join("reveils").join(ident)); // ses alarmes : le systeme les oublie aussitot
     println!("{} est désinstallée.{fin}", f.nom);
     Ok(())
 }
 
-fn toutes() -> R<Vec<(PathBuf, Fiche, Note)>> {
-    let Ok(d) = fs::read_dir(racine()?.join("applis")) else { return Ok(vec![]) };
+fn toutes(dossier: &Path) -> R<Vec<(PathBuf, Fiche, Note)>> {
+    let Ok(d) = fs::read_dir(dossier) else { return Ok(vec![]) };
     let mut l: Vec<PathBuf> = d.filter_map(|e| Some(e.ok()?.path())).filter(|p| !p.ends_with(".neuf")).collect();
     l.sort();
     let lis = |p: PathBuf| match lis_installee(&p) {
@@ -352,7 +369,7 @@ fn toutes() -> R<Vec<(PathBuf, Fiche, Note)>> {
 }
 
 pub fn liste() -> R<()> {
-    for (_, f, n) in toutes()? {
+    for (_, f, n) in toutes(&racine()?.join("applis"))? {
         println!("{}\t{}\t{}\t{}", f.identifiant, f.version, f.nom, n.accordees.join(","));
     }
     Ok(())
@@ -374,6 +391,8 @@ struct Vue {
     sceau: String,
     /// Le chemin de l'image d'une appli installee ; celle d'un fichier, en hexadecimal.
     icone: String,
+    /// Livree avec Teraoctet : elle ne se desinstalle pas.
+    systeme: bool,
     permission: Vec<Permission>,
 }
 
@@ -393,7 +412,7 @@ struct Vues {
 
 fn vue(f: Fiche, n: &Note, auteur: Option<String>, installee: String, sceau: String, icone: String) -> Vue {
     let permission = f.permissions.into_iter().map(|p| Permission { phrase: phrase(&p).unwrap_or_default(), accordee: n.accordees.contains(&p), nouvelle: !n.demandees.contains(&p), cle: p }).collect();
-    Vue { identifiant: f.identifiant, nom: f.nom, version: f.version, resume: f.resume, auteur: auteur.unwrap_or_default(), installee, sceau, icone, permission }
+    Vue { identifiant: f.identifiant, nom: f.nom, version: f.version, resume: f.resume, auteur: auteur.unwrap_or_default(), installee, sceau, icone, systeme: false, permission }
 }
 
 /// Un fichier .arc avant de l'installer : tout est deja verifie, une appli refusee l'est ici.
@@ -407,9 +426,14 @@ pub fn examine(chemin: &Path) -> R<()> {
 
 pub fn installees() -> R<()> {
     let mut appli = vec![];
-    for (p, f, n) in toutes()? {
+    let ici = toutes(&racine()?.join("applis"))?;
+    // Une mise a jour que tu as installee passe devant celle du systeme.
+    let systeme: Vec<_> = toutes(Path::new(SYSTEME))?.into_iter().filter(|(_, f, _)| !ici.iter().any(|(_, g, _)| g.identifiant == f.identifiant)).collect();
+    for (p, f, n) in ici.into_iter().chain(systeme) {
         let (icone, v) = (p.join("icone.png").display().to_string(), f.version.clone());
-        appli.push(vue(f, &n, auteur(&n.cle).ok().flatten(), v, String::new(), icone));
+        let systeme = p.starts_with(SYSTEME);
+        let qui = if systeme { Some(MAISON.into()) } else { auteur(&n.cle).ok().flatten() };
+        appli.push(Vue { systeme, ..vue(f, &n, qui, v, String::new(), icone) });
     }
     print!("{}", toml::to_string(&Vues { appli }).map_err(dit("Liste"))?);
     Ok(())

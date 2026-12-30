@@ -134,10 +134,6 @@ impl Bureau {
         if self.barre_appuie(pos) || self.recents_appuie(pos) || self.tiroir_appuie(pos) {
             return true;
         }
-        if self.zone_sortie().is_some_and(|z| z.contains(pos)) {
-            self.sortie_appuyee = true;
-            return true;
-        }
         if let Some(place) = self.dock.sous(pos) {
             if let Some(k) = place {
                 self.dock.prend(k, pos.x);
@@ -154,12 +150,6 @@ impl Bureau {
     pub fn relache(&mut self, pos: Point<f64, Logical>) -> bool {
         self.sale = true;
         if self.menu_relache(pos) || self.admin_relache(pos) || self.menus_relache(pos) || self.rapides_relache(pos) || self.recents_relache(pos) || self.tiroir_relache(pos) {
-            return true;
-        }
-        if std::mem::take(&mut self.sortie_appuyee) {
-            if self.zone_sortie().is_some_and(|z| z.contains(pos)) {
-                self.loop_signal.stop();
-            }
             return true;
         }
         if let Some(n) = self.signet_tenu.take() {

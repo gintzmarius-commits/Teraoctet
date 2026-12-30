@@ -10,6 +10,7 @@ W=/usr/share/backgrounds/teraoctet
 # --- Icones ---
 fc-cache -f
 python3 $T/icones.py
+python3 $T/sonnerie.py
 for t in Teraoctet Teraoctet-ronde Teraoctet-carree; do gtk-update-icon-cache -q -f /usr/share/icons/$t; done
 cp --remove-destination $I/teraoctet.svg "$B/logo.svg"
 install -D -m 644 $I/teraoctet.svg /usr/share/icons/hicolor/scalable/apps/teraoctet.svg

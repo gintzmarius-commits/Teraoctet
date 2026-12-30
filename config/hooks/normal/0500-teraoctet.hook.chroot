@@ -1,7 +1,7 @@
 #!/bin/sh
 # Personnalisation de Teraoctet, executee dans le systeme pendant la construction.
 set -ex
-VERSION="5.0-essai"
+VERSION="5.0"
 T=/usr/share/teraoctet
 
 # --- Curseurs (version figee : la meme construction donne toujours le meme systeme) ---
@@ -34,8 +34,8 @@ flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/
 flatpak remotes --system | grep -q flathub
 # Les applis Flathub lisent aussi le style des fenetres.
 flatpak override --system --filesystem=xdg-config/gtk-4.0:ro --filesystem=/run/teraoctet:ro --filesystem=~/.themes:ro
-systemctl enable teraoctet-graphismes.service teraoctet-applis.timer teraoctet-fenetres.path
-systemctl --global enable teraoctet-son@arc.socket teraoctet-son@arc-micro.socket
+systemctl enable teraoctet-graphismes.service teraoctet-applis.timer teraoctet-fenetres.path teraoctet-secours.service
+systemctl --global enable teraoctet-son@arc.socket teraoctet-son@arc-micro.socket teraoctet-reveils.service teraoctet-reveils.path
 
 # --- Horloge : a l'heure des que le PC est connecte ---
 # Sans ca, une horloge fausse coupe toute la Boutique : Flathub refuse la connexion securisee.

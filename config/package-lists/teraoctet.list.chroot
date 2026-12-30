@@ -1,7 +1,7 @@
 # build.sh refuse les paquets "recommandes" : tout ce qui sert est ecrit ici.
 # Pour voir ce qui manque ou ce qui est en trop : MESURES.md, "Paquets".
 
-# Bureau GNOME minimal (pas le meta-paquet "gnome" : trop lourd)
+# Bureau GNOME minimal, en secours depuis la 5.0 (pas le meta-paquet "gnome" : trop lourd). Son ecran de connexion sert toujours.
 gdm3
 gnome-shell
 gnome-session
@@ -38,6 +38,8 @@ xdg-dbus-proxy
 mmdebstrap
 squashfs-tools
 flatpak-xdg-utils
+# les alarmes des applis .arc (arc/src/reveils.rs)
+libnotify-bin
 # lire un .apk avant de l'installer (applis/android.py)
 aapt
 
@@ -45,7 +47,7 @@ aapt
 xdg-desktop-portal
 xdg-desktop-portal-gnome
 xdg-desktop-portal-gtk
-# Le bureau de la 5.0, au choix a l'ecran de connexion
+# Le bureau de Teraoctet (bureau/)
 libseat1
 # Ses applis X11, dont celles de Windows (bureau/src/x11.rs)
 xwayland

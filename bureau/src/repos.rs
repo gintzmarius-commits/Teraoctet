@@ -153,7 +153,8 @@ impl Bureau {
         let depuis = self.repos.touche.elapsed().as_secs();
         let (ecran, veille) = (if self.verrouille() { VERROUILLE } else { d.ecran }, if branche { d.veille_secteur } else { d.veille_batterie });
         let du = |quand: u64| quand > 0 && depuis >= quand;
-        if (du(ecran) || du(veille)) && !self.verrouille() && self.retenu() {
+        let sonne = self.rapides.notifs.reveil().is_some();
+        if (du(ecran) || du(veille)) && (sonne || !self.verrouille() && self.retenu()) {
             self.repos.touche = Instant::now();
             return Duration::from_secs(ecran.clamp(1, 60));
         }

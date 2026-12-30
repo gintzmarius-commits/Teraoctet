@@ -52,6 +52,7 @@ pub enum Action {
     Verrouille,
     Veille,
     Eteindre,
+    Sort,
 }
 
 /// `None` : un trait.
@@ -167,7 +168,9 @@ impl Bureau {
             if self.rapides.cle() {
                 l.push(dit("Verrouiller", Action::Verrouille));
             }
-            l.extend([dit("Mettre en veille", Action::Veille), dit("Redémarrer ou éteindre…", Action::Eteindre)]);
+            // Les applis se ferment avec elle : on prévient d'abord.
+            let sort = vec![dit("Enregistre d'abord ton travail", Action::Rien), None, dit("Fermer la session", Action::Sort)];
+            l.extend([dit("Mettre en veille", Action::Veille), dit("Redémarrer ou éteindre…", Action::Eteindre), dit("Fermer la session…", Action::Sous(sort))]);
         }
         self.menus_ouvre(Ancre::Dessous(sous), l, pos);
         self.menus.du_t = true;
@@ -240,6 +243,7 @@ impl Bureau {
             Action::Verrouille => self.ferme_a_cle(false),
             Action::Veille => self.ordonne(Choix::Veille),
             Action::Eteindre => self.menu_eteindre(true),
+            Action::Sort => self.loop_signal.stop(),
         }
     }
 
