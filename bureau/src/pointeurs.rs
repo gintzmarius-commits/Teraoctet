@@ -1,4 +1,5 @@
-//! La souris et le pavé tactile, comme choisis dans Paramètres : vitesse, sens du défilement, main gauche, toucher pour cliquer.
+//! La souris, le pavé tactile et le clavier, comme choisis dans Paramètres : vitesse, sens du défilement, main gauche, toucher pour
+//! cliquer, et ce que fait une touche tenue.
 use smithay::reexports::input::{AccelProfile, ClickMethod, Device, DeviceCapability, ScrollMethod};
 
 use crate::{etat::Bureau, repos::dans};
@@ -22,14 +23,17 @@ pub struct Pointeurs {
     paume: bool,
     defile: Option<ScrollMethod>,
     clic: Option<ClickMethod>,
+    /// Une touche tenue : le temps avant de se répéter, puis entre deux fois, en millisecondes. `None` : elle ne se répète pas.
+    pub repete: Option<(i32, i32)>,
 }
 
 impl Pointeurs {
-    /// Les réponses de « gsettings list-recursively », pour la souris puis pour le pavé tactile.
-    pub fn lis(souris: &str, pave: &str) -> Self {
+    /// Les réponses de « gsettings list-recursively », pour la souris, le pavé tactile et le clavier.
+    pub fn lis(souris: &str, pave: &str, clavier: &str) -> Self {
         let oui = |tout, cle| dans(tout, cle) == "true";
         let un = |tout, gaucher| Pointeur { vitesse: dans(tout, "speed").parse::<f64>().unwrap_or(0.0).clamp(-1.0, 1.0), naturel: oui(tout, "natural-scroll"), gaucher, plat: dans(tout, "accel-profile") == "'flat'" };
         let main = oui(souris, "left-handed");
+        let temps = |cle, sinon: i32| dans(clavier, cle).rsplit(' ').next().and_then(|n| n.parse().ok()).unwrap_or(sinon).clamp(10, 5000);
         Self {
             souris: un(souris, main),
             pave: un(pave, if dans(pave, "left-handed") == "'mouse'" { main } else { dans(pave, "left-handed") == "'left'" }),
@@ -45,6 +49,7 @@ impl Pointeurs {
                 "'fingers'" => Some(ClickMethod::Clickfinger),
                 _ => None,
             },
+            repete: (dans(clavier, "repeat") != "false").then(|| (temps("delay", 500), temps("repeat-interval", 30))),
         }
     }
 
@@ -87,6 +92,9 @@ impl Bureau {
         for d in &mut self.appareils {
             p.accorde(d);
         }
+        // Zéro fois par seconde : jamais.
+        let (delai, fois) = p.repete.map_or((500, 0), |(d, i)| (d, 1000 / i));
+        self.seat.get_keyboard().expect("clavier").change_repeat_info(fois, delai);
     }
 }
 
@@ -98,7 +106,10 @@ mod essais {
     fn les_reglages_de_gnome_se_lisent() {
         let souris = "org.gnome.desktop.peripherals.mouse left-handed true\norg.gnome.desktop.peripherals.mouse speed 0.25\norg.gnome.desktop.peripherals.mouse accel-profile 'flat'\n";
         let pave = "org.gnome.desktop.peripherals.touchpad left-handed 'mouse'\norg.gnome.desktop.peripherals.touchpad tap-to-click true\norg.gnome.desktop.peripherals.touchpad edge-scrolling-enabled true\norg.gnome.desktop.peripherals.touchpad click-method 'fingers'\n";
-        let p = Pointeurs::lis(souris, pave);
+        let clavier = "org.gnome.desktop.peripherals.keyboard delay uint32 300\norg.gnome.desktop.peripherals.keyboard repeat true\norg.gnome.desktop.peripherals.keyboard repeat-interval uint32 25\n";
+        let p = Pointeurs::lis(souris, pave, clavier);
+        assert_eq!(p.repete, Some((300, 25)));
+        assert_eq!(Pointeurs::lis("", "", "org.gnome.desktop.peripherals.keyboard repeat false").repete, None);
         assert_eq!(p.souris, Pointeur { vitesse: 0.25, naturel: false, gaucher: true, plat: true });
         assert!(p.pave.gaucher && p.tape && !p.paume);
         assert_eq!((p.defile, p.clic), (Some(ScrollMethod::Edge), Some(ClickMethod::Clickfinger)));

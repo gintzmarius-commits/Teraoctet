@@ -245,8 +245,8 @@ impl Valeurs {
         let loupe = dit("gsettings", &["get", "org.gnome.desktop.a11y.applications", "screen-magnifier-enabled"]).trim() == "true";
         self.loupe = (loupe, dit("gsettings", &["get", "org.gnome.desktop.a11y.magnifier", "mag-factor"]).trim().parse().unwrap_or(2.0_f64).clamp(1.0, 10.0));
         self.fleche = curseur(nombre(&dit("gsettings", &["get", "org.gnome.desktop.interface", "cursor-size"])));
-        let [souris, pave] = ["mouse", "touchpad"].map(|quoi| dit("gsettings", &["list-recursively", &format!("org.gnome.desktop.peripherals.{quoi}")]));
-        self.pointeurs = Pointeurs::lis(&souris, &pave);
+        let [souris, pave, touches] = ["mouse", "touchpad", "keyboard"].map(|quoi| dit("gsettings", &["list-recursively", &format!("org.gnome.desktop.peripherals.{quoi}")]));
+        self.pointeurs = Pointeurs::lis(&souris, &pave, &touches);
         let energie = dit("gsettings", &["list-recursively", "org.gnome.settings-daemon.plugins.power"]);
         let ecran = dit("gsettings", &["list-recursively", "org.gnome.desktop.screensaver"]);
         let veille = |quand: &str| if dans(&energie, &format!("sleep-inactive-{quand}-type")) == "'suspend'" { nombre(dans(&energie, &format!("sleep-inactive-{quand}-timeout"))) } else { 0 };

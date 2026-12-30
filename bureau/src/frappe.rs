@@ -55,8 +55,9 @@ impl Bureau {
         if seule || !connue && sym.key_char().is_none() {
             return;
         }
-        let encore = move |_, _: &mut (), bureau: &mut Bureau| if bureau.frappe_une(sym, tenue) { TimeoutAction::ToDuration(Duration::from_millis(33)) } else { TimeoutAction::Drop };
-        self.frappe.tenue = self.boucle.insert_source(Timer::from_duration(Duration::from_millis(400)), encore).ok().map(|t| (touche, t));
+        let Some((delai, puis)) = self.rapides.pointeurs().repete.map(|(d, p)| (Duration::from_millis(d as u64), Duration::from_millis(p as u64))) else { return };
+        let encore = move |_, _: &mut (), bureau: &mut Bureau| if bureau.frappe_une(sym, tenue) { TimeoutAction::ToDuration(puis) } else { TimeoutAction::Drop };
+        self.frappe.tenue = self.boucle.insert_source(Timer::from_duration(delai), encore).ok().map(|t| (touche, t));
     }
 
     fn frappe_une(&mut self, sym: Keysym, tenue: bool) -> bool {

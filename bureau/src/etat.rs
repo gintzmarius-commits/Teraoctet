@@ -284,8 +284,8 @@ impl Bureau {
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "bureau");
         let (dispo, variante) = clavier_installe();
         let choix = XkbConfig { layout: &dispo, variant: &variante, ..Default::default() };
-        if seat.add_keyboard(choix, 400, 30).is_err() {
-            seat.add_keyboard(XkbConfig { layout: "fr", ..Default::default() }, 400, 30).expect("clavier");
+        if seat.add_keyboard(choix, 500, 33).is_err() {
+            seat.add_keyboard(XkbConfig { layout: "fr", ..Default::default() }, 500, 33).expect("clavier");
         }
         seat.add_pointer();
         // Les applis qui savent le faire dessinent pile à la bonne taille, même à 125 %.
