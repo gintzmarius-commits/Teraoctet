@@ -1,0 +1,37 @@
+// Ce qu'on voit. Les pieces toutes faites sont dans commun/teraoctet.slint : Bouton, Interrupteur, Champ, Segment, Pas, Rond, Chiffres.
+import { Theme, Langue, Fenetre, Bouton, Genre, Champ } from "@teraoctet";
+export { Langue }
+
+export component Principale inherits Fenetre {
+    in-out property <string> nom;
+    in-out property <string> garde;
+    callback enregistre();
+
+    title: Langue.t("Modèle", "Template");
+    preferred-width: 520px;
+    preferred-height: 380px;
+    min-width: 420px;
+    min-height: 320px;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 20px;
+        padding: 32px;
+        Text {
+            text: root.garde == "" ? Langue.t("Comment tu t'appelles ?", "What is your name?") : Langue.t("Bonjour ", "Hello ") + root.garde;
+            font-size: 28px;
+            font-weight: 600;
+            color: Theme.encre;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Champ { width: 300px; indice: Langue.t("Ton nom", "Your name"); texte <=> root.nom; }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Bouton { texte: Langue.t("Enregistrer", "Save"); genre: Genre.plein; actif: root.nom != ""; clic => { root.enregistre(); } }
+        }
+    }
+}

@@ -31,7 +31,7 @@ resume = "Prendre des notes"
 permissions = ["internet", "images:lecture"]
 ```
 
-Permissions : `internet`, `camera`, `micro`, `bureau`, `documents`, `telechargements`, `musique`, `images`, `videos`. Pour un dossier, `:lecture` interdit d'y changer quoi que ce soit. Une ligne ou une permission inconnue fait refuser l'appli.
+Permissions : `internet`, `camera`, `micro`, `bureau`, `documents`, `telechargements`, `musique`, `images`, `videos`, `alarmes`, `carte-graphique`. Pour un dossier, `:lecture` interdit d'y changer quoi que ce soit. Une ligne ou une permission inconnue fait refuser l'appli.
 
 ## Ce qui est vérifié à l'installation
 
@@ -65,7 +65,15 @@ Ce qu'il faut savoir :
 - **Micro.** Linux donne le son et le micro ensemble. Les applis passent donc par un serveur de son à part (`teraoctet-son@arc`), qui refuse tout enregistrement, ou par un autre (`teraoctet-son@arc-micro`) si tu acceptes le micro. Cette permission laisse aussi entendre ce que le PC joue. Aucun des deux ne charge de module à la demande d'une appli : ce serait une sortie de l'enclos. Ils démarrent au premier son.
 - **Internet.** La permission donne aussi accès aux services ouverts sur ce PC (imprimante...) et au réseau de la maison.
 - **Liens.** Une appli sans Internet peut demander au bureau d'ouvrir une page dans le navigateur : ça se voit, mais ça existe.
-- **Carte graphique.** Pas encore accessible : les fenêtres sont dessinées par le processeur.
+- **Carte graphique.** Fermée par défaut : la fenêtre est alors dessinée par le processeur, ce qui prend moins de mémoire pour une appli simple. La permission `carte-graphique` l'ouvre, pour un jeu ou de la vidéo.
+
+## Les alarmes
+
+Avec la permission `alarmes`, l'appli trouve dans `$ARC_REVEILS` un fichier à elle. Elle y écrit une ligne par alarme : `numéro <tab> quand <tab> titre`. « Quand » est un nombre de secondes depuis 1970, ou `07:30 12345` (du lundi au vendredi). Le système lit ce fichier et fait sonner l'alarme, même si l'appli est fermée, en pause, ou si le PC est en veille. Il faut qu'une session soit ouverte.
+
+## Les applis du système
+
+Celles de `/usr/share/teraoctet/arc/applis` arrivent avec Teraoctet. Elles n'ont pas de signature : la confiance vient de l'ISO, comme pour le reste de `/usr`. Elles tournent dans le même enclos. Elles ne se désinstallent pas, mais une version signée par Teraoctet peut les remplacer pour un compte. L'identifiant `org.teraoctet.` leur est réservé : même un auteur connu ne peut pas s'en servir.
 
 ## En arrière-plan
 

@@ -1,6 +1,6 @@
 # Les applis .arc livrees avec Teraoctet. Fabriquees par outils/applis.sh.
 [workspace]
-members = ["commun", "horloge"]
+members = ["commun", "horloge", "modele"]
 exclude = ["softbuffer"]
 resolver = "3"
 

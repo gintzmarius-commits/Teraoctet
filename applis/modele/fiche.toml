@@ -1,0 +1,7 @@
+nom = "Modèle"
+identifiant = "fr.exemple.Modele"
+version = "1.0"
+teraoctet-minimum = "5.0"
+programme = "modele"
+resume = "Une appli à copier pour faire la tienne"
+permissions = []

@@ -60,7 +60,8 @@ Elle prévient aussi quand une appli contient un anti-triche, ou dépend des ser
 ## Applis natives (`.arc`)
 
 Un seul fichier signé, avec une fiche, une icône et un programme compilé. L'outil `arc` le vérifie, demande chaque permission, l'installe sans mot de passe et l'ouvre dans un enclos.
-Pour l'instant tout se fait en ligne de commande : le double-clic et la Boutique viendront ensuite. Le format, l'enclos et ses limites : [arc/FORMAT.md](arc/FORMAT.md).
+Un double-clic ouvre la Boutique, qui montre l'auteur et les permissions. L'Horloge de Teraoctet est une appli `.arc`.
+Le format, l'enclos et ses limites : [arc/FORMAT.md](arc/FORMAT.md). Faire la sienne : [applis/GUIDE.md](applis/GUIDE.md).
 
 La clé secrète qui signe les applis n'est jamais dans ce dépôt.
 
@@ -72,6 +73,7 @@ Tout ce qui finit dans le système est sous `config/includes.chroot/`.
 |---|---|
 | `build.sh` | Options de construction (live-build) |
 | `arc/` | L'outil `arc` : fabrique, signe, vérifie, installe et ouvre les applis natives `.arc` ([le format](arc/FORMAT.md)) |
+| `applis/` | Les applis `.arc` livrées avec Teraoctet, leur bibliothèque commune et un modèle à copier ([le guide](applis/GUIDE.md)) |
 | `outils/ramene.c` | Petit programme Windows, compilé pendant la construction : ramène à l'écran la fenêtre d'un installeur `.msi` que Wine a rangée dehors |
 | `config/package-lists/teraoctet.list.chroot` | Paquets installés ; `build.sh` refuse les paquets « recommandés », donc tout est écrit là |
 | `config/hooks/normal/0500-teraoctet.hook.chroot` | Démarrage, Flathub, nom du système |

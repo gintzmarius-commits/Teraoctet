@@ -32,8 +32,10 @@ for d in */fiche.toml; do
   # Le paquet, pas encore signe : verifie par l'outil, puis donne a son auteur.
   p=target/paquets/$a; rm -rf "$p"; mkdir -p "$p/contenu"
   cp "$a/fiche.toml" "$p/"; cp "target/release/$(champ programme)" "$p/contenu/"
-  rsvg-convert -w 256 -h 256 "$ICONES/Teraoctet/scalable/apps/$i.svg" -o "$p/icone.png"
+  icone=$a/icone.svg; [ -e "$icone" ] || icone=$ICONES/Teraoctet/scalable/apps/$i.svg
+  rsvg-convert -w 256 -h 256 "$icone" -o "$p/icone.png"
   "$ARC" cree "$p" "../sortie/$(champ nom).arc"
+  case $i in org.teraoctet.*) ;; *) continue ;; esac # le modele, et les applis des autres, ne vont pas dans l'ISO
   # La meme, deja rangee dans le systeme : la confiance vient de l'ISO, comme pour tout le reste de /usr.
   r=$RACINE/usr/share/teraoctet/arc/applis/$i; rm -rf "$r"; cp -r "$p" "$r"
   l=$(sed -n 's/^permissions = //p' "$a/fiche.toml")
