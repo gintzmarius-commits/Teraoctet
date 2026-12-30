@@ -22,11 +22,11 @@ def exige(titre, texte, mot):
 
 
 GREFFE = "greffe" in sys.argv  # l'ISO est plus vieille que le bureau : on le pose dedans
-POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite etc/pam.d/teraoctet-verrou"
+POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py usr/share/teraoctet/applis/partage.py etc/xdg/xdg-desktop-portal-wlr/config usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite etc/pam.d/teraoctet-verrou"
 if GREFFE:
     subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
 DISQUE = ["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else []
-POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 xwayland libxcb-cursor0 2>&1 | tail -2"
+POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 xwayland libxcb-cursor0 xdg-desktop-portal-wlr wf-recorder wayland-utils gstreamer1.0-tools gstreamer1.0-pipewire gstreamer1.0-plugins-base-apps 2>&1 | tail -2"
 SON = ["-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"]
 vm = VM("seul", ram="8G", options=DISQUE + SON)
 vm.pret(); time.sleep(60)
@@ -43,6 +43,7 @@ def reconnecte():
 ram = lambda titre: note(titre, "\n".join(re.findall(r"(?:RAM \S+ \d+ Mo|UTILISEE \d+ Mo)", vm.sh(RAM, 60))))
 ram("GNOME")
 if GREFFE:
+    note("ce que pesent le partage et l'enregistrement", vm.sh("apt-get update -qq; LANG=C apt-get install --assume-no --no-install-recommends xdg-desktop-portal-wlr wf-recorder | grep -E 'newly|space|Need'", 120))
     vm.sh(POSER, 240)
 exige("pose", vm.sh("ldd /usr/bin/teraoctet-bureau | grep 'not found' || echo COMP''LET; ls -l /usr/bin/teraoctet-*; ls /usr/share/wayland-sessions"), "COMPLET")
 # Parametres > A propos > Nouveau bureau : « Essayer », le dernier bouton de la page.
@@ -284,6 +285,39 @@ vm.touches("esc"); time.sleep(1); exige("Echap y renonce", sombre("q0-ferme"), "
 vm.touches("print"); time.sleep(1.5); glisse(700, 300, 1100, 600, "q1-trace"); vm.capture("q1-prise"); time.sleep(3); vm.capture("q1-dit"); exige("la zone tracee", vm.sh(PHOTOS), "taille 400 300")
 vm.touches("shift", "print"); time.sleep(4); exige("tout l'ecran", vm.sh(PHOTOS), "taille 1920 1080"); vm.touches("alt", "print"); time.sleep(4); vm.capture("q2-fenetre"); note("la fenetre", vm.sh(PHOTOS + "; ls /home/user/*/Capt*"))
 vm.sh("pkill -x kgx"); time.sleep(2); pose("/tmp/colle.py", COLLE); vm.lancer("python3 /tmp/colle.py"); time.sleep(8); vm.capture("q3-collee"); exige("on peut la coller", vm.sh("cat /tmp/collee; pkill -f colle.py"), "collee "); time.sleep(2)
+# Le partage : personne ne voit l'ecran sans notre accord, et une pastille le dit tant que cela dure.
+
+
+def cherche(nom, couleur, x0, y0, x1, y1):
+    """Un point au milieu de ce qui a cette couleur."""
+    i = Image.open(SORTIE / f"{nom}.png").convert("RGB")
+    p = [(x, y) for y in range(y0, y1) for x in range(x0, x1) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), couleur)) < 5]
+    return p[len(p) // 2] if len(p) > 60 else (4, 540)
+
+
+def pareils(titre, fichier, nom, x0, y0):
+    """L'image faite dans la machine montre la meme chose que l'ecran, a partir de ce coin."""
+    points = [(x0 + x, y0 + y) for x, y in ((90, 380), (250, 60), (300, 200), (420, 330), (560, 120))]
+    lu = vm.sh(f"""python3 -c 'import sys; from gi.repository import GdkPixbuf as G; i = G.Pixbuf.new_from_file(sys.argv[1]); o, n, r = i.get_pixels(), i.get_n_channels(), i.get_rowstride(); print("POINTS", [list(o[y * r + x * n:][:3]) for x, y in {[(x - x0, y - y0) for x, y in points]}])' {fichier}""")
+    vus, vrais = re.findall(r"\[(\d+), (\d+), (\d+)\]", lu.split("POINTS")[-1]), [Image.open(SORTIE / f"{nom}.png").convert("RGB").getpixel(p) for p in points]
+    ecart = max((abs(int(a) - b) for v, r in zip(vus, vrais) for a, b in zip(v, r)), default=999)
+    exige(titre, f"{vus} {vrais} ecart {ecart} " + ("PAREIL" if len(vus) == 5 and ecart < 20 else "AUTRE"), "PAREIL")
+
+
+BLEU, ROUGE, DIT = (0x1b, 0x66, 0xf5), (0xd8, 0x34, 0x2b), "journalctl -b --no-pager -o cat -t teraoctet-bureau | grep -E 'film|partage|capture' | tail -12"
+exige("une appli ordinaire ne peut pas copier l'ecran", vm.user("wayland-info > /tmp/protocoles; grep -c wl_compositor /tmp/protocoles; grep -c screencopy /tmp/protocoles || echo INTER''DIT"), "INTERDIT")
+pose("/tmp/voir.py", VOIR); vm.lancer("sh -c 'python3 /tmp/voir.py > /tmp/voir.txt 2>&1'"); time.sleep(8); vm.capture("q4-accord"); note("avant l'accord", vm.sh("cat /tmp/voir.txt; ls /tmp/vue-*"))
+vm.clic(*cherche("q4-accord", BLEU, 500, 300, 1420, 850)); time.sleep(5); glisse(600, 500, 900, 600, "q4-glisse"); time.sleep(3); vm.capture("q4-partage")
+exige("l'appli voit l'ecran", vm.sh("""cat /tmp/voir.txt; python3 -c 'import glob,struct; [print("VUE", *struct.unpack(">II", open(f, "rb").read(24)[16:])) for f in glob.glob("/tmp/vue-*.png")]'"""), "VUE 1920 1080"); pareils("elle voit vraiment l'ecran", "$(ls /tmp/vue-*.png | tail -1)", "q4-partage", 0, 0)
+vm.clic(*cherche("q4-partage", BLEU, 60, 6, 700, 28)); time.sleep(5); vm.capture("q4-arrete"); exige("on l'arrete d'un clic", vm.sh("cat /tmp/voir.txt; pkill -f voir.py; pkill gst-launch; " + DIT), "partage arr")
+vm.sh("rm -f /tmp/vue-*; systemctl --user -M user@ --no-pager status xdg-desktop-portal-wlr | tail -5")
+# Refuser : l'appli n'a rien.
+vm.lancer("sh -c 'python3 /tmp/voir.py > /tmp/voir2.txt 2>&1'"); time.sleep(7); vm.touches("esc"); time.sleep(3); exige("on peut refuser", vm.sh("grep -c 'Start 0' /tmp/voir2.txt || echo REF''USE; cat /tmp/voir2.txt; ls /tmp/vue-*; pkill -f voir.py"), "REFUSE")
+# L'enregistrement : la meme zone, en video.
+vm.touches("print"); time.sleep(1.5); vm.clic(797, 1024); time.sleep(1); vm.capture("q5-video"); glisse(500, 300, 1100, 700, "q5-trace"); time.sleep(4); vm.capture("q5-filme"); glisse(600, 500, 1000, 600, "q5-bouge"); time.sleep(3)
+vm.clic(*cherche("q5-filme", ROUGE, 60, 6, 700, 28)); time.sleep(5); vm.capture("q5-fini"); FILM = "F=$(ls /home/user/*/Enreg*/*.mp4 | tail -1); ls -l \"$F\"; gst-discoverer-1.0 \"$F\" | grep -E 'Duration|Width|Height|audio|video'; "
+exige("la video", vm.sh(FILM + DIT, 60), "Width: 600"); exige("l'enregistreur est parti", vm.sh("pgrep -a wf-recorder || echo PAR''TI"), "PARTI")
+vm.sh("gst-launch-1.0 -q filesrc location=\"$(ls /home/user/*/Enreg*/*.mp4 | tail -1)\" ! decodebin ! videoconvert ! pngenc snapshot=true ! filesink location=/tmp/film.png", 60); pareils("la video montre la zone", "/tmp/film.png", "q5-filme", 500, 300)
 clic("applis"); time.sleep(1.5); vm.clic(766, 618); vm.souris(300, 600); time.sleep(15); vm.capture("b1-calculatrice")
 exige("un clic dans le panneau ouvre l'appli", vm.sh("pgrep -af calculator"), "gnome-calculator")
 clic("notes"); vm.film("b2-ouvre", 24, 12); time.sleep(2)
@@ -425,6 +459,23 @@ exige("le champ ne bouge pas quand la liste defile", f"pareil {haut[0] == haut[1
 doigt(560, 800); time.sleep(2); exige("une appli du bas s'ouvre au doigt", vm.sh("ls /tmp/zebre* && echo OU''VERTE"), "OUVERTE")
 icone(9.25); time.sleep(1.5); doigt(100, 500); time.sleep(1); vm.capture("c9-ferme"); vm.sh("rm /usr/local/share/applications/zebre*")
 # Replie en tablette : le clavier a l'ecran monte quand on touche un champ, et l'image tourne avec le PC. La charniere et le capteur sont faux (charniere.py).
+# Une appli qui demande a voir l'ecran, comme un navigateur en visio, et qui garde ce qu'elle voit.
+VOIR = """import subprocess
+from gi.repository import Gio, GLib
+P = "org.freedesktop.portal."; bus = Gio.bus_get_sync(Gio.BusType.SESSION); moi = bus.get_unique_name()[1:].replace(".", "_"); fait = []; S = lambda t: GLib.Variant("s", t)
+def demande(methode, forme, args, options, suite):
+    fait.append(methode); jeton = f"t{len(fait)}"
+    def reponse(*a):
+        code, r = a[5].unpack(); print(methode, code, r, flush=True); suite(r) if code == 0 else boucle.quit()
+    bus.signal_subscribe(P + "Desktop", P + "Request", "Response", f"/org/freedesktop/portal/desktop/request/{moi}/{jeton}", None, 0, reponse)
+    bus.call_sync(P + "Desktop", "/org/freedesktop/portal/desktop", P + "ScreenCast", methode, GLib.Variant(forme, (*args, {"handle_token": S(jeton), **options})), None, 0, -1, None)
+def cree(r):
+    s = r["session_handle"]; demande("SelectSources", "(oa{sv})", (s,), {"types": GLib.Variant("u", 1), "cursor_mode": GLib.Variant("u", 2)}, lambda _: demande("Start", "(osa{sv})", (s, ""), {}, voit))
+def voit(r):
+    p = subprocess.run(f"gst-launch-1.0 pipewiresrc path={r['streams'][0][0]} ! videoconvert ! pngenc compression-level=1 ! multifilesink location=/tmp/vue-%03d.png max-files=2", shell=True, capture_output=True, text=True)
+    print("FI" + "NI", p.returncode, p.stderr[-600:], flush=True); boucle.quit()
+boucle = GLib.MainLoop(); demande("CreateSession", "(a{sv})", (), {"session_handle_token": S("s")}, cree); boucle.run()
+"""
 RANGEES = ["1234567890<", "azertyuiopé", "qsdfghjklmè", "^wxcvbnàç'^"]
 
 

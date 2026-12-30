@@ -51,6 +51,10 @@ libseat1
 xwayland
 libxcb-cursor0
 
+# Partager et enregistrer l'ecran sur le nouveau bureau (bureau/src/partage.rs)
+xdg-desktop-portal-wlr
+wf-recorder
+
 # Apercu (barre d'espace), miniatures, correcteur d'orthographe
 gnome-sushi
 libgdk-pixbuf2.0-bin

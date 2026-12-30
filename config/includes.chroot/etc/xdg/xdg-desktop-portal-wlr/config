@@ -1,0 +1,5 @@
+# Une appli qui veut voir l'ecran (visio) : notre fenetre demande l'accord, a chaque fois.
+[screencast]
+max_fps=30
+chooser_type=dmenu
+chooser_cmd=/usr/bin/python3 /usr/share/teraoctet/applis/partage.py

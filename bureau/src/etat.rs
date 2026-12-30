@@ -18,7 +18,7 @@ use smithay::{
         wayland_protocols::xdg::shell::server::xdg_toplevel::State,
         wayland_server::{
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::wl_surface::WlSurface,
+            protocol::{wl_shm, wl_surface::WlSurface},
             Display, DisplayHandle, Resource,
         },
     },
@@ -51,6 +51,7 @@ use crate::{
     doigt::Doigt,
     ecrans::Autre,
     menus::Menus,
+    partage::{est_le_portail, Partage},
     photo::Photo,
     protocole::Glissee,
     recents::Recents,
@@ -195,6 +196,7 @@ pub struct Bureau {
     pub barre: Barre,
     pub menus: Menus,
     pub photo: Photo,
+    pub partage: Partage,
     pub recents: Recents,
     /// Trois doigts glissent sur le pavé tactile : le chemin fait, vers le bas.
     pub trois_doigts: Option<f64>,
@@ -277,7 +279,7 @@ impl Bureau {
             boucle: boucle.handle(),
             compositor_state: CompositorState::new::<Self>(&dh),
             xdg_shell_state: XdgShellState::new::<Self>(&dh),
-            shm_state: ShmState::new::<Self>(&dh, vec![]),
+            shm_state: ShmState::new::<Self>(&dh, vec![wl_shm::Format::Xbgr8888]),
             output_manager_state: OutputManagerState::new_with_xdg_output::<Self>(&dh),
             data_device_state: DataDeviceState::new::<Self>(&dh),
             popups: PopupManager::default(),
@@ -298,6 +300,7 @@ impl Bureau {
             barre: Barre::new(),
             menus: Menus::new(),
             photo: Photo::new(&boucle.handle()),
+            partage: Partage::new(&dh),
             recents: Recents::new(),
             trois_doigts: None,
             x11: None,
@@ -339,7 +342,8 @@ impl Bureau {
         let poignee = boucle.handle();
         poignee
             .insert_source(prise, |client, _, bureau| {
-                if let Err(e) = bureau.display_handle.insert_client(client, Arc::new(ClientState::default())) {
+                let voit = est_le_portail(&client);
+                if let Err(e) = bureau.display_handle.insert_client(client, Arc::new(ClientState { voit, ..Default::default() })) {
                     eprintln!("appli refusée : {e}");
                 }
             })
@@ -926,6 +930,8 @@ fn bords(p: Point<f64, Logical>, t: Size<f64, Logical>) -> ResizeEdge {
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
+    /// Il a le droit de copier l'écran (partage.rs).
+    pub voit: bool,
 }
 
 impl ClientData for ClientState {

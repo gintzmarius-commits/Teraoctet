@@ -17,6 +17,7 @@ mod gestes;
 mod menus;
 mod notifs;
 mod pam;
+mod partage;
 mod pause;
 mod photo;
 mod protocole;
@@ -117,6 +118,7 @@ impl Peintre {
             bureau.heure = self.pinceau.texte(carte, &heure().0, 15, bureau.rapides.encre_barre());
         }
         bureau.barre_prepare(&self.pinceau, carte);
+        bureau.pastilles_prepare(&self.pinceau, carte);
         bureau.menus_prepare(&self.pinceau, carte);
         bureau.recents_prepare(&self.pinceau, carte);
         bureau.dock.prepare(&self.pinceau, carte, &bureau.rapides.couleurs());

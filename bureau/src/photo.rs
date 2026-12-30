@@ -1,4 +1,5 @@
 //! La capture d'écran : une zone qu'on trace, tout l'écran, ou une fenêtre. L'image va dans Images, et dans le presse-papiers.
+//! La même zone peut devenir une vidéo (partage.rs).
 use std::{fmt::Write as _, fs, path::PathBuf, sync::Arc};
 
 use resvg::tiny_skia::{IntRect, IntSize, Pixmap};
@@ -20,9 +21,9 @@ use crate::{
 };
 
 pub const PHOTO: u32 = u32::MAX - 2;
-/// Le bandeau, puis ses deux boutons depuis son coin.
-const BANDEAU: (f64, f64) = (500.0, 56.0);
-const BOUTONS: [(f64, f64, &str); 2] = [(262.0, 128.0, "Tout l’écran"), (398.0, 92.0, "Annuler")];
+/// Le bandeau, puis ses boutons depuis son coin.
+const BANDEAU: (f64, f64) = (574.0, 56.0);
+const BOUTONS: [(f64, f64, &str); 4] = [(10.0, 76.0, "Photo"), (86.0, 76.0, "Vidéo"), (334.0, 128.0, "Tout l’écran"), (470.0, 92.0, "Annuler")];
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Quoi {
@@ -30,6 +31,12 @@ pub enum Quoi {
     Choix,
     Tout,
     Fenetre,
+}
+
+/// Ce que rend le fil qui enregistre.
+pub enum Retour {
+    Photo(Result<(PathBuf, Vec<u8>), String>),
+    Film(Result<PathBuf, String>),
 }
 
 struct Figee {
@@ -47,9 +54,12 @@ pub struct Photo {
     depart: Option<Point<f64, Logical>>,
     ou: Point<f64, Logical>,
     appui: Option<usize>,
+    /// On veut une vidéo, et la zone choisie : elle commence quand l'écran figé est parti.
+    video: bool,
+    a_filmer: Option<Cadre>,
     eclair: Ressort,
     bandeau: Option<Dessin>,
-    retour: channel::Sender<Result<(PathBuf, Vec<u8>), String>>,
+    retour: channel::Sender<Retour>,
     /// La dernière : son fichier, et ce qu'on colle.
     fichier: PathBuf,
     pub copie: Arc<Vec<u8>>,
@@ -65,18 +75,22 @@ fn zone(a: Point<f64, Logical>, b: Point<f64, Logical>, ecran: (f64, f64), e: f6
     cadre(x, y, l, h)
 }
 
+/// Un nom pas encore pris, avec le jour et l'heure, dans un dossier de l'utilisateur.
+pub fn nom_libre(chez: &str, dossier: &str, debut: &str, fin: &str) -> std::io::Result<PathBuf> {
+    let dossier = PathBuf::from(dit("xdg-user-dir", &[chez]).trim()).join(dossier);
+    fs::create_dir_all(&dossier)?;
+    let t = crate::maintenant();
+    let nom = format!("{debut} du {}-{:02}-{:02} {:02}-{:02}-{:02}", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+    let noms = std::iter::once(format!("{nom}.{fin}")).chain((2..).map(|i| format!("{nom} ({i}).{fin}")));
+    Ok(noms.map(|n| dossier.join(n)).find(|f| !f.exists()).unwrap_or_default())
+}
+
 /// Découpe, compresse et enregistre : cela prend un moment, un fil à part s'en charge.
 fn range(octets: Vec<u8>, (l, h): (u32, u32), z: (i32, i32, u32, u32)) -> Result<(PathBuf, Vec<u8>), String> {
     let image = IntSize::from_wh(l, h).and_then(|t| Pixmap::from_vec(octets, t)).ok_or("image illisible")?;
     let png = IntRect::from_xywh(z.0, z.1, z.2, z.3).and_then(|z| image.clone_rect(z)).ok_or("zone vide")?.encode_png().map_err(|e| e.to_string())?;
-    let dossier = PathBuf::from(dit("xdg-user-dir", &["PICTURES"]).trim()).join("Captures d’écran");
-    fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
-    let t = crate::maintenant();
-    let nom = format!("Capture du {}-{:02}-{:02} {:02}-{:02}-{:02}", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
-    let noms = std::iter::once(format!("{nom}.png")).chain((2..).map(|i| format!("{nom} ({i}).png")));
-    let fichier = noms.map(|n| dossier.join(n)).find(|f| !f.exists()).unwrap_or_default();
-    fs::write(&fichier, &png).map_err(|e| e.to_string())?;
-    Ok((fichier, png))
+    let fichier = nom_libre("PICTURES", "Captures d’écran", "Capture", "png").and_then(|f| fs::write(&f, &png).map(|()| f));
+    Ok((fichier.map_err(|e| e.to_string())?, png))
 }
 
 impl Photo {
@@ -96,6 +110,8 @@ impl Photo {
             depart: None,
             ou: Point::default(),
             appui: None,
+            video: false,
+            a_filmer: None,
             eclair: Ressort::new(0.0),
             bandeau: None,
             retour,
@@ -106,6 +122,10 @@ impl Photo {
 
     pub fn ouverte(&self) -> bool {
         self.vue.but == 1.0
+    }
+
+    pub fn retour(&self) -> channel::Sender<Retour> {
+        self.retour.clone()
     }
 
     pub fn oublie(&mut self) {
@@ -130,6 +150,7 @@ impl Bureau {
 
     pub fn photo_prise(&mut self, quoi: Quoi, dessin: Dessin, octets: Vec<u8>) {
         self.photo.figee = Some(Figee { dessin, octets });
+        (self.photo.video, self.photo.bandeau) = (false, None);
         let tout = Cadre::from_size(self.ecran.to_f64());
         match quoi {
             Quoi::Choix => {
@@ -151,13 +172,17 @@ impl Bureau {
     }
 
     fn photo_garde(&mut self, z: Cadre) {
+        if self.photo.video {
+            self.photo.a_filmer = Some(z);
+            return self.photo_ferme();
+        }
         let Some(f) = &mut self.photo.figee else { return };
         let (octets, t, e) = (std::mem::take(&mut f.octets), f.dessin.taille, self.agrandi);
         let px = |v: f64| (v * e).round() as i32;
         let (l, h, x, y) = (px(t.w), px(t.h), px(z.loc.x), px(z.loc.y));
         let (taille, z) = ((l as u32, h as u32), (x, y, px(z.size.w).min(l - x) as u32, px(z.size.h).min(h - y) as u32));
         let retour = self.photo.retour.clone();
-        std::thread::spawn(move || retour.send(range(octets, taille, z)));
+        std::thread::spawn(move || retour.send(Retour::Photo(range(octets, taille, z))));
         self.photo.eclair = Ressort::new(0.7);
         self.photo.eclair.va(0.0, (0.5, 1.0));
         self.photo_ferme();
@@ -169,21 +194,38 @@ impl Bureau {
         self.sale = true;
     }
 
-    fn photo_rangee(&mut self, r: Result<(PathBuf, Vec<u8>), String>) {
-        let (titre, corps, image) = match r {
-            Ok((fichier, png)) => {
+    pub fn photo_rangee(&mut self, r: Retour) {
+        let (r, titre, corps) = match r {
+            Retour::Photo(r) => {
+                let r = r.map(|(fichier, png)| {
+                    (self.photo.copie, self.copie) = (Arc::new(png), None);
+                    set_data_device_selection(&self.display_handle, &self.seat, vec!["image/png".into()], ());
+                    fichier
+                });
+                (r, "Capture enregistrée", "Dans Images, et prête à coller")
+            }
+            Retour::Film(r) => {
+                self.film_fini();
+                (r, "Vidéo enregistrée", "Dans Vidéos")
+            }
+        };
+        let mut a = Annonce { id: PHOTO, nom: "Capture d’écran".into(), titre: titre.into(), corps: corps.into(), ..Default::default() };
+        match r {
+            Ok(fichier) => {
                 println!("capture : {}", fichier.display());
-                (self.photo.copie, self.photo.fichier, self.copie) = (Arc::new(png), fichier.clone(), None);
-                set_data_device_selection(&self.display_handle, &self.seat, vec!["image/png".into()], ());
-                ("Capture enregistrée", "Dans Images, et prête à coller".into(), fichier.to_string_lossy().into_owned())
+                if fichier.extension().is_some_and(|e| e == "png") {
+                    a.image = fichier.to_string_lossy().into_owned();
+                }
+                self.photo.fichier = fichier;
             }
             Err(e) => {
                 eprintln!("capture : {e}");
                 self.photo.fichier = PathBuf::new();
-                ("La capture n’a pas marché", e, String::new())
+                (a.titre, a.corps) = ("L’enregistrement n’a pas marché".into(), e);
             }
-        };
-        self.notifie(Demande::Montre(Annonce { id: PHOTO, nom: "Capture d’écran".into(), titre: titre.into(), corps, image, ..Default::default() }));
+        }
+        self.notifie(Demande::Montre(a));
+        self.sale = true;
     }
 
     /// On a touché la notification : l'image s'ouvre.
@@ -234,10 +276,11 @@ impl Bureau {
                 self.photo_garde(z);
             }
         } else if let Some(b) = self.photo.appui.take().filter(|b| self.photo_bouton(pos) == Some(*b)) {
-            if b == 0 {
-                self.photo_garde(Cadre::from_size(self.ecran.to_f64()));
-            } else {
-                self.photo_ferme();
+            match b {
+                // Une seule vidéo à la fois.
+                0 | 1 => (self.photo.video, self.photo.bandeau) = (b == 1 && !self.partage.filme(), None),
+                2 => self.photo_garde(Cadre::from_size(self.ecran.to_f64())),
+                _ => self.photo_ferme(),
             }
         } else {
             return false;
@@ -260,6 +303,9 @@ impl Bureau {
         let bouge = f.vue.avance(dt, 0.004) | f.eclair.avance(dt, 0.01);
         if f.vue.but == 0.0 && f.vue.v < 0.01 {
             f.figee = None;
+            if let Some(z) = f.a_filmer.take() {
+                self.film_demarre(z);
+            }
         }
         bouge
     }
@@ -269,10 +315,16 @@ impl Bureau {
             return;
         }
         let (k, (l, h)) = (self.rapides.couleurs(), BANDEAU);
-        let mut s = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}"><text x="24" y="33" font-size="15" font-weight="500" fill="{}">Trace une zone à capturer</text>"#, hex(k.encre));
+        let mut s = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}"><rect x="10" y="10" width="152" height="36" rx="18" fill="{}"/><text x="178" y="33" font-size="15" font-weight="500" fill="{}">Trace une zone, ou</text>"#, hex(k.creux2), hex(k.encre));
         for (i, (x, l, mots)) in BOUTONS.iter().enumerate() {
-            let (fond, encre) = if i == 0 { (BLEU, 0xffffff) } else { (k.creux2, k.encre) };
-            let _ = write!(s, r#"<rect x="{x}" y="10" width="{l}" height="36" rx="18" fill="{}"/><text x="{}" y="33" text-anchor="middle" font-size="14" font-weight="600" fill="{}">{mots}</text>"#, hex(fond), x + l / 2.0, hex(encre));
+            let (fond, encre) = match i {
+                0 | 1 if (i == 1) == self.photo.video => (k.blanc, k.encre),
+                0 | 1 | 3 => (k.creux2, k.encre),
+                _ => (BLEU, 0xffffff),
+            };
+            // Ce qui est choisi flotte dans son creux.
+            let air = if i < 2 { 3.0 } else { 0.0 };
+            let _ = write!(s, r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{}" fill="{}"/><text x="{}" y="33" text-anchor="middle" font-size="14" font-weight="600" fill="{}">{mots}</text>"#, x + air, 10.0 + air, l - 2.0 * air, 36.0 - 2.0 * air, 18.0 - air, hex(fond), x + l / 2.0, hex(encre));
         }
         self.photo.bandeau = p.svg(r, (s + "</svg>").as_bytes(), (l as u32, h as u32));
     }

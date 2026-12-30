@@ -123,6 +123,7 @@ impl Machine {
         };
         let change = e.compo.render_frame(&mut *carte, &morceaux, [0.05, 0.1, 0.25, 1.0], FrameFlags::DEFAULT).map(|r| !r.is_empty).map_err(|e| e.to_string());
         let partie = change.and_then(|c| if c { e.compo.queue_frame(()).map(|()| true).map_err(|e| e.to_string()) } else { Ok(false) });
+        bureau.partage_sers(&mut carte, &e.sortie, dalle, sens, &morceaux, !matches!(partie, Ok(false)));
         if k == 0 {
             Peintre::prochaine(bureau, &e.sortie, bouge);
         }

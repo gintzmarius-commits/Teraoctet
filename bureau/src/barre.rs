@@ -35,6 +35,11 @@ impl Barre {
     }
 }
 
+/// Là où commencent les pastilles (partage.rs).
+fn apres(b: &[Cadre; 2]) -> f64 {
+    b[1].loc.x + BOUTON.0 + 10.0
+}
+
 impl Bureau {
     /// Le T, puis « toutes les fenêtres ». Rien sous une appli en plein écran.
     fn barre_boutons(&self) -> Option<[Cadre; 2]> {
@@ -43,11 +48,20 @@ impl Bureau {
     }
 
     pub fn barre_sous(&self, pos: Point<f64, Logical>) -> bool {
-        self.barre_boutons().is_some_and(|b| b.iter().any(|z| z.contains(pos)))
+        self.barre_boutons().is_some_and(|b| b.iter().any(|z| z.contains(pos)) || self.pastille_sous(&b, pos).is_some())
+    }
+
+    fn pastille_sous(&self, b: &[Cadre; 2], pos: Point<f64, Logical>) -> Option<usize> {
+        self.pastilles(apres(b)).iter().position(|z| z.contains(pos))
     }
 
     pub fn barre_appuie(&mut self, pos: Point<f64, Logical>) -> bool {
-        let Some([t, fenetres]) = self.barre_boutons() else { return false };
+        let Some(b) = self.barre_boutons() else { return false };
+        if let Some(i) = self.pastille_sous(&b, pos) {
+            self.pastille_appuie(i);
+            return true;
+        }
+        let [t, fenetres] = b;
         if t.contains(pos) {
             self.recents_ferme(None);
             self.tiroir_ouvre(false);
@@ -114,7 +128,9 @@ impl Bureau {
     }
 
     pub fn barre_morceaux(&self, p: &Pinceau, m: &mut Vec<Morceau>) {
-        let Some([t, fenetres]) = self.barre_boutons() else { return };
+        let Some(b) = self.barre_boutons() else { return };
+        self.pastilles_morceaux(p, apres(&b), m);
+        let [t, fenetres] = b;
         if let Some(d) = &self.barre.dessin {
             m.push(p.image(d, COIN, d.taille, 1.0));
         }
