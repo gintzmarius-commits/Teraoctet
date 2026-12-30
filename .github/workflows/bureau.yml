@@ -4,7 +4,7 @@ name: Bureau 5.0
 on:
   push:
     branches: ["5.0", "arc-2", "essai", "essai-2"]
-    paths: ["bureau/**", "outils/bureau.sh", "tests/bureau.py", "tests/seul.py", "tests/charniere.py", "tests/stylet.py", "tests/pave.py", ".github/workflows/bureau.yml"]
+    paths: ["bureau/**", "outils/bureau.sh", "outils/licences.sh", "tests/bureau.py", "tests/seul.py", "tests/charniere.py", "tests/stylet.py", "tests/pave.py", ".github/workflows/bureau.yml"]
 
 concurrency:
   group: bureau-${{ github.ref }}

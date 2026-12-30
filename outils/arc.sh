@@ -7,3 +7,4 @@ apt-get install -y --no-install-recommends cargo gcc libc6-dev ca-certificates
 cargo build --release --locked
 mkdir -p ../config/includes.chroot/usr/bin
 cp target/release/arc ../config/includes.chroot/usr/bin/arc
+sh ../outils/licences.sh arc .

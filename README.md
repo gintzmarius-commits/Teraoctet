@@ -86,4 +86,4 @@ Tout ce qui finit dans le système est sous `config/includes.chroot/`.
 | `etc/systemd/zram-generator.conf.d/`, `etc/sysctl.d/90-teraoctet.conf` | RAM compressée et réglages de la mémoire |
 | `usr/libexec/teraoctet-memoire` | Quand la RAM est pleine, ferme l'appli la plus lourde avant que le PC se bloque (earlyoom) |
 
-La police Figtree est sous licence SIL OFL 1.1 (`usr/share/fonts/truetype/figtree/OFL.txt`).
+La police Figtree est sous licence SIL OFL 1.1 (`usr/share/fonts/truetype/figtree/OFL.txt`). Les licences des briques contenues dans nos programmes sont réunies par `outils/licences.sh` dans `/usr/share/doc/teraoctet/`.

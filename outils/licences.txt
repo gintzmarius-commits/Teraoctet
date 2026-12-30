@@ -1,0 +1,6 @@
+Les programmes de Teraoctet contiennent des briques libres, écrites par d'autres. Voici lesquelles, et leurs licences.
+
+/usr/libexec/xwayland-satellite, qui fait marcher les anciennes applis dans le nouveau bureau, est sous licence MPL 2.0 (https://mozilla.org/MPL/2.0/).
+Son code : https://github.com/Supreeeme/xwayland-satellite, version 0.8.1.
+Ce que Teraoctet y change : https://github.com/gintzmarius-commits/Teraoctet, fichier bureau/x11/teraoctet.patch, sous la même licence.
+

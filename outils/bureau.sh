@@ -19,3 +19,4 @@ cp ../config/includes.chroot/usr/share/fonts/truetype/figtree/Figtree-SemiBold.t
 CARGO_TARGET_DIR="$PWD/target/pont-fait" cargo build --release --locked --manifest-path target/pont/Cargo.toml
 mkdir -p ../config/includes.chroot/usr/libexec
 cp target/pont-fait/release/xwayland-satellite ../config/includes.chroot/usr/libexec/xwayland-satellite
+sh ../outils/licences.sh bureau . target/pont

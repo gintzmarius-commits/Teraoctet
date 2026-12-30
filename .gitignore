@@ -11,3 +11,4 @@ Cle-Teraoctet/
 bureau/target/
 config/includes.chroot/usr/bin/teraoctet-bureau
 config/includes.chroot/usr/libexec/xwayland-satellite
+config/includes.chroot/usr/share/doc/teraoctet/
