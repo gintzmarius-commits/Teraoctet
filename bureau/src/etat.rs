@@ -250,6 +250,8 @@ pub struct Bureau {
     /// La flèche à deux bouts, tournée tous les huitièmes de tour, et celle qu'on voit au bord d'une fenêtre.
     pub etireurs: Vec<Dessin>,
     pub etire: Option<usize>,
+    /// Ce que la souris montrait quand on l'a dit à l'appli (entree.rs).
+    pub visee: Option<(WlSurface, Point<f64, Logical>)>,
     /// Le doigt posé sur le bureau lui-même, et si le dernier geste vient d'un doigt : la flèche se cache.
     pub doigt: Option<Doigt>,
     pub au_doigt: bool,
@@ -358,6 +360,7 @@ impl Bureau {
             loupe: loupe::eteinte(),
             etireurs: Vec::new(),
             etire: None,
+            visee: None,
             doigt: None,
             au_doigt: false,
             stylet: None,

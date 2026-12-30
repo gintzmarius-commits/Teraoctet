@@ -1,4 +1,6 @@
 //! La souris et le clavier. Repris de smallvil, l'exemple de Smithay (licence MIT, LICENCE-SMITHAY.txt).
+use std::time::Duration;
+
 use smithay::{
     backend::{
         input::{Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, Switch, SwitchState, SwitchToggleEvent, TouchEvent},
@@ -8,7 +10,8 @@ use smithay::{
         keyboard::{keysyms, FilterResult, Keysym},
         pointer::{AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent},
     },
-    utils::{Logical, Point, Rectangle, Serial, SERIAL_COUNTER},
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, SERIAL_COUNTER},
 };
 
 use crate::{
@@ -74,9 +77,7 @@ impl Bureau {
         if self.photo.ouverte() {
             self.photo_glisse(pos);
             (self.au_doigt, self.etire, self.curseur) = (false, None, smithay::input::pointer::CursorImageStatus::default_named());
-            let souris = self.seat.get_pointer().unwrap();
-            souris.motion(self, None, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
-            return souris.frame(self);
+            return self.souris_dit(None, pos, time);
         }
         let dock = self.dock.sous(pos);
         // Le bas de l'écran rappelle le dock ; il repart quand la souris le quitte.
@@ -101,10 +102,6 @@ impl Bureau {
         // Une fenêtre qu'on déplace passe au-dessus du dock sans rien soulever.
         let sur = self.dock.tiree().or(dock.flatten().filter(|_| !menu && !souris.is_grabbed()));
         self.sale |= self.dock.survole(sur);
-        let sous = if self.stylet_direct() || a_nous { None } else { self.sous(pos) };
-        if sous.is_none() && !souris.is_grabbed() {
-            self.curseur = smithay::input::pointer::CursorImageStatus::default_named();
-        }
         if !souris.is_grabbed() {
             let bords = if a_nous { None } else { self.bord(pos) };
             self.etire = bords.map(|(_, b)| match (b.intersects(ResizeEdge::LEFT | ResizeEdge::RIGHT), b.intersects(ResizeEdge::TOP | ResizeEdge::BOTTOM)) {
@@ -114,8 +111,36 @@ impl Bureau {
                 _ => 3,
             });
         }
+        self.souris_dit(self.vise(pos), pos, time);
+    }
+
+    /// L'appli sous la souris, et où elle commence. Rien si cet endroit est au bureau.
+    fn vise(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
+        if self.stylet_direct() || self.a_nous(pos) { None } else { self.sous(pos) }
+    }
+
+    fn souris_dit(&mut self, sous: Option<(WlSurface, Point<f64, Logical>)>, pos: Point<f64, Logical>, time: u32) {
+        let souris = self.seat.get_pointer().unwrap();
+        if sous.is_none() && !souris.is_grabbed() {
+            self.curseur = smithay::input::pointer::CursorImageStatus::default_named();
+        }
+        // Un bouton tenu garde la souris à l'appli où il a été pressé : on lui redira tout quand il se lèvera.
+        self.visee = sous.clone().filter(|_| !souris.is_grabbed());
         souris.motion(self, sous, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
         souris.frame(self);
+    }
+
+    /// Une fenêtre vient de s'ouvrir, de partir ou de bouger sous la souris immobile : sans cela, le clic suivant serait perdu.
+    pub fn souris_revoit(&mut self) {
+        let souris = self.seat.get_pointer().unwrap();
+        if self.au_doigt || self.stylet.is_some() || self.verrouille() || self.photo.ouverte() || souris.is_grabbed() {
+            return;
+        }
+        let pos = souris.current_location();
+        let sous = self.vise(pos);
+        if sous != self.visee {
+            self.souris_dit(sous, pos, Duration::from(Clock::<Monotonic>::new().now()).as_millis() as u32);
+        }
     }
 
     /// Un clic ou un doigt se pose. Dit si c'est sur le bureau lui-même ; sinon, l'appli dessous passe devant.

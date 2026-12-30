@@ -123,6 +123,7 @@ impl Peintre {
             self.applis = applis::ecoute(&bureau.boucle, self.pinceau.options.fontdb.clone(), self.pinceau.e, corps, large);
         }
         bureau.range_filles();
+        bureau.souris_revoit();
         bureau.sale = false;
         let bouge = bureau.avance(dt);
         if bureau.heure.is_none() {

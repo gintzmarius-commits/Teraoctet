@@ -621,7 +621,7 @@ exige("une appli au demarrage", vm.sh("[ -e /tmp/tout-seul ] && echo OUVER''TE")
 # La premiere appli reveille le portail. Il ne charge pas les morceaux de GNOME ; ils viennent quand une appli s'en sert : ici, s'ouvrir au demarrage.
 PORTAIL = "gdbus call --session --object-path /org/freedesktop/portal/desktop --dest org.freedesktop."
 exige("le portail vient sans GNOME", vm.user(PORTAIL + "portal.Desktop --method org.freedesktop.DBus.Peer.Ping") + vm.sh("pgrep -u user -af 'portal-gnome|global-shortcuts' || echo SANS GNO''ME"), "SANS GNOME")
-exige("une appli demande a s'ouvrir au demarrage", vm.user(PORTAIL + "impl.portal.desktop.teraoctet --method org.freedesktop.impl.portal.Background.EnableAutostart essai.portail true \"['true']\" 0") + vm.sh("grep -c Exec=true /home/user/.config/autostart/essai.portail.desktop && echo NOT''EE; rm -f /home/user/.config/autostart/essai.portail.desktop"), "NOTEE")
+exige("une appli demande a s'ouvrir au demarrage", vm.user(PORTAIL + "impl.portal.desktop.teraoctet --method org.freedesktop.impl.portal.Background.EnableAutostart essai.portail true \"['true']\" 'uint32 0'") + vm.sh("grep -c Exec=true /home/user/.config/autostart/essai.portail.desktop && echo NOT''EE; rm -f /home/user/.config/autostart/essai.portail.desktop"), "NOTEE")
 # Parametres > A propos > Ancien bureau : le bouton est a la place de « Nouveau bureau ».
 vm.lancer("teraoctet-parametres infos"); time.sleep(6); vm.touches("meta_l", "up"); time.sleep(3); vm.capture("b7-propos"); vm.clic(*bleus[-1]); time.sleep(2); vm.capture("b7-demande"); vm.touches("ret"); time.sleep(15)
 if "OUI" not in vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo O''UI"):
@@ -726,6 +726,7 @@ def change_(a, b):
 vm.capture("k0-avant"); vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.capture("k1-menu"); vm.clic(120, 400); time.sleep(1); vm.capture("k2-ferme")
 exige("un clic a cote ferme le menu", f"ouvert {change_('k0-avant', 'k1-menu')}, puis {change_('k0-avant', 'k2-ferme')}", "ouvert True, puis False")
 vm.touches("s"); time.sleep(.5); exige("le clavier revient au champ", vm.sh("echo MOTS=$(cat /tmp/mots)"), "MOTS=s"); vm.touches("backspace")
+exige("le lecteur d'ecran ne demarre pas tout seul", vm.sh("pgrep -u user -x orca || echo PER''SONNE"), "PERSONNE")
 # Le lecteur d'ecran ecoute le clavier. Ici un faux : d'abord un curieux qu'on refuse, puis sous le nom d'Orca. Inser + h n'est que pour lui, et un mot de passe pour personne.
 pose("/tmp/oreille.py", OREILLE); vm.lancer("python3 /tmp/oreille.py"); time.sleep(4); vm.touches("t"); vm.touches("insert", "h"); vm.touches("b"); time.sleep(1); entendu = vm.sh("cat /tmp/oreille.log; echo MOTS=$(cat /tmp/mots)")
 exige("personne d'autre n'ecoute le clavier", entendu, "REFUSE"); exige("le lecteur d'ecran l'entend", entendu, "TOUCHE pose t"); exige("sa touche et une lettre", entendu, "TOUCHE pose h"); exige("l'appli ne les voit pas", entendu, "MOTS=tb")

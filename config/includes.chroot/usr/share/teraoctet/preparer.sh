@@ -70,6 +70,8 @@ grep -q teraoctet/installeur.sh /usr/bin/calamares-install-debian
 python3 $T/claviers.py
 # Ce lanceur pose une icone inutile dans un dossier "Desktop", en double de "Bureau".
 rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop
+# systemd lancerait le lecteur d'ecran sans regarder s'il est allume (60 Mo) : notre bureau s'en charge (reglages.rs).
+grep -q '^NotShowIn=Teraoctet' /etc/xdg/autostart/orca-autostart.desktop || echo 'NotShowIn=Teraoctet;' >> /etc/xdg/autostart/orca-autostart.desktop
 cp "$B/logo.png" /usr/share/pixmaps/install-debian.png
 
 # --- Ecran de connexion ---

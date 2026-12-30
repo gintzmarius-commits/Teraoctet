@@ -176,6 +176,7 @@ impl Bureau {
         clavier.unset_grab(self);
         clavier.set_focus(self, None, serial);
         souris.unset_grab(self, serial, 0);
+        self.visee = None;
         souris.motion(self, None, &MotionEvent { location: souris.current_location(), serial, time: 0 });
         souris.frame(self);
         if let Some(t) = self.seat.get_touch() {
