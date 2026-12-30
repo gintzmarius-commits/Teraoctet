@@ -540,6 +540,14 @@ exige("le bon les donne", droits(), "0 FINI"); exige("et la fenetre s'en va", so
 demande_droits("w7-encore"); vm.clic(869, 655); time.sleep(2); exige("Annuler", f"{sombre('w7-annule')}, fini {'FINI' in droits()}, donne {'0 FINI' in droits()}", "voile False, fini True, donne False")
 demande_droits("w7-verrou"); vm.touches("meta_l", "l"); time.sleep(3); exige("verrouiller l'ecran la refuse", f"fini {'FINI' in droits()}, donne {'0 FINI' in droits()}", "fini True, donne False"); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3); vm.capture("w7-rouvert")
 note("le trousseau et polkit", vm.sh("grep -rl -e SystemPrompter -e freedesktop.secrets /usr/share/dbus-1/services; ls /usr/libexec/gcr*; journalctl -b --no-pager -o cat -t teraoctet-bureau | grep administrateu[r] | tail; journalctl -b --no-pager -o cat -u polkit | tail -5"))
+pose("/tmp/coffre.py", '''from gi.repository import Gio, GLib
+b = Gio.bus_get_sync(Gio.BusType.SESSION)
+def fait(chemin, quoi, *v):
+    return b.call_sync("org.freedesktop.secrets", chemin, "org.freedesktop.Secret." + quoi.split(".")[0], quoi.split(".")[1], GLib.Variant(*v), None, 0, -1, None).unpack()
+r = fait("/org/freedesktop/secrets", "Service.CreateCollection", "(a{sv}s)", ({"org.freedesktop.Secret.Collection.Label": GLib.Variant("s", "Essai")}, ""))
+fait(r[1], "Prompt.Prompt", "(s)", ("",)); GLib.timeout_add_seconds(15, exit); GLib.MainLoop().run()
+''')
+vm.capture("w7-sans-coffre"); vm.lancer("sh -c 'python3 /tmp/coffre.py > /tmp/coffre.log 2>&1'"); time.sleep(7); vm.capture("w7-coffre"); exige("le trousseau demande son mot de passe", f"fenetre {ImageChops.difference(*(Image.open(SORTIE / f'w7-{n}.png').convert('L').crop((600, 200, 1320, 880)) for n in ('sans-coffre', 'coffre'))).getbbox()} " + vm.sh("cat /tmp/coffre.log; pgrep -u user -a gcr-prompter"), "/gcr-prompter"); vm.touches("esc"); time.sleep(10); vm.sh("pkill -f coffre.p[y]; pkill gcr-prompter")
 # Une cle USB : elle est prete toute seule, et la banniere propose de l'ouvrir ou de la retirer.
 subprocess.run("rm -f /tmp/cle.img; mkfs.vfat -C -n VACANCES /tmp/cle.img 16384", shell=True, check=True); OU = "findmnt -rno TARGET | grep VACANCE[S] || echo PAS''LA"
 
