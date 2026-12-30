@@ -97,7 +97,8 @@ impl Bureau {
     pub fn lache_au_bord(&mut self, window: &Window, main: Point<f64, Logical>, avant: Point<i32, Logical>) {
         self.apercu.vol = None;
         let Some((b, i)) = self.apercu.bord.take().zip(self.de(window)) else { return };
-        let taille = window.geometry().size;
+        // La taille demandée : une fenêtre qu'on vient de décrocher ne l'a peut-être pas encore prise.
+        let taille = window.toplevel().and_then(|t| t.with_pending_state(|s| s.size)).unwrap_or_else(|| window.geometry().size);
         self.etend(i, self.zone_en(main), b == Bord::Haut, false, (b != Bord::Haut).then_some(b));
         self.fens[i].avant = Some(Rectangle::new(avant, taille));
     }

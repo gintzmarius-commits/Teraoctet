@@ -235,11 +235,11 @@ impl XdgShellHandler for Bureau {
     }
 
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _: Option<WlOutput>) {
-        self.change(&surface, false, true);
+        self.plein_ecran(&surface, true);
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
-        self.change(&surface, false, false);
+        self.plein_ecran(&surface, false);
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {

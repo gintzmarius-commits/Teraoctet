@@ -182,13 +182,13 @@ GLib.timeout_add(500, orca); GLib.MainLoop().run()
 """
 CHAMP = """import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk
+from gi.repository import Gio, Gtk
 def ouvre(a):
     f = Gtk.ApplicationWindow(application=a, title="Champ", default_width=700, default_height=560)
     b, e = Gtk.Box(orientation=1), Gtk.Entry(valign=2, vexpand=True, margin_start=40, margin_end=40, margin_bottom=20)
     e.connect("changed", lambda e: open("/tmp/mots", "w").write(e.get_text())); e.connect("activate", lambda e: open("/tmp/mots", "a").write(" VALIDE"))
     g = Gtk.GestureClick(button=0, propagation_phase=1); g.connect("pressed", lambda g, *_: print("BOUTON", g.get_current_button(), file=open("/tmp/boutons", "a"))); e.add_controller(g)
-    b.append(Gtk.Label(label="En haut", margin_top=20)); b.append(e); f.set_child(b); f.present(); e.grab_focus()
+    b.append(Gtk.Label(label="En haut", margin_top=20)); b.append(e); f.set_child(b); f.add_action(Gio.PropertyAction.new("plein", f, "fullscreened")); a.set_accels_for_action("win.plein", ["F11"]); f.present(); e.grab_focus()
 a = Gtk.Application(application_id="org.teraoctet.Champ"); a.connect("activate", ouvre); a.run()
 """
 DESSIN = """import gi
@@ -332,7 +332,8 @@ pose("/tmp/champ.py", CHAMP); vm.lancer("python3 /tmp/champ.py"); time.sleep(8);
 vert = next(((x, y) for y in range(40, 980, 2) for x in range(100, 1800, 2) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), (40, 201, 64))) < 6), (0, 0))
 glisse(vert[0] + 120, vert[1] + 3, 2, 500, "w5-apercu"); exige("sa future place se montre", f"change {sum(abs(a - b) for a, b in zip(i.getpixel((500, 930)), Image.open(SORTIE / 'w5-apercu.png').convert('RGB').getpixel((500, 930)))) > 30}", "change True")
 exige("lachee a gauche, elle prend la moitie", coins("w5-gauche"), "oui non non"); vm.touches("meta_l", "right"); time.sleep(2); exige("Super+droite", coins("w5-droite"), "non non oui")
-vm.touches("meta_l", "up"); time.sleep(2); exige("Super+haut l'agrandit", coins("w5-haut"), "oui oui oui"); vm.touches("meta_l", "down"); time.sleep(2); exige("Super+bas lui rend sa taille", coins("w5-bas"), "non oui non")
+vm.touches("meta_l", "up"); time.sleep(2); exige("Super+haut l'agrandit", coins("w5-haut"), "oui oui oui")
+vm.touches("f11"); time.sleep(2); vm.capture("w5-plein"); vm.touches("f11"); time.sleep(2); exige("apres le plein ecran, elle est encore agrandie", f"la barre a ete cachee {point('w5-plein', 26, 18) != point('w5-haut', 26, 18)}, " + coins("w5-apres-plein"), "cachee True, oui oui oui"); vm.touches("meta_l", "down"); time.sleep(2); exige("Super+bas lui rend sa taille", coins("w5-bas"), "non oui non")
 vm.touches("meta_l", "d"); time.sleep(2); exige("Super+D montre le bureau", coins("w5-bureau"), "non non non"); vm.touches("meta_l", "d"); time.sleep(2); exige("et la rend", coins("w5-revenue"), "non oui non")
 vm.touches("alt", "f4"); time.sleep(3); exige("Alt+F4 la ferme", vm.sh("pgrep -f champ.p[y] || echo FER''MEE"), "FERMEE")
 # La petite icone qu'une appli garde dans la barre : un clic, son menu, et elle s'en va avec l'appli.

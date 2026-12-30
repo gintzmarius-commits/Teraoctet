@@ -592,6 +592,18 @@ impl Bureau {
         }
     }
 
+    /// Après le plein écran, elle redevient ce qu'elle était : agrandie, sur une moitié, ou à sa taille.
+    pub fn plein_ecran(&mut self, t: &ToplevelSurface, plein: bool) {
+        let Some(i) = self.position(t.wl_surface()) else { return };
+        let (deja, agrandie, cote) = (self.fens[i].plein, self.fens[i].agrandie, self.fens[i].cote);
+        if deja != plein {
+            self.etend(i, self.zone_de(i), agrandie, plein, cote);
+        } else if t.is_initial_configure_sent() {
+            // GTK le demande chaque fois qu'on tire une fenêtre par sa barre. Une réponse, rien de plus : sinon, elle perd sa taille en route.
+            t.send_configure();
+        }
+    }
+
     /// Elle remplit l'écran `z`, ou sa moitié, ou reprend sa place d'avant.
     pub fn etend(&mut self, i: usize, z: Rectangle<i32, Logical>, agrandie: bool, plein: bool, cote: Option<Bord>) {
         let Some(t) = self.fens[i].window.toplevel().cloned() else { return };
