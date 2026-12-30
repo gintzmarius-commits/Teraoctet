@@ -66,6 +66,7 @@ impl CompositorHandler for Bureau {
             if !t.is_initial_configure_sent() {
                 t.send_configure();
             }
+            self.insiste(i);
             self.nouvelle_image(surface);
         }
         if let Some(g) = self.glissee.as_mut().filter(|g| g.surface == *surface) {
