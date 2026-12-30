@@ -66,6 +66,10 @@ if AVANT:
     print(vm.sh("mount /dev/vda1 /m; for d in dev proc sys; do mount --bind /$d /m/$d; done; cp /run/avant.sh /m/root/; "
                 "DEBIAN_FRONTEND=noninteractive chroot /m sh /root/avant.sh > /run/m/avant.txt 2>&1; tail -15 /run/m/avant.txt; rm /m/root/avant.sh; umount -R /m; sync", 900), flush=True)
 ranger(vm, "cle")
+if not AVANT:  # la meme ISO avec GNOME, garde en secours : ce que rapporte notre bureau
+    vm = machine("cle-gnome")
+    attendre(vm, "-u user gnome-shell"); time.sleep(120); vm.capture("cle-gnome")
+    sonder(vm, "repos", "cle-gnome"); ranger(vm, "cle-gnome")
 
 # 2. Installe, trois demarrages, puis deux pour la RAM pleine.
 STOCKAGE = {"emmc": (150_000_000, 4000), "disque-dur": (100_000_000, 120)}  # octets et acces par seconde
