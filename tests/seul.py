@@ -51,6 +51,7 @@ ram = lambda titre: note(titre, "\n".join(re.findall(r"(?:RAM \S+ \d+ Mo|UTILISE
 ram("GNOME")
 if GREFFE:
     note("ce que pesent le partage et l'enregistrement", vm.sh("apt-get update -qq; LANG=C apt-get install --assume-no --no-install-recommends xdg-desktop-portal-wlr wf-recorder | grep -E 'newly|space|Need'", 120))
+    note("ce que peserait le lecteur d'ecran", vm.sh("LANG=C apt-get install --assume-no --no-install-recommends orca speech-dispatcher speech-dispatcher-espeak-ng | grep -E 'newly|space|Need|^  '", 120))
     vm.sh(POSER, 240)
 exige("pose", vm.sh("ldd /usr/bin/teraoctet-bureau | grep 'not found' || echo COMP''LET; ls -l /usr/bin/teraoctet-*; ls /usr/share/wayland-sessions"), "COMPLET")
 # Parametres > A propos > Nouveau bureau : « Essayer », le dernier bouton de la page.
