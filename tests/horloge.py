@@ -25,7 +25,7 @@ def exige(titre, texte, *mots, sans=()):
 
 vm = VM("horloge", ram="8G", neuf=True, options=[*greffe(), "-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"])
 if "greffe" in sys.argv:  # une ISO plus vieille : on y pose les fichiers du projet
-    vm.neuf = False; vm.pret(); time.sleep(20); note("greffe", vm.sh(charger(), 600))
+    vm.neuf = False; vm.pret(); time.sleep(20); note("greffe", vm.sh(charger("vda"), 600))
     vm.sh("systemctl --global enable teraoctet-son@arc.socket teraoctet-son@arc-micro.socket teraoctet-reveils.service teraoctet-reveils.path; "
           "busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetSession s teraoctet; loginctl terminate-user user; sleep 3; systemctl restart gdm", 90)
     vm.neuf = True
@@ -34,6 +34,7 @@ exige("en place", vm.sh(f"ls -l {SYSTEME} {SYSTEME}/contenu /usr/share/sounds/te
       "contenu/", "horloge", "alarme.wav", "teraoctet-reveils.path loaded active")
 
 note("ce qui occupe la memoire", vm.sh("free -m | sed -n 2p; for p in /proc/[0-9]*; do awk -v n=\"$(cat $p/comm 2>/dev/null) $(stat -c %U $p 2>/dev/null)\" '/^Pss:/{printf \"%.1f Mo %s\\n\", $2/1024, n}' $p/smaps_rollup 2>/dev/null; done | sort -rn | head -45"))
+note("ce qui occupe la memoire du bureau", vm.sh("awk '/^[0-9a-f]+-/{n=$6?$6:\"sans nom\"} /^Pss:/{t[n]+=$2} END{for(n in t) printf \"%.1f Mo %s\\n\", t[n]/1024, n}' /proc/$(pgrep -u user -x teraoctet-burea)/smaps | sort -rn | head -25"))
 
 # --- 1. L'appli ---
 vm.lancer(f"arc ouvre {I}"); time.sleep(5); vm.capture("a1-heure")
