@@ -30,7 +30,12 @@ while time.time() < fin and perdus < 2:
     time.sleep(1); vm.capture("d-tape"); vm.sh("echo '#### VERT' >> /tmp/texte.log"); doigt(320, 421); time.sleep(3); vm.capture("d-grand"); grand = blanc("d-grand", 1400, 900)
     doigt(768, 957, (768, 860)); time.sleep(1.5); vm.capture("d-dock"); vm.sh("echo '#### TIRE' >> /tmp/texte.log"); doigt(1000, 62, (800, 400)); time.sleep(3); vm.capture("d-tire"); reste = blanc("d-tire", 1400, 900)
     joues += grand; print(i, "ouverte", ouverte, "agrandie", grand, "reste grande", reste, flush=True)
+    TRACE = "sed -n '/#### VERT/,$p' /tmp/texte.log | grep -aE '####|configure|unset_|set_max|\\.move|geometry|touch|preferred|destination|wl_egl|xdg_|popup' | cut -c1-170 | head -260"
+    NOUS = "journalctl -b --no-pager -o short-precise -t teraoctet-bureau | grep 'DIA[G]' | tail -40 | cut -c1-220"
+    if grand and not reste and not globals().get("dit"):
+        dit = True; note("UN TOUR REUSSI", vm.sh(TRACE, 60)); note("un tour reussi, notre cote", vm.sh(NOUS))
     if grand and reste:
+        note(f"CONVERSATION {i}", vm.sh(TRACE, 60)); note(f"NOTRE COTE {i}", vm.sh(NOUS))
         perdus += 1; vm.capture(f"d-rate-{i}")
         note(f"RATE au tour {i}", vm.sh("sed -n '/#### VERT/,$p' /tmp/texte.log | grep -aE '####|xdg_|frame|commit|offset|set_window|done|configure|popup|leave|enter|preferred|release|attach' | grep -av delete_id | cut -c1-150 | tail -400", 60))
         note("notre cote", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep 'DIA[G]' | tail -12"))

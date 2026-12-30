@@ -59,6 +59,11 @@ impl CompositorHandler for Bureau {
             }
             if let Some(i) = self.position(&racine) {
                 self.fens[i].window.on_commit();
+                thread_local!(static VUE: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) });
+                let g = self.fens[i].window.geometry().size;
+                if VUE.replace((g.w, g.h)) != (g.w, g.h) {
+                    eprintln!("DIAG image de {}x{}, agrandie {}", g.w, g.h, self.fens[i].agrandie);
+                }
             }
         }
         if let Some(i) = self.position(surface) {
@@ -231,6 +236,7 @@ impl XdgShellHandler for Bureau {
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        eprintln!("DIAG recu unset_maximized");
         self.change(&surface, false, false);
     }
 
@@ -239,6 +245,7 @@ impl XdgShellHandler for Bureau {
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        eprintln!("DIAG recu unset_fullscreen");
         self.change(&surface, false, false);
     }
 
@@ -246,6 +253,7 @@ impl XdgShellHandler for Bureau {
         let (doigt, souris) = (prise_au_doigt(&seat, surface.wl_surface(), serial), prise(&seat, surface.wl_surface(), serial).or_else(|| self.prise_au_stylet(surface.wl_surface(), serial)));
         let Some(main) = doigt.as_ref().map(|d| d.1.location).or(souris.as_ref().map(|s| s.1.location)) else { return };
         let Some(i) = self.position(surface.wl_surface()).filter(|&i| !self.fens[i].plein) else { return };
+        eprintln!("DIAG recu move");
         self.decroche(i, main);
         let window = self.fens[i].window.clone();
         let Some(initial_window_location) = self.space.element_location(&window) else { return };
