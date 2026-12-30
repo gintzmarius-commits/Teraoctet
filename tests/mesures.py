@@ -79,6 +79,8 @@ for nom in ("installe-1", *(() if PRESSION else ("installe-2", "installe-3")), *
     attendre(vm, "-u teo gnome-shell"); time.sleep(120); vm.capture(nom)
     if nom not in STOCKAGE:
         sonder(vm, "repos", nom)
+        # Le trousseau parle-t-il la langue du systeme ? Sur la cle, il demarre avant elle.
+        print("trousseau", vm.sh("for p in $(pgrep -u teo gnome-keyring-d); do tr '\\0' '\\n' < /proc/$p/environ | grep ^LANG; done"), flush=True)
     else:
         sonder(vm, "charge", nom, 400); vm.capture(f"{nom}-charge")
         debit, acces = STOCKAGE[nom]
