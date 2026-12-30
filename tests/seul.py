@@ -445,28 +445,28 @@ def ecart(net, grossi):
 e = ecart("w0-normal", "w0-loupe"); exige("la loupe grossit autour de la souris", f"ecart {e:.1f} {'JUSTE' if e < 5 else 'FAUX'}", "JUSTE")
 vm.touches("meta_l", "alt", "8"); time.sleep(2); vm.capture("w0-eteinte"); exige("Super+Alt+8 l'eteint", vm.user("gsettings get org.gnome.desktop.a11y.applications screen-magnifier-enabled"), "false")
 vm.sh("pkill nautilus"); time.sleep(1); vm.touches("meta_l", "1"); time.sleep(6); exige("Super+1 ouvre la premiere appli du dock", vm.sh("pgrep -u user -a nautilus || echo RI''EN"), "nautilus"); vm.capture("w0-super1"); vm.sh("pkill nautilus"); time.sleep(1)
-if GREFFE:  # il n'est pas encore dans l'ISO
-    vm.touches("meta_l", "alt", "s"); time.sleep(20); exige("Super+Alt+S allume le lecteur d'ecran", vm.sh("pgrep -u user -x orca >/dev/null && echo ALLU''ME; pgrep -a speech; journalctl -b --no-pager -o cat | grep -i -E 'orca|speech' | tail -12; ps -C orca -o rss="), "ALLUME")
-    # Nos menus, qu'Orca ne voit pas : dits par la meme voix. On note ce qui part vers elle.
-    pose("/usr/local/bin/spd-say", '#!/bin/sh\nfor m; do :; done; echo "$m" >> /tmp/voix; exec /usr/bin/spd-say "$@"\n'); vm.sh("chmod 755 /usr/local/bin/spd-say; touch /tmp/voix; chmod 666 /tmp/voix")
-    dit = lambda: (time.sleep(1), vm.sh("tail -1 /tmp/voix"))[1]
+# Le lecteur d'ecran.
+vm.touches("meta_l", "alt", "s"); time.sleep(20); exige("Super+Alt+S allume le lecteur d'ecran", vm.sh("pgrep -u user -x orca >/dev/null && echo ALLU''ME; pgrep -a speech; journalctl -b --no-pager -o cat | grep -i -E 'orca|speech' | tail -12; ps -C orca -o rss="), "ALLUME")
+# Nos menus, qu'Orca ne voit pas : dits par la meme voix. On note ce qui part vers elle.
+pose("/usr/local/bin/spd-say", '#!/bin/sh\nfor m; do :; done; echo "$m" >> /tmp/voix; exec /usr/bin/spd-say "$@"\n'); vm.sh("chmod 755 /usr/local/bin/spd-say; touch /tmp/voix; chmod 666 /tmp/voix")
+dit = lambda: (time.sleep(1), vm.sh("tail -1 /tmp/voix"))[1]
 
-    def jusqu_a(mot, *touches):
-        for _ in range(16):
-            if mot in dit():
-                return mot
-            vm.touches(*touches)
-        return "PAS TROUVE"
+def jusqu_a(mot, *touches):
+    for _ in range(16):
+        if mot in dit():
+            return mot
+        vm.touches(*touches)
+    return "PAS TROUVE"
 
-    vm.touches("meta_l", "s"); note("la premiere case", dit()); vm.capture("w8-rapides")
-    exige("Tab va jusqu'a Silence", jusqu_a("Silence, d", "tab"), "Silence"); vm.capture("w8-silence"); vm.touches("ret"); exige("Entree l'active", dit(), "Silence, activ"); vm.touches("spc"); exige("Espace le coupe", dit(), "Silence, d")
-    exige("on remonte avec les fleches", jusqu_a("Filaire", "up"), "Filaire"); vm.capture("w8-fleches")
-    exige("le volume", jusqu_a("Volume", "tab"), "Volume"); vm.touches("left"); note("un cran de moins", dit()); vm.capture("w8-volume")
-    exige("Eteindre", jusqu_a("teindre", "tab"), "teindre"); vm.touches("ret"); exige("son menu", dit(), "Menu"); vm.touches("ret"); time.sleep(1); exige("Entree sans choix ne fait rien", dit(), "Menu")
-    exige("jusqu'a Annuler", jusqu_a("Annuler", "right"), "Annuler"); vm.capture("w8-eteindre"); vm.touches("ret"); time.sleep(1)
-    vm.touches("meta_l"); exige("le panneau des applis", dit(), "Applications"); vm.ecrit("calc"); exige("ce qu'on cherche", dit(), "Calculatrice"); vm.ecrit("zz"); exige("rien de ce nom", dit(), "Aucune appli"); vm.touches("esc"); time.sleep(1)
-    note("tout ce qu'on a dit", vm.sh("cat /tmp/voix; rm /usr/local/bin/spd-say"))
-    vm.touches("meta_l", "alt", "s"); time.sleep(5); exige("et l'eteint", vm.sh("pgrep -u user -x orca || echo ETE''INT"), "ETEINT")
+vm.touches("meta_l", "s"); note("la premiere case", dit()); vm.capture("w8-rapides")
+exige("Tab va jusqu'a Silence", jusqu_a("Silence, d", "tab"), "Silence"); vm.capture("w8-silence"); vm.touches("ret"); exige("Entree l'active", dit(), "Silence, activ"); vm.touches("spc"); exige("Espace le coupe", dit(), "Silence, d")
+exige("on remonte avec les fleches", jusqu_a("Filaire", "up"), "Filaire"); vm.capture("w8-fleches")
+exige("le volume", jusqu_a("Volume", "tab"), "Volume"); vm.touches("left"); note("un cran de moins", dit()); vm.capture("w8-volume")
+exige("Eteindre", jusqu_a("teindre", "tab"), "teindre"); vm.touches("ret"); exige("son menu", dit(), "Menu"); vm.touches("ret"); time.sleep(1); exige("Entree sans choix ne fait rien", dit(), "Menu")
+exige("jusqu'a Annuler", jusqu_a("Annuler", "right"), "Annuler"); vm.capture("w8-eteindre"); vm.touches("ret"); time.sleep(1)
+vm.touches("meta_l"); exige("le panneau des applis", dit(), "Applications"); vm.ecrit("calc"); exige("ce qu'on cherche", dit(), "Calculatrice"); vm.ecrit("zz"); exige("rien de ce nom", dit(), "Aucune appli"); vm.touches("esc"); time.sleep(1)
+note("tout ce qu'on a dit", vm.sh("cat /tmp/voix; rm /usr/local/bin/spd-say"))
+vm.touches("meta_l", "alt", "s"); time.sleep(5); exige("et l'eteint", vm.sh("pgrep -u user -x orca || echo ETE''INT"), "ETEINT")
 vm.user("gsettings set org.gnome.desktop.interface cursor-size 64"); vm.souris(960, 1); vm.souris(300, 750); time.sleep(3); vm.capture("w1-fleche"); noir = Image.open(SORTIE / "w1-fleche.png").convert("RGB").getpixel((305, 776)); exige("la fleche est plus grande", f"{noir} {'GRANDE' if max(noir) < 60 else 'PETITE'}", "GRANDE")
 vm.user("gsettings reset org.gnome.desktop.interface cursor-size"); vm.sh("pkill -f gnome-text-editor"); time.sleep(2)
 clic("applis"); time.sleep(1.5); vm.clic(766, 618); vm.souris(300, 600); time.sleep(15); vm.capture("b1-calculatrice")
