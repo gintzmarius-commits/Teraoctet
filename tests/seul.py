@@ -792,11 +792,11 @@ regle(1, "0 0 1.25 0 true Virtual-1", "1536 0 1 0 false Virtual-2"); time.sleep(
 note("les ecrans", dit("cran|affichage", 30))
 doigt(500, 500); time.sleep(1); doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
-reconnecte()
-verrou(True)
 # Le bureau tombe en panne pendant que l'ecran est verrouille : la session se ferme avec lui, et rien ne s'ouvre.
+# La cle USB de Debian reconnecte seule au bout de 5 secondes (TimedLogin) ; pas un PC installe, verifie dans mesures.py.
+vm.sh("sed -i '/^TimedLogin/d' /etc/gdm3/daemon.conf"); reconnecte(); verrou(True)
 vm.lancer("nautilus"); time.sleep(6); vm.sh("loginctl lock-sessions"); time.sleep(2); note("verrouille", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep 'cran verr' | tail -1; pgrep -u user -x nautilus && echo LA")); vm.sh("pkill -KILL -x teraoctet-burea"); time.sleep(20); vm.capture("s9-panne")
-exige("une panne sous le verrou n'ouvre rien", vm.sh("pgrep -u user -x 'teraoctet-burea|gnome-shell|nautilus' || echo TOUT FER''ME"), "TOUT FERME"); reconnecte()
+exige("une panne sous le verrou n'ouvre rien", vm.sh("pgrep -u user -ax 'teraoctet-burea|gnome-shell|nautilus' || echo TOUT FER''ME"), "TOUT FERME"); reconnecte()
 # La veille, une vraie : l'ecran est cache avant, et le mot de passe est demande apres. La carte graphique de la machine virtuelle ne se rallume pas : on lit le journal.
 vm.sh("rtcwake -m no -s 12; systemctl suspend; sleep 20", 60); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3)
 suite = re.findall("écran verrouillé|suspend entry|suspend exit|écran ouvert", vm.sh("journalctl -b --no-pager -o cat | grep -E 'cran (verr|ouv)|PM: suspend'"))
