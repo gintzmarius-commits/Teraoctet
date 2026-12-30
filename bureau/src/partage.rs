@@ -51,6 +51,8 @@ const PORTAIL: &str = "/usr/libexec/xdg-desktop-portal-wlr";
 /// Trente images par seconde au plus : au-delà, un petit PC peine, et une visio n'en envoie pas plus.
 const PAS: Duration = Duration::from_millis(32);
 const SECONDE: Duration = Duration::from_secs(1);
+/// L'appli garde toutes ses images : le portail redemande sans fin, et sans cette pause il mange un cœur entier.
+const REPOS: Duration = Duration::from_millis(100);
 const ROUGE: u32 = 0xd8342b;
 
 /// Ce qu'on a demandé : cet écran, ou un morceau, compté sur la dalle.
@@ -78,6 +80,8 @@ struct Suivi {
     tampon: WlBuffer,
     neuf: bool,
     quand: Option<Instant>,
+    /// Combien de fois de suite il a demandé une image sans tendre de tampon où la mettre.
+    a_vide: u8,
 }
 
 struct Film {
@@ -355,7 +359,7 @@ impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for Bureau {
 }
 
 impl Dispatch<ZwlrScreencopyManagerV1, ()> for Bureau {
-    fn request(_: &mut Self, _: &Client, _: &ZwlrScreencopyManagerV1, demande: zwlr_screencopy_manager_v1::Request, _: &(), _: &DisplayHandle, init: &mut DataInit<'_, Self>) {
+    fn request(bureau: &mut Self, client: &Client, _: &ZwlrScreencopyManagerV1, demande: zwlr_screencopy_manager_v1::Request, _: &(), _: &DisplayHandle, init: &mut DataInit<'_, Self>) {
         use zwlr_screencopy_manager_v1::Request;
         let (trame, ecran, morceau) = match demande {
             Request::CaptureOutput { frame, output, .. } => (frame, output, None),
@@ -367,15 +371,32 @@ impl Dispatch<ZwlrScreencopyManagerV1, ()> for Bureau {
             let dalle = s.current_mode()?.size;
             morceau.map_or(Some(Rectangle::from_size(dalle)), |r| sur_la_dalle(dalle, s.current_transform(), s.current_scale().fractional_scale(), r))
         });
+        let nom = sortie.as_ref().map(Output::name);
         let trame = init.init(trame, Demande { sortie, zone: zone.unwrap_or_default(), entier: morceau.is_none() });
         let Some(z) = zone else { return trame.failed() };
         let (l, h) = (z.size.w as u32, z.size.h as u32);
-        trame.buffer(wl_shm::Format::Xbgr8888, l, h, l * 4);
-        if trame.version() >= 3 {
-            if morceau.is_none() {
-                trame.linux_dmabuf(Fourcc::Xrgb8888 as u32, l, h);
+        let annonce = move || {
+            trame.buffer(wl_shm::Format::Xbgr8888, l, h, l * 4);
+            if trame.version() >= 3 {
+                if morceau.is_none() {
+                    trame.linux_dmabuf(Fourcc::Xrgb8888 as u32, l, h);
+                }
+                trame.buffer_done();
             }
-            trame.buffer_done();
+        };
+        let suivi = bureau.partage.suivis.iter_mut().find(|s| s.client == client.id() && Some(&s.sortie) == nom.as_ref());
+        let en_vain = suivi.map_or(0, |s| {
+            s.a_vide = s.a_vide.saturating_add(1);
+            s.a_vide
+        });
+        // Deux applis qui regardent ensemble demandent chacune la leur : ce n'est pas encore tourner en rond.
+        if en_vain > 4 {
+            let _ = bureau.boucle.insert_source(Timer::from_duration(REPOS), move |_, _, _| {
+                annonce();
+                TimeoutAction::Drop
+            });
+        } else {
+            annonce();
         }
     }
 }
@@ -391,12 +412,12 @@ impl Dispatch<ZwlrScreencopyFrameV1, Demande> for Bureau {
         let Some(sortie) = d.sortie.as_ref().map(Output::name) else { return };
         let (client, suivis) = (client.id(), &mut bureau.partage.suivis);
         let i = suivis.iter().position(|s| s.client == client && s.sortie == sortie).unwrap_or_else(|| {
-            suivis.push(Suivi { client: client.clone(), sortie: sortie.clone(), tampon: tampon.clone(), neuf: true, quand: None });
+            suivis.push(Suivi { client: client.clone(), sortie: sortie.clone(), tampon: tampon.clone(), neuf: true, quand: None, a_vide: 0 });
             suivis.len() - 1
         });
         // Il revient après une pause : sa première image n'attend pas que l'écran change.
         suivis[i].neuf |= suivis[i].quand.is_some_and(|q| q.elapsed() > SECONDE);
-        suivis[i].tampon = tampon.clone();
+        (suivis[i].tampon, suivis[i].a_vide) = (tampon.clone(), 0);
         bureau.sale |= !patiente || suivis[i].neuf;
         bureau.partage.vues.push(Vue { trame: trame.clone(), tampon, client, sortie, patiente });
         bureau.partage_bat();

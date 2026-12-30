@@ -269,7 +269,7 @@ vm.clic(X["notes"], 1024, "right"); time.sleep(1); exige("le bouton droit ouvre 
 vm.touches("up"); time.sleep(.3); vm.capture("j2-choix"); vm.touches("ret"); time.sleep(2); vm.capture("j2-retiree"); exige("retirer du dock", "avant " + gardees + " apres " + ("ENCORE" if "TextEditor" in re.findall(r"\['.*?'\]", vm.user(FAVORIS))[-1] else "RETIREE"), "RETIREE")
 vm.user(f'gsettings set org.gnome.shell favorite-apps "{gardees}"'); time.sleep(3); vm.capture("j2-remise")
 # Une appli qui demande a voir l'ecran, comme un navigateur en visio, et qui garde ce qu'elle voit.
-VOIR = """import subprocess
+VOIR = """import glob, subprocess, time
 from gi.repository import Gio, GLib
 P = "org.freedesktop.portal."; bus = Gio.bus_get_sync(Gio.BusType.SESSION); moi = bus.get_unique_name()[1:].replace(".", "_"); fait = []; S = lambda t: GLib.Variant("s", t)
 def demande(methode, forme, args, options, suite):
@@ -281,8 +281,12 @@ def demande(methode, forme, args, options, suite):
 def cree(r):
     s = r["session_handle"]; demande("SelectSources", "(oa{sv})", (s,), {"types": GLib.Variant("u", 1), "cursor_mode": GLib.Variant("u", 2)}, lambda _: demande("Start", "(osa{sv})", (s, ""), {}, voit))
 def voit(r):
-    p = subprocess.run(f"gst-launch-1.0 pipewiresrc path={r['streams'][0][0]} ! videoconvert ! pngenc compression-level=1 ! multifilesink location=/tmp/vue-%03d.png max-files=2", shell=True, capture_output=True, text=True)
-    print("FI" + "NI", p.returncode, p.stderr[-600:], flush=True); boucle.quit()
+    # Le portail de Debian commence parfois par une image vide, datee de zero : GStreamer attend alors des minutes. On le relance.
+    lance = lambda: subprocess.Popen(f"exec gst-launch-1.0 pipewiresrc path={r['streams'][0][0]} ! videoconvert ! pngenc compression-level=1 ! multifilesink location=/tmp/vue-%03d.png max-files=2", shell=True, stderr=subprocess.PIPE, text=True)
+    p = lance(); time.sleep(4)
+    if len(glob.glob("/tmp/vue-*")) < 2:
+        print("RELANCE", flush=True); p.kill(); p = lance()
+    print("FI" + "NI", p.communicate()[1][-600:], p.returncode, flush=True); boucle.quit()
 boucle = GLib.MainLoop(); demande("CreateSession", "(a{sv})", (), {"session_handle_token": S("s")}, cree); boucle.run()
 """
 # Deplacer une icone : les autres lui font de la place, et le bureau d'avant la retrouve au meme endroit.
@@ -422,10 +426,13 @@ def pareils(titre, fichier, nom, x0, y0):
 BLEU, ROUGE, DIT = (0x1b, 0x66, 0xf5), (0xd8, 0x34, 0x2b), "journalctl -b --no-pager -o cat -t teraoctet-bureau | grep -E 'film|partage|capture' | tail -12"
 exige("une appli ordinaire ne peut pas copier l'ecran", vm.user("sh -c 'WAYLAND_DISPLAY=$(ls /run/user/1000 | grep -x \"wayland-[0-9]*\" | tail -1) wayland-info > /tmp/protocoles'; grep -q wl_compositor /tmp/protocoles && ! grep -q screencopy /tmp/protocoles && echo INTER''DIT"), "INTERDIT")
 pose("/tmp/voir.py", VOIR); vm.lancer("sh -c 'python3 /tmp/voir.py > /tmp/voir.txt 2>&1'"); time.sleep(8); vm.capture("q4-accord"); note("avant l'accord", vm.sh("cat /tmp/voir.txt; ls /tmp/vue-*"))
-vm.clic(*cherche("q4-accord", BLEU, 500, 300, 1420, 850)); time.sleep(5); glisse(600, 500, 900, 600, "q4-glisse"); time.sleep(3); vm.capture("q4-partage")
+vm.clic(*cherche("q4-accord", BLEU, 500, 300, 1420, 850)); time.sleep(9); glisse(600, 500, 900, 600, "q4-glisse"); time.sleep(3); vm.capture("q4-partage")
 exige("l'appli voit l'ecran", vm.sh("""cat /tmp/voir.txt; python3 -c 'import glob,struct; [print("VUE", *struct.unpack(">II", open(f, "rb").read(24)[16:])) for f in glob.glob("/tmp/vue-*.png")]'"""), "VUE 1920 1080"); pareils("elle voit vraiment l'ecran", "$(ls /tmp/vue-*.png | tail -1)", "q4-partage", 0, 0)
 # L'appli se fige : elle ne demande plus d'image, mais elle peut encore voir l'ecran. La pastille reste, et arrete tout.
-vm.sh("pkill -STOP gst-launch"); glisse(600, 500, 900, 600, "q4-glisse2"); time.sleep(4); vm.capture("q4-fige"); pastille = cherche("q4-fige", BLEU, 60, 6, 700, 28); exige("la pastille reste si l'appli se fige", f"pastille {pastille != (4, 540)}", "pastille True")
+vm.sh("pkill -STOP gst-launch"); glisse(600, 500, 900, 600, "q4-glisse2"); glisse(900, 600, 600, 500, "q4-glisse2"); time.sleep(4); vm.capture("q4-fige")
+tics = [int(re.findall(r"TICS=(\d+)", vm.sh("sleep 3; set -- $(cut -d' ' -f14,15 /proc/$(pgrep -of libexec/xdg-desktop-portal-wlr)/stat); echo TICS=$(($1+$2))"))[-1]) for _ in range(2)]
+exige("et personne ne s'emballe en attendant", f"{tics[1] - tics[0]} centiemes en 3 s, calme {tics[1] - tics[0] < 30}", "calme True")
+pastille = cherche("q4-fige", BLEU, 60, 6, 700, 28); exige("la pastille reste si l'appli se fige", f"pastille {pastille != (4, 540)}", "pastille True")
 vm.clic(*pastille); time.sleep(5); vm.capture("q4-arrete"); exige("on l'arrete d'un clic", vm.sh("cat /tmp/voir.txt; pkill -f voir.py; pkill -KILL gst-launch; " + DIT), "partage arr"); exige("et la pastille s'en va", f"pastille {cherche('q4-arrete', BLEU, 60, 6, 700, 28) != (4, 540)}", "pastille False")
 vm.sh("rm -f /tmp/vue-*; systemctl --user -M user@ --no-pager status xdg-desktop-portal-wlr | tail -5")
 # Refuser : l'appli n'a rien.
