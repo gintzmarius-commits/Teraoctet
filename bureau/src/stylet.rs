@@ -18,8 +18,18 @@ use crate::{
     etat::Bureau,
 };
 
-/// Les boutons de la souris, et ceux du stylet qui font pareil.
+const PREMIER: u32 = 0x14b;
 const DEUXIEME: u32 = 0x14c;
+
+/// Pour les applis, le premier bouton est un clic du milieu, et le deuxième un clic droit. Beaucoup de stylets n'en ont qu'un, et on en attend
+/// un clic droit, comme sous Windows : on échange les deux.
+fn echange(bouton: u32) -> u32 {
+    match bouton {
+        PREMIER => DEUXIEME,
+        DEUXIEME => PREMIER,
+        autre => autre,
+    }
+}
 
 /// Le stylet, tant qu'il est près de l'écran.
 pub struct Stylet {
@@ -73,7 +83,7 @@ impl Bureau {
                 let (serial, time) = (SERIAL_COUNTER.next_serial(), event.time_msec());
                 let a_nous = self.clic(if event.button() == DEUXIEME { MILIEU } else { DROIT }, event.button_state(), serial, time);
                 if let Some(s) = self.stylet.as_ref().filter(|s| s.appli.is_some() && !a_nous) {
-                    s.outil.button(event.button(), event.button_state(), serial, time);
+                    s.outil.button(echange(event.button()), event.button_state(), serial, time);
                 }
             }
             _ => {}
