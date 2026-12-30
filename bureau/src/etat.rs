@@ -50,6 +50,7 @@ use crate::{
     dock::{c, Dock, APPLIS, CORBEILLE, FUITE},
     doigt::Doigt,
     ecrans::Autre,
+    loupe,
     menus::Menus,
     partage::{est_le_portail, Partage},
     photo::Photo,
@@ -218,6 +219,9 @@ pub struct Bureau {
     pub session: Option<LibSeatSession>,
     /// Notre flèche. Sans elle, c'est l'autre bureau qui dessine la souris.
     pub fleche: Option<Dessin>,
+    /// Sa taille : 1, ou plus grande (loupe.rs).
+    pub fleche_fois: f64,
+    pub loupe: Ressort,
     /// La flèche à deux bouts, tournée tous les huitièmes de tour, et celle qu'on voit au bord d'une fenêtre.
     pub etireurs: Vec<Dessin>,
     pub etire: Option<usize>,
@@ -271,6 +275,7 @@ impl Bureau {
         TabletManagerState::new::<Self>(&dh);
         PointerGesturesState::new::<Self>(&dh);
         let champs = Champs::new(&dh);
+        let partage = Partage::new(&dh);
         Self {
             depart: Instant::now(),
             prise: Self::ecoute(display, boucle),
@@ -300,7 +305,7 @@ impl Bureau {
             barre: Barre::new(),
             menus: Menus::new(),
             photo: Photo::new(&boucle.handle()),
-            partage: Partage::new(&dh),
+            partage,
             recents: Recents::new(),
             trois_doigts: None,
             x11: None,
@@ -314,6 +319,8 @@ impl Bureau {
             sale: true,
             session: None,
             fleche: None,
+            fleche_fois: 1.0,
+            loupe: loupe::eteinte(),
             etireurs: Vec::new(),
             etire: None,
             sortie: None,
@@ -748,7 +755,7 @@ impl Bureau {
     pub fn avance(&mut self, dt: f64) -> bool {
         let mut bouge = false;
         self.range_dock();
-        bouge |= self.tourne.avance(dt) | self.clavier_avance(dt);
+        bouge |= self.tourne.avance(dt) | self.clavier_avance(dt) | self.loupe.avance(dt, 0.002);
         for i in 0..self.fens.len() {
             // La fenêtre peut changer de taille ou de place pendant qu'elle vole : elle suit.
             if self.fens[i].vol.as_ref().is_some_and(|v| !v.rentre()) && !self.fens[i].agrandie && !self.fens[i].plein {
@@ -863,9 +870,13 @@ impl Bureau {
             }
             _ if self.etire.is_some_and(|k| k < self.etireurs.len()) => {
                 let e = &self.etireurs[self.etire.unwrap()];
-                m.push(pinceau.image(e, (p.x.round() - 12.0, p.y.round() - 12.0).into(), e.taille, 1.0));
+                let milieu = 12.0 * self.fleche_fois;
+                m.push(pinceau.image(e, (p.x.round() - milieu, p.y.round() - milieu).into(), e.taille, 1.0));
             }
-            _ => m.push(pinceau.image(fleche, (p.x.round() - 2.0, p.y.round() - 2.0).into(), fleche.taille, 1.0)),
+            _ => {
+                let pointe = 2.0 * self.fleche_fois;
+                m.push(pinceau.image(fleche, (p.x.round() - pointe, p.y.round() - pointe).into(), fleche.taille, 1.0));
+            }
         }
     }
 

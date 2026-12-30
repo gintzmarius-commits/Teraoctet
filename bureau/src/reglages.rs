@@ -25,6 +25,7 @@ use crate::{
     dessin::{xml, Dessin, Morceau, Pinceau, Tuile},
     dock::c,
     etat::Bureau,
+    loupe::curseur,
     notifs::{icone, tient, Notifs},
     repos::{dans, nombre, Delais, MARCHE},
 };
@@ -117,6 +118,9 @@ struct Valeurs {
     /// La disposition choisie dans Paramètres : « fr » ou « fr+oss ». Vide : celle de l'installation.
     clavier: String,
     delais: Delais,
+    /// Combien de fois la loupe grossit, si elle est allumée, et la taille de la flèche.
+    loupe: (bool, f64),
+    fleche: f64,
     /// Ce que fait le bouton du PC : « suspend », « interactive » ou « nothing ».
     bouton: String,
 }
@@ -135,6 +139,7 @@ enum Ordre {
     Silence(bool),
     Nuit(bool),
     Fixe(bool),
+    Loupe(bool, f64),
 }
 
 impl Ordre {
@@ -235,6 +240,9 @@ impl Valeurs {
             a: heure("night-light-schedule-to", 6.0),
         };
         self.fixe = dit("gsettings", &["get", TOURNE, "orientation-lock"]).trim() == "true";
+        let loupe = dit("gsettings", &["get", "org.gnome.desktop.a11y.applications", "screen-magnifier-enabled"]).trim() == "true";
+        self.loupe = (loupe, dit("gsettings", &["get", "org.gnome.desktop.a11y.magnifier", "mag-factor"]).trim().parse().unwrap_or(2.0_f64).clamp(1.0, 10.0));
+        self.fleche = curseur(nombre(&dit("gsettings", &["get", "org.gnome.desktop.interface", "cursor-size"])));
         let energie = dit("gsettings", &["list-recursively", "org.gnome.settings-daemon.plugins.power"]);
         let ecran = dit("gsettings", &["list-recursively", "org.gnome.desktop.screensaver"]);
         let veille = |quand: &str| if dans(&energie, &format!("sleep-inactive-{quand}-type")) == "'suspend'" { nombre(dans(&energie, &format!("sleep-inactive-{quand}-timeout"))) } else { 0 };
@@ -334,6 +342,11 @@ fn travaille(ordres: mpsc::Receiver<Ordre>, retour: channel::Sender<Valeurs>) {
                 Ordre::Fixe(oui) => {
                     dit("gsettings", &["set", TOURNE, "orientation-lock", if oui { "true" } else { "false" }]);
                     v.fixe = oui;
+                }
+                Ordre::Loupe(oui, fois) => {
+                    dit("gsettings", &["set", "org.gnome.desktop.a11y.magnifier", "mag-factor", &fois.to_string()]);
+                    dit("gsettings", &["set", "org.gnome.desktop.a11y.applications", "screen-magnifier-enabled", if oui { "true" } else { "false" }]);
+                    v.loupe = (oui, fois);
                 }
                 Ordre::Muet => {
                     dit("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
@@ -495,6 +508,7 @@ impl Rapides {
                     let (delais, sombre) = (bureau.rapides.v.delais, bureau.rapides.v.sombre);
                     if bureau.rapides.recois(v) {
                         bureau.suit_le_capteur();
+                        bureau.loupe_suit();
                         if bureau.rapides.v.delais != delais {
                             bureau.surveille();
                         }
@@ -546,6 +560,26 @@ impl Rapides {
             soleil: None,
             son: None,
         }
+    }
+
+    /// Combien de fois l'écran est grossi.
+    pub fn loupe(&self) -> f64 {
+        if self.v.loupe.0 { self.v.loupe.1 } else { 1.0 }
+    }
+
+    pub fn fleche(&self) -> f64 {
+        self.v.fleche.max(1.0)
+    }
+
+    /// Au clavier. 0 : allumée ou éteinte. Sinon, un cran plus fort ou plus faible.
+    pub fn loupe_touche(&mut self, cran: i32) {
+        let (oui, fois) = self.v.loupe;
+        self.v.loupe = match cran {
+            0 => (!oui, if fois < 1.25 { 2.0 } else { fois }),
+            _ if !oui => return,
+            c => (true, (fois + 0.5 * c as f64).clamp(1.0, 10.0)),
+        };
+        self.dis(Ordre::Loupe(self.v.loupe.0, self.v.loupe.1));
     }
 
     fn dis(&self, o: Ordre) {

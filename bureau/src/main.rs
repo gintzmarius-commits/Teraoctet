@@ -14,6 +14,7 @@ mod ecrans;
 mod entree;
 mod etat;
 mod gestes;
+mod loupe;
 mod menus;
 mod notifs;
 mod pam;
@@ -132,14 +133,15 @@ impl Peintre {
             let fleche = bureau.fleche.take();
             let tout = bureau.morceaux(carte, &self.pinceau);
             bureau.fleche = fleche;
-            match dessin::photographie(carte, &tout, taille, self.pinceau.e) {
+            match dessin::photographie(carte, &tout, taille, self.pinceau.e, true) {
                 Ok((dessin, octets)) => bureau.photo_prise(quoi, dessin, octets),
                 Err(e) => eprintln!("capture : {e}"),
             }
         }
         bureau.photo_prepare(&self.pinceau, carte);
         self.avant = bouge.then_some(maintenant);
-        (bureau.morceaux(carte, &self.pinceau), bouge)
+        let tout = bureau.morceaux(carte, &self.pinceau);
+        (bureau.loupe_grossit(carte, &self.pinceau, taille, tout), bouge)
     }
 
     /// Prévient les applis que leur image a été montrée.

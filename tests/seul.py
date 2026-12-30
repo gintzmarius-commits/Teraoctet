@@ -318,6 +318,19 @@ vm.touches("print"); time.sleep(1.5); vm.clic(797, 1024); time.sleep(1); vm.capt
 vm.clic(*cherche("q5-filme", ROUGE, 60, 6, 700, 28)); time.sleep(5); vm.capture("q5-fini"); FILM = "F=$(ls /home/user/*/Enreg*/*.mp4 | tail -1); ls -l \"$F\"; gst-discoverer-1.0 \"$F\" | grep -E 'Duration|Width|Height|audio|video'; "
 exige("la video", vm.sh(FILM + DIT, 60), "Width: 600"); exige("l'enregistreur est parti", vm.sh("pgrep -a wf-recorder || echo PAR''TI"), "PARTI")
 vm.sh("gst-launch-1.0 -q filesrc location=\"$(ls /home/user/*/Enreg*/*.mp4 | tail -1)\" ! decodebin ! videoconvert ! pngenc snapshot=true ! filesink location=/tmp/film.png", 60); pareils("la video montre la zone", "/tmp/film.png", "q5-filme", 500, 300)
+# La loupe : tout grandit autour de la souris. Puis une fleche plus grande.
+vm.lancer("gnome-text-editor"); time.sleep(8); vm.souris(480, 270); time.sleep(1); vm.capture("w0-normal"); vm.user("gsettings set org.gnome.desktop.a11y.applications screen-magnifier-enabled true"); time.sleep(3); vm.capture("w0-loupe")
+def ecart(net, grossi):
+    """Le meme morceau de l'ecran, grossi deux fois : ce qui les separe, en moyenne."""
+    a, b = (Image.open(SORTIE / f"{n}.png").convert("L") for n in (net, grossi))
+    d = ImageChops.difference(a.crop((240, 135, 1200, 675)).resize((1920, 1080), Image.BILINEAR), b).histogram()
+    return sum(i * n for i, n in enumerate(d)) / sum(d)
+
+
+e = ecart("w0-normal", "w0-loupe"); exige("la loupe grossit autour de la souris", f"ecart {e:.1f} {'JUSTE' if e < 5 else 'FAUX'}", "JUSTE")
+vm.touches("meta_l", "alt", "8"); time.sleep(2); vm.capture("w0-eteinte"); exige("Super+Alt+8 l'eteint", vm.user("gsettings get org.gnome.desktop.a11y.applications screen-magnifier-enabled"), "false")
+vm.user("gsettings set org.gnome.desktop.interface cursor-size 64"); vm.souris(960, 1); vm.souris(300, 750); time.sleep(3); vm.capture("w1-fleche"); noir = Image.open(SORTIE / "w1-fleche.png").convert("RGB").getpixel((305, 776)); exige("la fleche est plus grande", f"{noir} {'GRANDE' if max(noir) < 60 else 'PETITE'}", "GRANDE")
+vm.user("gsettings reset org.gnome.desktop.interface cursor-size"); vm.sh("pkill -f gnome-text-editor"); time.sleep(2)
 clic("applis"); time.sleep(1.5); vm.clic(766, 618); vm.souris(300, 600); time.sleep(15); vm.capture("b1-calculatrice")
 exige("un clic dans le panneau ouvre l'appli", vm.sh("pgrep -af calculator"), "gnome-calculator")
 clic("notes"); vm.film("b2-ouvre", 24, 12); time.sleep(2)

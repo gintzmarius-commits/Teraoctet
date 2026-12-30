@@ -160,16 +160,20 @@ pub struct Dessin {
     pub taille: Size<f64, Logical>,
 }
 
-/// Ces morceaux, dessinés dans une image : elle reste sur la carte graphique, et on en lit les pixels.
-pub fn photographie(r: &mut GlesRenderer, m: &[Morceau], taille: Size<i32, Physical>, e: f64) -> Result<(Dessin, Vec<u8>), Box<dyn std::error::Error>> {
+/// Ces morceaux, dessinés dans une image : elle reste sur la carte graphique, et on en `lit` les pixels si on les veut.
+pub fn photographie(r: &mut GlesRenderer, m: &[Morceau], taille: Size<i32, Physical>, e: f64, lit: bool) -> Result<(Dessin, Vec<u8>), Box<dyn std::error::Error>> {
     let t = Size::<i32, Buffer>::from((taille.w, taille.h));
     let mut texture: GlesTexture = r.create_buffer(Fourcc::Abgr8888, t)?;
     let octets = {
         let mut cible = r.bind(&mut texture)?;
         let mut degats = OutputDamageTracker::new(taille, 1.0, Transform::Normal);
         degats.render_output(r, &mut cible, 0, m, [0.05, 0.1, 0.25, 1.0])?;
-        let lu = r.copy_framebuffer(&cible, Rectangle::from_size(t), Fourcc::Abgr8888)?;
-        r.map_texture(&lu)?.to_vec()
+        if lit {
+            let lu = r.copy_framebuffer(&cible, Rectangle::from_size(t), Fourcc::Abgr8888)?;
+            r.map_texture(&lu)?.to_vec()
+        } else {
+            Vec::new()
+        }
     };
     let pixels = Size::from((t.w as f64, t.h as f64));
     Ok((Dessin { tampon: TextureBuffer::from_texture(r, texture, 1, Transform::Normal, None), pixels, taille: pixels.downscale(e) }, octets))

@@ -47,6 +47,8 @@ enum Raccourci {
     /// Une capture d'écran, puis une touche pendant qu'on la choisit.
     Photo(photo::Quoi),
     Choisit(Keysym),
+    /// Super+Alt+8, puis + et -.
+    Loupe(i32),
     /// Alt+Tab. Avec Maj, dans l'autre sens : -1.
     AltTab(isize),
 }
@@ -254,6 +256,17 @@ impl Bureau {
                     if let Some(r) = a_nous {
                         return FilterResult::Intercept(if appui { r } else { Raccourci::Lache });
                     }
+                    // La touche du 8, quel que soit le clavier : en français, il lui faut Maj.
+                    let loupe = match sym {
+                        _ if !(appui && touches.logo && touches.alt) => None,
+                        _ if touche.modified_sym().raw() == keysyms::KEY_8 || touche.raw_code().raw() == 17 => Some(0),
+                        keysyms::KEY_plus | keysyms::KEY_equal | keysyms::KEY_KP_Add => Some(1),
+                        keysyms::KEY_minus | keysyms::KEY_KP_Subtract => Some(-1),
+                        _ => None,
+                    };
+                    if let Some(cran) = loupe {
+                        return FilterResult::Intercept(Raccourci::Loupe(cran));
+                    }
                     match sym {
                         keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 if seul && appui => FilterResult::Intercept(Raccourci::Session((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)),
                         keysyms::KEY_Delete if seul && appui && touches.ctrl && touches.alt => FilterResult::Intercept(Raccourci::Quitte),
@@ -285,6 +298,10 @@ impl Bureau {
                     Some(Raccourci::Tape(sym, tenue)) => self.tiroir_tape(sym, tenue),
                     Some(Raccourci::Menu(sym)) => self.menus_tape(sym),
                     Some(Raccourci::Fenetres(sym)) => self.recents_tape(sym),
+                    Some(Raccourci::Loupe(cran)) => {
+                        self.rapides.loupe_touche(cran);
+                        self.loupe_suit();
+                    }
                     Some(Raccourci::Photo(quoi)) => self.photo_demande(quoi, false),
                     Some(Raccourci::Choisit(sym)) => self.photo_tape(sym),
                     Some(Raccourci::AltTab(sens)) => self.alt_tab(sens),
@@ -337,8 +354,8 @@ impl Bureau {
                 souris.axis(self, trame);
                 souris.frame(self);
             }
-            InputEvent::TouchDown { event } => self.doigt_pose(event.slot(), self.sur_la_dalle(&event), event.time_msec()),
-            InputEvent::TouchMotion { event } => self.doigt_glisse(event.slot(), self.sur_la_dalle(&event), event.time_msec()),
+            InputEvent::TouchDown { event } => self.doigt_pose(event.slot(), self.sous_la_loupe(self.sur_la_dalle(&event)), event.time_msec()),
+            InputEvent::TouchMotion { event } => self.doigt_glisse(event.slot(), self.sous_la_loupe(self.sur_la_dalle(&event)), event.time_msec()),
             InputEvent::TouchUp { event } => self.doigt_leve(event.slot(), event.time_msec()),
             InputEvent::TouchFrame { .. } => {
                 if let Some(ecran) = self.seat.get_touch() {

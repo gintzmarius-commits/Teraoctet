@@ -48,7 +48,7 @@ type Erreur = Box<dyn std::error::Error>;
 type Compo = DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
 
 /// Une flèche noire bordée de blanc, pointe en (2, 2).
-const FLECHE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="28"><path d="M2 2v19l4.6-4.2 3 7 3.5-1.5-3-6.8h6.3z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>"##;
+const FLECHE: &str = r##"<path d="M2 2v19l4.6-4.2 3 7 3.5-1.5-3-6.8h6.3z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>"##;
 
 /// Ce qu'un écran montre.
 #[derive(Clone, Copy, PartialEq)]
@@ -112,6 +112,9 @@ impl Machine {
         if std::mem::replace(&mut e.sens, sens) != sens {
             e.compo.set_output_mode_source(OutputModeSource::Static { size: dalle, scale: 1.0.into(), transform: sens });
             e.sortie.change_current_state(None, Some(sens), None, None);
+        }
+        if k == 0 && bureau.fleche_fois != bureau.rapides.fleche() {
+            habille(bureau, &self.peintre.pinceau, &mut carte);
         }
         let (morceaux, bouge) = if k == 0 {
             self.peintre.image(bureau, &mut carte, sens.transform_size(dalle))
@@ -306,11 +309,17 @@ fn oublie(bureau: &mut Bureau, global: Option<GlobalId>) {
     });
 }
 
-/// Ce qu'on ne dessine qu'une fois, à la finesse du premier écran.
+/// La flèche et les autres curseurs, à la finesse du premier écran et à la taille choisie dans Paramètres.
 fn habille(bureau: &mut Bureau, p: &Pinceau, carte: &mut GlesRenderer) {
-    let deux_bouts = |tour| format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><g transform="rotate({tour} 12 12)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#fff" stroke-width="4.500"/><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#10182a" stroke-width="2"/></g></svg>"##);
-    bureau.fleche = p.svg(carte, FLECHE, (24, 28));
-    bureau.etireurs = [0, 45, 90, 135].into_iter().filter_map(|t| p.svg(carte, deux_bouts(t).as_bytes(), (24, 24))).collect();
+    let fois = bureau.rapides.fleche();
+    bureau.fleche_fois = fois;
+    let mut grand = |dedans: &str, l: f64, h: f64| {
+        let t = ((l * fois).round() as u32, (h * fois).round() as u32);
+        p.svg(carte, format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {l} {h}">{dedans}</svg>"#, t.0, t.1).as_bytes(), t)
+    };
+    let deux_bouts = |tour| format!(r##"<g transform="rotate({tour} 12 12)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#fff" stroke-width="4.500"/><path d="M4 12h16M8 8l-4 4l4 4M16 8l4 4l-4 4" stroke="#10182a" stroke-width="2"/></g>"##);
+    bureau.fleche = grand(FLECHE, 24.0, 28.0);
+    bureau.etireurs = [0, 45, 90, 135].into_iter().filter_map(|t| grand(&deux_bouts(t), 24.0, 24.0)).collect();
 }
 
 /// Un câble bouge souvent plusieurs fois : on regarde quand c'est calme.
