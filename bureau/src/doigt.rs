@@ -48,6 +48,10 @@ impl Bureau {
         self.au_doigt = true;
         self.sale = true;
         self.dock.survole(None);
+        if self.photo.ouverte() {
+            self.doigt = Some(Doigt { slot, depart: pos, ou: pos, pose: Instant::now() });
+            return self.photo_appuie(pos);
+        }
         if self.clavier_pose(Some(slot), pos) {
             return;
         }
@@ -71,6 +75,9 @@ impl Bureau {
     pub fn doigt_glisse(&mut self, slot: TouchSlot, pos: Point<f64, Logical>, time: u32) {
         if self.clavier_glisse(Some(slot), pos) {
             return;
+        }
+        if self.photo.ouverte() {
+            return self.photo_glisse(pos);
         }
         let cache = self.dock_cache();
         if let Some(d) = self.doigt.as_mut().filter(|d| d.slot == slot) {
@@ -99,6 +106,9 @@ impl Bureau {
             return;
         }
         if let Some(d) = self.doigt.take_if(|d| d.slot == slot) {
+            if self.photo.ouverte() && self.photo_relache() {
+                return;
+            }
             self.relache(d.ou);
             return;
         }

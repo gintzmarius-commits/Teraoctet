@@ -146,6 +146,57 @@ if rouge_:
     vm.clic(x + 46, y); time.sleep(2); vm.capture("x2-agrandie"); vm.clic(27, 56); time.sleep(2)
 exige("son bouton rouge la ferme", vm.sh("pgrep -x xcalc || echo FER''MEE"), "FERMEE")
 
+def pose(nom, texte):
+    for i in range(0, len(texte.encode()), 1500):
+        vm.sh(f"echo '{base64.b64encode(texte.encode()[i:i + 1500]).decode()}' | base64 -d {'>>' if i else '>'} {nom}")
+
+
+CHAMP = """import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk
+def ouvre(a):
+    f = Gtk.ApplicationWindow(application=a, title="Champ", default_width=700, default_height=560)
+    b, e = Gtk.Box(orientation=1), Gtk.Entry(valign=2, vexpand=True, margin_start=40, margin_end=40, margin_bottom=20)
+    e.connect("changed", lambda e: open("/tmp/mots", "w").write(e.get_text())); e.connect("activate", lambda e: open("/tmp/mots", "a").write(" VALIDE"))
+    b.append(Gtk.Label(label="En haut", margin_top=20)); b.append(e); f.set_child(b); f.present(); e.grab_focus()
+a = Gtk.Application(application_id="org.teraoctet.Champ"); a.connect("activate", ouvre); a.run()
+"""
+DESSIN = """import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gtk
+def ouvre(a):
+    f = Gtk.ApplicationWindow(application=a, title="Dessin", default_width=700, default_height=560); z = Gtk.DrawingArea(); g = Gtk.GestureStylus(); points = []
+    def note(quoi):
+        def suit(_, x, y):
+            _, force = g.get_axis(Gdk.AxisUse.PRESSURE); points.append((x, y, force)); print(quoi, f"{x:.0f} {y:.0f} {force:.2f}", file=open("/tmp/trait", "a")); z.queue_draw()
+        g.connect(quoi, suit)
+    def dessine(_, c, l, h):
+        for (x, y, _), (u, v, force) in zip(points, points[1:]):
+            c.set_line_width(1 + 16 * force); c.set_line_cap(1); c.move_to(x, y); c.line_to(u, v); c.stroke()
+    [note(q) for q in ("down", "motion", "up")]; z.set_draw_func(dessine); z.add_controller(g); f.set_child(z); f.present()
+a = Gtk.Application(application_id="org.teraoctet.Dessin"); a.connect("activate", ouvre); a.run()
+"""
+GLISSE = """import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, GObject, Gtk
+def ouvre(a):
+    f = Gtk.ApplicationWindow(application=a, title="Glisse", default_width=700, default_height=400); b = Gtk.Box(homogeneous=True); c = Gtk.CssProvider(); c.load_from_string(".pris{background:#ff00c8}.la{background:#00c8ff}")
+    Gtk.StyleContext.add_provider_for_display(f.get_display(), c, 800); pris = Gtk.Label(label="Prends", halign=3, valign=3, width_request=90, height_request=90, css_classes=["pris"]); la = Gtk.Label(label="Pose", css_classes=["la"])
+    s = Gtk.DragSource(); s.connect("prepare", lambda s, x, y: (s.set_icon(Gtk.WidgetPaintable(widget=pris), int(x), int(y)), Gdk.ContentProvider.new_for_value(GObject.Value(str, "bonjour")))[1]); pris.add_controller(s)
+    d = Gtk.DropTarget.new(str, Gdk.DragAction.COPY); d.connect("drop", lambda d, v, x, y: print(v, file=open("/tmp/pose", "w")) or True); la.add_controller(d); b.append(pris); b.append(la); f.set_child(b); f.present()
+a = Gtk.Application(application_id="org.teraoctet.Glisse"); a.connect("activate", ouvre); a.run()
+"""
+COLLE = """import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk
+def ouvre(a):
+    f = Gtk.ApplicationWindow(application=a, title="Colle", default_width=700, default_height=560); i = Gtk.Picture(); f.set_child(i); f.present()
+    def lue(p, r):
+        t = p.read_texture_finish(r); i.set_paintable(t); print(f"collee {t.get_width()} x {t.get_height()}", file=open("/tmp/collee", "w"))
+    f.connect("notify::is-active", lambda *_: f.is_active() and f.get_clipboard().read_texture_async(None, lue))
+a = Gtk.Application(application_id="org.teraoctet.Colle"); a.connect("activate", ouvre); a.run()
+"""
+
 X = {n: 627 + 65 * i for i, n in enumerate(("fichiers", "navigateur", "boutique", "photos", "notes", "calculatrice", "console", "parametres"))} | {"applis": 1228}
 clic = lambda n: (vm.clic(X[n], 1024), vm.souris(300, 600))
 
@@ -226,6 +277,13 @@ vm.user("gsettings set org.gnome.desktop.interface enable-animations true"); ter
 C = "org.gnome.settings-daemon.plugins.color"; vm.user(f"gsettings set {C} night-light-schedule-from $(( ($(date +%-H) + 21) % 24 )).0"); vm.user(f"gsettings set {C} night-light-schedule-to $(( ($(date +%-H) + 4) % 24 )).0"); vm.user(f"gsettings set {C} night-light-enabled true"); time.sleep(3)
 COULEUR = "journalctl -b --no-pager -o cat -t teraoctet-bureau | grep 'couleur de' | tail -1; "; exige("le soir, les couleurs se rechauffent", vm.sh(COULEUR + f"echo VOULUE $(runuser -u user -- gsettings get {C} night-light-temperature)"), "2700 K")
 vm.user(f"gsettings set {C} night-light-enabled false"); time.sleep(3); exige("puis reviennent", vm.sh(COULEUR), "6500 K")
+# La capture d'ecran : par le menu T, en tracant une zone ; puis au clavier. Elle est dans Images, et prete a coller.
+PHOTOS = """python3 -c 'import glob,os,struct; [print("taille", *struct.unpack(">II", open(f, "rb").read(24)[16:])) for f in sorted(glob.glob("/home/user/*/Capt*/*.png"), key=os.path.getmtime)]'"""
+vm.clic(26, 17); time.sleep(1); vm.clic(100, 188); time.sleep(1.5); vm.capture("q0-choix"); exige("l'ecran se fige pour choisir", sombre("q0-choix"), "voile True")
+vm.touches("esc"); time.sleep(1); exige("Echap y renonce", sombre("q0-ferme"), "voile False"); clic("console"); time.sleep(7)
+vm.touches("print"); time.sleep(1.5); glisse(700, 300, 1100, 600, "q1-trace"); vm.capture("q1-prise"); time.sleep(3); vm.capture("q1-dit"); exige("la zone tracee", vm.sh(PHOTOS), "taille 400 300")
+vm.touches("shift", "print"); time.sleep(4); exige("tout l'ecran", vm.sh(PHOTOS), "taille 1920 1080"); vm.touches("alt", "print"); time.sleep(4); vm.capture("q2-fenetre"); note("la fenetre", vm.sh(PHOTOS + "; ls /home/user/*/Capt*"))
+vm.sh("pkill -x kgx"); time.sleep(2); pose("/tmp/colle.py", COLLE); vm.lancer("python3 /tmp/colle.py"); time.sleep(8); vm.capture("q3-collee"); exige("on peut la coller", vm.sh("cat /tmp/collee; pkill -f colle.py"), "collee "); time.sleep(2)
 clic("applis"); time.sleep(1.5); vm.clic(766, 618); vm.souris(300, 600); time.sleep(15); vm.capture("b1-calculatrice")
 exige("un clic dans le panneau ouvre l'appli", vm.sh("pgrep -af calculator"), "gnome-calculator")
 clic("notes"); vm.film("b2-ouvre", 24, 12); time.sleep(2)
@@ -367,46 +425,6 @@ exige("le champ ne bouge pas quand la liste defile", f"pareil {haut[0] == haut[1
 doigt(560, 800); time.sleep(2); exige("une appli du bas s'ouvre au doigt", vm.sh("ls /tmp/zebre* && echo OU''VERTE"), "OUVERTE")
 icone(9.25); time.sleep(1.5); doigt(100, 500); time.sleep(1); vm.capture("c9-ferme"); vm.sh("rm /usr/local/share/applications/zebre*")
 # Replie en tablette : le clavier a l'ecran monte quand on touche un champ, et l'image tourne avec le PC. La charniere et le capteur sont faux (charniere.py).
-def pose(nom, texte):
-    for i in range(0, len(texte.encode()), 1500):
-        vm.sh(f"echo '{base64.b64encode(texte.encode()[i:i + 1500]).decode()}' | base64 -d {'>>' if i else '>'} {nom}")
-
-
-CHAMP = """import gi
-gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk
-def ouvre(a):
-    f = Gtk.ApplicationWindow(application=a, title="Champ", default_width=700, default_height=560)
-    b, e = Gtk.Box(orientation=1), Gtk.Entry(valign=2, vexpand=True, margin_start=40, margin_end=40, margin_bottom=20)
-    e.connect("changed", lambda e: open("/tmp/mots", "w").write(e.get_text())); e.connect("activate", lambda e: open("/tmp/mots", "a").write(" VALIDE"))
-    b.append(Gtk.Label(label="En haut", margin_top=20)); b.append(e); f.set_child(b); f.present(); e.grab_focus()
-a = Gtk.Application(application_id="org.teraoctet.Champ"); a.connect("activate", ouvre); a.run()
-"""
-DESSIN = """import gi
-gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, Gtk
-def ouvre(a):
-    f = Gtk.ApplicationWindow(application=a, title="Dessin", default_width=700, default_height=560); z = Gtk.DrawingArea(); g = Gtk.GestureStylus(); points = []
-    def note(quoi):
-        def suit(_, x, y):
-            _, force = g.get_axis(Gdk.AxisUse.PRESSURE); points.append((x, y, force)); print(quoi, f"{x:.0f} {y:.0f} {force:.2f}", file=open("/tmp/trait", "a")); z.queue_draw()
-        g.connect(quoi, suit)
-    def dessine(_, c, l, h):
-        for (x, y, _), (u, v, force) in zip(points, points[1:]):
-            c.set_line_width(1 + 16 * force); c.set_line_cap(1); c.move_to(x, y); c.line_to(u, v); c.stroke()
-    [note(q) for q in ("down", "motion", "up")]; z.set_draw_func(dessine); z.add_controller(g); f.set_child(z); f.present()
-a = Gtk.Application(application_id="org.teraoctet.Dessin"); a.connect("activate", ouvre); a.run()
-"""
-GLISSE = """import gi
-gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, GObject, Gtk
-def ouvre(a):
-    f = Gtk.ApplicationWindow(application=a, title="Glisse", default_width=700, default_height=400); b = Gtk.Box(homogeneous=True); c = Gtk.CssProvider(); c.load_from_string(".pris{background:#ff00c8}.la{background:#00c8ff}")
-    Gtk.StyleContext.add_provider_for_display(f.get_display(), c, 800); pris = Gtk.Label(label="Prends", halign=3, valign=3, width_request=90, height_request=90, css_classes=["pris"]); la = Gtk.Label(label="Pose", css_classes=["la"])
-    s = Gtk.DragSource(); s.connect("prepare", lambda s, x, y: (s.set_icon(Gtk.WidgetPaintable(widget=pris), int(x), int(y)), Gdk.ContentProvider.new_for_value(GObject.Value(str, "bonjour")))[1]); pris.add_controller(s)
-    d = Gtk.DropTarget.new(str, Gdk.DragAction.COPY); d.connect("drop", lambda d, v, x, y: print(v, file=open("/tmp/pose", "w")) or True); la.add_controller(d); b.append(pris); b.append(la); f.set_child(b); f.present()
-a = Gtk.Application(application_id="org.teraoctet.Glisse"); a.connect("activate", ouvre); a.run()
-"""
 RANGEES = ["1234567890<", "azertyuiopé", "qsdfghjklmè", "^wxcvbnàç'^"]
 
 

@@ -1,4 +1,6 @@
 //! Ce que les applis demandent au bureau. Repris de smallvil, l'exemple de Smithay (licence MIT, LICENCE-SMITHAY.txt).
+use std::{io::Write as _, os::fd::OwnedFd};
+
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::utils::on_commit_buffer_handler},
     delegate_compositor, delegate_data_device, delegate_dmabuf, delegate_fractional_scale, delegate_output, delegate_seat, delegate_shm, delegate_viewporter, delegate_xdg_shell,
@@ -132,6 +134,12 @@ impl SelectionHandler for Bureau {
             self.copie = self.dessus().and_then(|i| self.fens[i].arc);
             self.sale = true;
         }
+    }
+
+    /// On colle une capture d'écran : c'est nous qui l'avons.
+    fn send_selection(&mut self, _: SelectionTarget, _: String, fd: OwnedFd, _: Seat<Self>, _: &()) {
+        let png = self.photo.copie.clone();
+        std::thread::spawn(move || std::fs::File::from(fd).write_all(&png));
     }
 }
 

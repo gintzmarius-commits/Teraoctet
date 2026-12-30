@@ -14,6 +14,7 @@ use crate::{
     dock::{c, APPLIS, CORBEILLE},
     etat::{Bureau, BARRE},
     notifs::tient,
+    photo::Quoi,
     reglages::{cadre, hex, Cadre},
     repos::Choix,
 };
@@ -40,6 +41,7 @@ enum Action {
     Page(&'static str),
     Boutique(String),
     Fenetres,
+    Photo,
     Verrouille,
     Veille,
     Eteindre,
@@ -105,6 +107,10 @@ impl Menus {
         self.vue.but == 1.0
     }
 
+    pub fn visible(&self) -> bool {
+        self.vue.v > 0.01
+    }
+
     /// Ce qu'on voit du menu du T, de 0 à 1.
     pub fn vue_du_t(&self) -> f64 {
         if self.du_t { self.vue.v } else { 0.0 }
@@ -137,7 +143,7 @@ impl Bureau {
     // --- Ce qu'ils proposent ---
 
     pub fn menu_du_t(&mut self, sous: Point<f64, Logical>, pos: Point<f64, Logical>) {
-        let mut l = vec![dit("À propos de Teraoctet", Action::Page("infos")), dit("Paramètres", Action::Page("")), dit("Boutique", Action::Boutique(String::new()))];
+        let mut l = vec![dit("À propos de Teraoctet", Action::Page("infos")), dit("Paramètres", Action::Page("")), dit("Boutique", Action::Boutique(String::new())), None, dit("Capture d’écran", Action::Photo)];
         // Dans une fenêtre, le PC est au bureau d'en dessous.
         if self.session.is_some() {
             l.push(None);
@@ -207,6 +213,7 @@ impl Bureau {
                 self.ouvre_page("org.teraoctet.Boutique", &format!("teraoctet-boutique{page}"));
             }
             Action::Fenetres => self.recents_ouvre(),
+            Action::Photo => self.photo_demande(Quoi::Choix, true),
             Action::Verrouille => self.ferme_a_cle(false),
             Action::Veille => self.ordonne(Choix::Veille),
             Action::Eteindre => self.menu_eteindre(true),

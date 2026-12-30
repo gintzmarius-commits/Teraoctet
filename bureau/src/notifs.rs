@@ -20,6 +20,7 @@ use crate::{
     dessin::{largeur, xml, Dessin, Pinceau},
     ecrans::GARDER,
     etat::Bureau,
+    photo::PHOTO,
     reglages::{cadre, hex, trait_, verrou_permis, Cadre, Couleurs, LARGE},
 };
 
@@ -273,6 +274,9 @@ impl Bureau {
                 self.tranche(cle == "garde");
             }
             return;
+        }
+        if id == PHOTO {
+            return self.photo_montre();
         }
         let n = &mut self.rapides.notifs;
         let Some(a) = n.liste.iter().find(|a| a.id == id) else { return };

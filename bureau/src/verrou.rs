@@ -114,6 +114,7 @@ impl Bureau {
         self.tiroir_ouvre(false);
         self.recents_ferme(None);
         self.menus_ferme();
+        self.photo_ferme();
         self.clavier_ouvre(false);
         self.dock.survole(None);
         if let Some(k) = self.dock.appuyee.take() {

@@ -18,6 +18,7 @@ mod menus;
 mod notifs;
 mod pam;
 mod pause;
+mod photo;
 mod protocole;
 mod recents;
 mod reglages;
@@ -124,6 +125,17 @@ impl Peintre {
         bureau.repos_prepare(&self.pinceau, carte);
         bureau.clavier_prepare(&self.pinceau, carte);
         bureau.verrou_prepare(&self.pinceau, carte, &crate::maintenant());
+        if let Some(quoi) = bureau.photo_prete() {
+            // La souris n'est pas sur la photo.
+            let fleche = bureau.fleche.take();
+            let tout = bureau.morceaux(carte, &self.pinceau);
+            bureau.fleche = fleche;
+            match dessin::photographie(carte, &tout, taille, self.pinceau.e) {
+                Ok((dessin, octets)) => bureau.photo_prise(quoi, dessin, octets),
+                Err(e) => eprintln!("capture : {e}"),
+            }
+        }
+        bureau.photo_prepare(&self.pinceau, carte);
         self.avant = bouge.then_some(maintenant);
         (bureau.morceaux(carte, &self.pinceau), bouge)
     }

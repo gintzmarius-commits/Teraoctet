@@ -6,6 +6,7 @@ use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
+            damage::OutputDamageTracker,
             element::{
                 surface::WaylandSurfaceRenderElement,
                 texture::{TextureBuffer, TextureRenderElement},
@@ -14,6 +15,7 @@ use smithay::{
             },
             utils::{CommitCounter, DamageSet, OpaqueRegions},
             gles::{element::PixelShaderElement, GlesError, GlesFrame, GlesPixelProgram, GlesRenderer, GlesTexture, Uniform, UniformName, UniformType},
+            Bind, ExportMem, Offscreen,
         },
     },
     render_elements,
@@ -156,6 +158,21 @@ pub struct Dessin {
     /// En pixels, puis en points : la place qu'elle prend une fois l'écran agrandi.
     pixels: Size<f64, Logical>,
     pub taille: Size<f64, Logical>,
+}
+
+/// Ces morceaux, dessinés dans une image : elle reste sur la carte graphique, et on en lit les pixels.
+pub fn photographie(r: &mut GlesRenderer, m: &[Morceau], taille: Size<i32, Physical>, e: f64) -> Result<(Dessin, Vec<u8>), Box<dyn std::error::Error>> {
+    let t = Size::<i32, Buffer>::from((taille.w, taille.h));
+    let mut texture: GlesTexture = r.create_buffer(Fourcc::Abgr8888, t)?;
+    let octets = {
+        let mut cible = r.bind(&mut texture)?;
+        let mut degats = OutputDamageTracker::new(taille, 1.0, Transform::Normal);
+        degats.render_output(r, &mut cible, 0, m, [0.05, 0.1, 0.25, 1.0])?;
+        let lu = r.copy_framebuffer(&cible, Rectangle::from_size(t), Fourcc::Abgr8888)?;
+        r.map_texture(&lu)?.to_vec()
+    };
+    let pixels = Size::from((t.w as f64, t.h as f64));
+    Ok((Dessin { tampon: TextureBuffer::from_texture(r, texture, 1, Transform::Normal, None), pixels, taille: pixels.downscale(e) }, octets))
 }
 
 /// Tout se place en points. Le pinceau convertit en pixels : 1 point = `e` pixels.

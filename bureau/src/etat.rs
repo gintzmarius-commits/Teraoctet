@@ -51,6 +51,7 @@ use crate::{
     doigt::Doigt,
     ecrans::Autre,
     menus::Menus,
+    photo::Photo,
     protocole::Glissee,
     recents::Recents,
     reglages::Rapides,
@@ -193,6 +194,7 @@ pub struct Bureau {
     pub tiroir: Tiroir,
     pub barre: Barre,
     pub menus: Menus,
+    pub photo: Photo,
     pub recents: Recents,
     /// Trois doigts glissent sur le pavé tactile : le chemin fait, vers le bas.
     pub trois_doigts: Option<f64>,
@@ -295,6 +297,7 @@ impl Bureau {
             tiroir: Tiroir::new(),
             barre: Barre::new(),
             menus: Menus::new(),
+            photo: Photo::new(&boucle.handle()),
             recents: Recents::new(),
             trois_doigts: None,
             x11: None,
@@ -780,7 +783,7 @@ impl Bureau {
         bouge |= self.dock.avance(dt, active, |k| siennes(k).next().is_some(), en_vol);
         self.pauses();
         let agrandie = !self.recents.ouvert() && self.dessus_du_premier().is_some_and(|i| self.fens[i].agrandie && !self.fens[i].plein);
-        bouge |= self.barre_avance(dt, active, agrandie) | self.menus_avance(dt) | self.recents_avance(dt);
+        bouge |= self.barre_avance(dt, active, agrandie) | self.menus_avance(dt) | self.photo_avance(dt) | self.recents_avance(dt);
         bouge | self.tiroir_avance(dt) | self.rapides.avance(dt) | self.verrou_avance(dt) | self.repos_avance(dt)
     }
 
@@ -791,6 +794,9 @@ impl Bureau {
         self.souris(r, p, Point::default(), &mut m);
         self.glissee_morceaux(r, p, Point::default(), &mut m);
         self.tourne_morceau(p, &mut m);
+        if self.photo_morceaux(p, &mut m) {
+            return m;
+        }
         self.menu_morceaux(p, &mut m);
         self.clavier_morceaux(p, &mut m);
         if self.verrou_morceaux(p, &mut m) {

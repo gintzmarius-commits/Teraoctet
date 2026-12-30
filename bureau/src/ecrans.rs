@@ -273,6 +273,7 @@ impl Bureau {
         self.rapides.oublie();
         self.menus.oublie();
         self.recents.oublie();
+        self.photo.oublie();
         self.oublie_barre();
         self.fond = None;
     }

@@ -13,6 +13,7 @@ use smithay::{
 
 use crate::{
     etat::Bureau,
+    photo,
     reglages::Quoi,
     taille::{ResizeEdge, ResizeSurfaceGrab},
 };
@@ -43,6 +44,9 @@ enum Raccourci {
     /// Pour le menu ouvert, ou pour la vue des fenêtres.
     Menu(Keysym),
     Fenetres(Keysym),
+    /// Une capture d'écran, puis une touche pendant qu'on la choisit.
+    Photo(photo::Quoi),
+    Choisit(Keysym),
     /// Alt+Tab. Avec Maj, dans l'autre sens : -1.
     AltTab(isize),
 }
@@ -50,10 +54,17 @@ enum Raccourci {
 impl Bureau {
     /// Cet endroit est au bureau : l'appli dessous ne voit ni la souris ni le doigt.
     pub fn a_nous(&self, pos: Point<f64, Logical>) -> bool {
-        self.repos.menu_ouvert() || self.menus.ouvert() || self.recents.ouvert() || self.tiroir.ouvert() || self.barre_sous(pos) || self.dock.sous(pos).is_some() || self.rapides_sous(pos)
+        self.repos.menu_ouvert() || self.menus.ouvert() || self.photo.ouverte() || self.recents.ouvert() || self.tiroir.ouvert() || self.barre_sous(pos) || self.dock.sous(pos).is_some() || self.rapides_sous(pos)
     }
 
     pub fn souris_va(&mut self, pos: Point<f64, Logical>, time: u32) {
+        if self.photo.ouverte() {
+            self.photo_glisse(pos);
+            (self.au_doigt, self.etire, self.curseur) = (false, None, smithay::input::pointer::CursorImageStatus::default_named());
+            let souris = self.seat.get_pointer().unwrap();
+            souris.motion(self, None, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
+            return souris.frame(self);
+        }
         let dock = self.dock.sous(pos);
         // Le bas de l'écran rappelle le dock ; il repart quand la souris le quitte.
         let rappele = pos.y >= self.ecran.h as f64 - 2.0 && pos.x < self.ecran.w as f64 || self.dock.rappele && (dock.is_some() || self.dock.tiree().is_some());
@@ -151,6 +162,20 @@ impl Bureau {
     /// Un bouton de la souris, ou ce qui en joue le rôle. Dit si c'était pour le bureau.
     pub fn clic(&mut self, bouton: u32, etat: ButtonState, serial: Serial, time: u32) -> bool {
         self.super_seul = false;
+        if self.photo.ouverte() {
+            match etat {
+                ButtonState::Released if self.photo_relache() => return true,
+                ButtonState::Released => {}
+                ButtonState::Pressed => {
+                    if bouton == GAUCHE {
+                        self.photo_appuie(self.seat.get_pointer().unwrap().current_location());
+                    } else {
+                        self.photo_ferme();
+                    }
+                    return true;
+                }
+            }
+        }
         let souris = self.seat.get_pointer().unwrap();
         let pos = souris.current_location();
         let pour_nous = match etat {
@@ -215,6 +240,11 @@ impl Bureau {
                         keysyms::KEY_XF86AudioMute => Some(Raccourci::Muet),
                         keysyms::KEY_XF86MonBrightnessUp => Some(Raccourci::Pas(Quoi::Lumiere, 0.05)),
                         keysyms::KEY_XF86MonBrightnessDown => Some(Raccourci::Pas(Quoi::Lumiere, -0.05)),
+                        keysyms::KEY_Print | keysyms::KEY_Sys_Req if !bureau.photo.ouverte() => Some(Raccourci::Photo(match (touches.shift, touches.alt) {
+                            (true, _) => photo::Quoi::Tout,
+                            (_, true) => photo::Quoi::Fenetre,
+                            _ => photo::Quoi::Choix,
+                        })),
                         keysyms::KEY_XF86PowerOff if seul => Some(Raccourci::Bouton),
                         keysyms::KEY_Escape if bureau.rapides.ouvert() || bureau.repos.menu_ouvert() => Some(Raccourci::Referme),
                         // Le menu « Éteindre » est devant : l'appli ne reçoit rien.
@@ -228,6 +258,8 @@ impl Bureau {
                         keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 if seul && appui => FilterResult::Intercept(Raccourci::Session((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)),
                         keysyms::KEY_Delete if seul && appui && touches.ctrl && touches.alt => FilterResult::Intercept(Raccourci::Quitte),
                         keysyms::KEY_l | keysyms::KEY_L if appui && touches.logo && bureau.rapides.cle() => FilterResult::Intercept(Raccourci::Verrouille),
+                        _ if appui && !logo && bureau.photo.ouverte() => FilterResult::Intercept(Raccourci::Choisit(touche.modified_sym())),
+                        keysyms::KEY_S if appui && touches.logo => FilterResult::Intercept(Raccourci::Photo(photo::Quoi::Choix)),
                         _ if appui && !logo && bureau.menus.ouvert() => FilterResult::Intercept(Raccourci::Menu(touche.modified_sym())),
                         _ if appui && !logo && bureau.recents.ouvert() => FilterResult::Intercept(Raccourci::Fenetres(touche.modified_sym())),
                         keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab if appui && (touches.alt || touches.logo) && !touches.ctrl => FilterResult::Intercept(Raccourci::AltTab(if sym == keysyms::KEY_Tab { 1 } else { -1 })),
@@ -253,6 +285,8 @@ impl Bureau {
                     Some(Raccourci::Tape(sym, tenue)) => self.tiroir_tape(sym, tenue),
                     Some(Raccourci::Menu(sym)) => self.menus_tape(sym),
                     Some(Raccourci::Fenetres(sym)) => self.recents_tape(sym),
+                    Some(Raccourci::Photo(quoi)) => self.photo_demande(quoi, false),
+                    Some(Raccourci::Choisit(sym)) => self.photo_tape(sym),
                     Some(Raccourci::AltTab(sens)) => self.alt_tab(sens),
                     None => {}
                 }
@@ -273,7 +307,7 @@ impl Bureau {
             }
             InputEvent::PointerAxis { event } => {
                 self.super_seul = false;
-                if self.menus.ouvert() || self.recents.ouvert() {
+                if self.menus.ouvert() || self.recents.ouvert() || self.photo.ouverte() {
                     return;
                 }
                 let source = event.source();
@@ -321,7 +355,8 @@ impl Bureau {
                 }
             }
             e @ (InputEvent::TabletToolAxis { .. } | InputEvent::TabletToolProximity { .. } | InputEvent::TabletToolTip { .. } | InputEvent::TabletToolButton { .. }) => self.stylet_evenement(e),
-            autre => self.geste(autre),
+            autre if !self.photo.ouverte() => self.geste(autre),
+            _ => {}
         }
     }
 }
