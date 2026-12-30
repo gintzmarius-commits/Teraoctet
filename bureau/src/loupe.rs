@@ -49,7 +49,7 @@ impl Bureau {
 }
 
 /// La flèche de GNOME fait 24 : la nôtre grandit avec elle.
-pub fn curseur(points: u32) -> f64 {
+pub fn curseur(points: u64) -> f64 {
     if points == 0 { 1.0 } else { (points as f64 / 24.0).clamp(1.0, 4.0) }
 }
 
