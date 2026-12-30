@@ -33,6 +33,8 @@ vm.pret(); time.sleep(40)
 exige("en place", vm.sh(f"ls -l {SYSTEME} {SYSTEME}/contenu /usr/share/sounds/teraoctet/alarme.wav /usr/bin/notify-send") + vm.user("systemctl --user --no-pager --plain list-units --all 'teraoctet-reveil*'"),
       "contenu/", "horloge", "alarme.wav", "teraoctet-reveils.path loaded active")
 
+note("ce qui occupe la memoire", vm.sh("free -m | sed -n 2p; for p in /proc/[0-9]*; do awk -v n=\"$(cat $p/comm 2>/dev/null) $(stat -c %U $p 2>/dev/null)\" '/^Pss:/{printf \"%.1f Mo %s\\n\", $2/1024, n}' $p/smaps_rollup 2>/dev/null; done | sort -rn | head -45"))
+
 # --- 1. L'appli ---
 vm.lancer(f"arc ouvre {I}"); time.sleep(5); vm.capture("a1-heure")
 exige("elle s'ouvre", vm.sh("pgrep -u user -ax horloge; journalctl -b --no-pager -o cat _UID=1000 | grep -iE 'horloge|slint|panick' | tail"), "horloge", sans=("panick",))
