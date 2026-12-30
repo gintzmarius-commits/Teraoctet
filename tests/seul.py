@@ -247,6 +247,23 @@ gardees = vm.user(FAVORIS); gardees = re.findall(r"\['.*?'\]", gardees)[-1]
 vm.clic(X["notes"], 1024, "right"); time.sleep(1); exige("le bouton droit ouvre le menu d'une icone", menu_blanc("j2-icone", X["notes"] + 105, 940), "menu True")
 vm.touches("up"); time.sleep(.3); vm.capture("j2-choix"); vm.touches("ret"); time.sleep(2); vm.capture("j2-retiree"); exige("retirer du dock", "avant " + gardees + " apres " + ("ENCORE" if "TextEditor" in re.findall(r"\['.*?'\]", vm.user(FAVORIS))[-1] else "RETIREE"), "RETIREE")
 vm.user(f'gsettings set org.gnome.shell favorite-apps "{gardees}"'); time.sleep(3); vm.capture("j2-remise")
+# Une appli qui demande a voir l'ecran, comme un navigateur en visio, et qui garde ce qu'elle voit.
+VOIR = """import subprocess
+from gi.repository import Gio, GLib
+P = "org.freedesktop.portal."; bus = Gio.bus_get_sync(Gio.BusType.SESSION); moi = bus.get_unique_name()[1:].replace(".", "_"); fait = []; S = lambda t: GLib.Variant("s", t)
+def demande(methode, forme, args, options, suite):
+    fait.append(methode); jeton = f"t{len(fait)}"
+    def reponse(*a):
+        code, r = a[5].unpack(); print(methode, code, r, flush=True); suite(r) if code == 0 else boucle.quit()
+    bus.signal_subscribe(P + "Desktop", P + "Request", "Response", f"/org/freedesktop/portal/desktop/request/{moi}/{jeton}", None, 0, reponse)
+    bus.call_sync(P + "Desktop", "/org/freedesktop/portal/desktop", P + "ScreenCast", methode, GLib.Variant(forme, (*args, {"handle_token": S(jeton), **options})), None, 0, -1, None)
+def cree(r):
+    s = r["session_handle"]; demande("SelectSources", "(oa{sv})", (s,), {"types": GLib.Variant("u", 1), "cursor_mode": GLib.Variant("u", 2)}, lambda _: demande("Start", "(osa{sv})", (s, ""), {}, voit))
+def voit(r):
+    p = subprocess.run(f"gst-launch-1.0 pipewiresrc path={r['streams'][0][0]} ! videoconvert ! pngenc compression-level=1 ! multifilesink location=/tmp/vue-%03d.png max-files=2", shell=True, capture_output=True, text=True)
+    print("FI" + "NI", p.returncode, p.stderr[-600:], flush=True); boucle.quit()
+boucle = GLib.MainLoop(); demande("CreateSession", "(a{sv})", (), {"session_handle_token": S("s")}, cree); boucle.run()
+"""
 # Deplacer une icone : les autres lui font de la place, et le bureau d'avant la retrouve au meme endroit.
 def glisse(x1, y1, x2, y2, nom):
     vm.souris(x1, y1); time.sleep(.3); bouton(True); time.sleep(.2)
@@ -346,7 +363,7 @@ vm.user("gsettings set org.gnome.desktop.interface enable-animations true"); ter
 # « Confort des yeux ». La carte graphique d'essai ne sait pas changer ses couleurs : on verifie ce que le bureau lui demande.
 C = "org.gnome.settings-daemon.plugins.color"; vm.user(f"gsettings set {C} night-light-schedule-from $(( ($(date +%-H) + 21) % 24 )).0"); vm.user(f"gsettings set {C} night-light-schedule-to $(( ($(date +%-H) + 4) % 24 )).0"); vm.user(f"gsettings set {C} night-light-enabled true"); time.sleep(3)
 COULEUR = "journalctl -b --no-pager -o cat -t teraoctet-bureau | grep 'couleur de' | tail -1; "; exige("le soir, les couleurs se rechauffent", vm.sh(COULEUR + f"echo VOULUE $(runuser -u user -- gsettings get {C} night-light-temperature)"), "2700 K")
-vm.user(f"gsettings set {C} night-light-enabled false"); time.sleep(3); exige("puis reviennent", vm.sh(COULEUR), "6500 K")
+vm.user(f"gsettings set {C} night-light-enabled false"); time.sleep(3); exige("puis reviennent", vm.sh(COULEUR + "true"), "6500 K")
 # La capture d'ecran : par le menu T, en tracant une zone ; puis au clavier. Elle est dans Images, et prete a coller.
 PHOTOS = """python3 -c 'import glob,os,struct; [print("taille", *struct.unpack(">II", open(f, "rb").read(24)[16:])) for f in sorted(glob.glob("/home/user/*/Capt*/*.png"), key=os.path.getmtime)]'"""
 vm.clic(26, 17); time.sleep(1); vm.clic(100, 188); time.sleep(1.5); vm.capture("q0-choix"); exige("l'ecran se fige pour choisir", sombre("q0-choix"), "voile True")
@@ -378,7 +395,7 @@ def pareils(titre, fichier, nom, x0, y0):
 
 
 BLEU, ROUGE, DIT = (0x1b, 0x66, 0xf5), (0xd8, 0x34, 0x2b), "journalctl -b --no-pager -o cat -t teraoctet-bureau | grep -E 'film|partage|capture' | tail -12"
-exige("une appli ordinaire ne peut pas copier l'ecran", vm.user("wayland-info > /tmp/protocoles; grep -c wl_compositor /tmp/protocoles; grep -c screencopy /tmp/protocoles || echo INTER''DIT"), "INTERDIT")
+exige("une appli ordinaire ne peut pas copier l'ecran", vm.user("sh -c 'WAYLAND_DISPLAY=$(ls /run/user/1000 | grep -x \"wayland-[0-9]*\" | tail -1) wayland-info > /tmp/protocoles'; grep -q wl_compositor /tmp/protocoles && ! grep -q screencopy /tmp/protocoles && echo INTER''DIT"), "INTERDIT")
 pose("/tmp/voir.py", VOIR); vm.lancer("sh -c 'python3 /tmp/voir.py > /tmp/voir.txt 2>&1'"); time.sleep(8); vm.capture("q4-accord"); note("avant l'accord", vm.sh("cat /tmp/voir.txt; ls /tmp/vue-*"))
 vm.clic(*cherche("q4-accord", BLEU, 500, 300, 1420, 850)); time.sleep(5); glisse(600, 500, 900, 600, "q4-glisse"); time.sleep(3); vm.capture("q4-partage")
 exige("l'appli voit l'ecran", vm.sh("""cat /tmp/voir.txt; python3 -c 'import glob,struct; [print("VUE", *struct.unpack(">II", open(f, "rb").read(24)[16:])) for f in glob.glob("/tmp/vue-*.png")]'"""), "VUE 1920 1080"); pareils("elle voit vraiment l'ecran", "$(ls /tmp/vue-*.png | tail -1)", "q4-partage", 0, 0)
@@ -550,23 +567,6 @@ exige("le champ ne bouge pas quand la liste defile", f"pareil {haut[0] == haut[1
 doigt(560, 800); time.sleep(2); exige("une appli du bas s'ouvre au doigt", vm.sh("ls /tmp/zebre* && echo OU''VERTE"), "OUVERTE")
 icone(9.25); time.sleep(1.5); doigt(100, 500); time.sleep(1); vm.capture("c9-ferme"); vm.sh("rm /usr/local/share/applications/zebre*")
 # Replie en tablette : le clavier a l'ecran monte quand on touche un champ, et l'image tourne avec le PC. La charniere et le capteur sont faux (charniere.py).
-# Une appli qui demande a voir l'ecran, comme un navigateur en visio, et qui garde ce qu'elle voit.
-VOIR = """import subprocess
-from gi.repository import Gio, GLib
-P = "org.freedesktop.portal."; bus = Gio.bus_get_sync(Gio.BusType.SESSION); moi = bus.get_unique_name()[1:].replace(".", "_"); fait = []; S = lambda t: GLib.Variant("s", t)
-def demande(methode, forme, args, options, suite):
-    fait.append(methode); jeton = f"t{len(fait)}"
-    def reponse(*a):
-        code, r = a[5].unpack(); print(methode, code, r, flush=True); suite(r) if code == 0 else boucle.quit()
-    bus.signal_subscribe(P + "Desktop", P + "Request", "Response", f"/org/freedesktop/portal/desktop/request/{moi}/{jeton}", None, 0, reponse)
-    bus.call_sync(P + "Desktop", "/org/freedesktop/portal/desktop", P + "ScreenCast", methode, GLib.Variant(forme, (*args, {"handle_token": S(jeton), **options})), None, 0, -1, None)
-def cree(r):
-    s = r["session_handle"]; demande("SelectSources", "(oa{sv})", (s,), {"types": GLib.Variant("u", 1), "cursor_mode": GLib.Variant("u", 2)}, lambda _: demande("Start", "(osa{sv})", (s, ""), {}, voit))
-def voit(r):
-    p = subprocess.run(f"gst-launch-1.0 pipewiresrc path={r['streams'][0][0]} ! videoconvert ! pngenc compression-level=1 ! multifilesink location=/tmp/vue-%03d.png max-files=2", shell=True, capture_output=True, text=True)
-    print("FI" + "NI", p.returncode, p.stderr[-600:], flush=True); boucle.quit()
-boucle = GLib.MainLoop(); demande("CreateSession", "(a{sv})", (), {"session_handle_token": S("s")}, cree); boucle.run()
-"""
 RANGEES = ["1234567890<", "azertyuiopé", "qsdfghjklmè", "^wxcvbnàç'^"]
 
 
