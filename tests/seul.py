@@ -292,6 +292,46 @@ exige("lachee a gauche, elle prend la moitie", coins("w5-gauche"), "oui non non"
 vm.touches("meta_l", "up"); time.sleep(2); exige("Super+haut l'agrandit", coins("w5-haut"), "oui oui oui"); vm.touches("meta_l", "down"); time.sleep(2); exige("Super+bas lui rend sa taille", coins("w5-bas"), "non oui non")
 vm.touches("meta_l", "d"); time.sleep(2); exige("Super+D montre le bureau", coins("w5-bureau"), "non non non"); vm.touches("meta_l", "d"); time.sleep(2); exige("et la rend", coins("w5-revenue"), "non oui non")
 vm.touches("alt", "f4"); time.sleep(3); exige("Alt+F4 la ferme", vm.sh("pgrep -f champ.p[y] || echo FER''MEE"), "FERMEE")
+# La petite icone qu'une appli garde dans la barre : un clic, son menu, et elle s'en va avec l'appli.
+SIGNE = """from gi.repository import Gio, GLib
+V = GLib.Variant
+arg = lambda t, sens="in": f'<arg type="{t}" direction="{sens}"/>'
+XML = f'''<node><interface name="org.kde.StatusNotifierItem"><property name="Title" type="s" access="read"/><property name="Status" type="s" access="read"/><property name="IconPixmap" type="a(iiay)" access="read"/><property name="Menu" type="o" access="read"/><method name="Activate">{arg("i") * 2}</method></interface>
+<interface name="com.canonical.dbusmenu"><method name="AboutToShow">{arg("i")}{arg("b", "out")}</method><method name="GetLayout">{arg("i") * 2}{arg("as")}{arg("u", "out")}{arg("(ia{sv}av)", "out")}</method><method name="Event">{arg("i")}{arg("s")}{arg("v")}{arg("u")}</method></interface></node>'''
+couleur = [(255, 230, 30, 60)]
+def dit(t): print(t, file=open("/tmp/signe.log", "a"))
+def ligne(i, sous=(), **p): return V("(ia{sv}av)", (i, p, list(sous)))
+def lit(con, qui, ou, interface, nom):
+    return {"Title": V("s", "Signe"), "Status": V("s", "Active"), "Menu": V("o", "/Menu"), "IconPixmap": V("a(iiay)", [(22, 22, bytes(couleur[0]) * 484)])}[nom]
+def appel(con, qui, ou, interface, nom, args, reponse):
+    if nom == "Activate":
+        dit("ACTIVE"); couleur[0] = (255, 20, 200, 60); con.emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewIcon", None)
+    if nom == "Event" and args[1] == "clicked": dit(f"CHOISI {args[0]}")
+    if nom == "AboutToShow": return reponse.return_value(V("(b)", (False,)))
+    if nom == "GetLayout":
+        lignes = [ligne(1, label=V("s", "_Ouvrir Signe")), ligne(2, type=V("s", "separator")), ligne(3, label=V("s", "Silencieux"), **{"toggle-state": V("i", 1)}), ligne(4, label=V("s", "Pas maintenant"), enabled=V("b", False)), ligne(5, [ligne(6, label=V("s", "Au fond"))], label=V("s", "Plus"))]
+        return reponse.return_value(V("(u(ia{sv}av))", (1, (0, {}, lignes))))
+    reponse.return_value(None)
+con = Gio.bus_get_sync(Gio.BusType.SESSION)
+un, deux = Gio.DBusNodeInfo.new_for_xml(XML).interfaces
+con.register_object("/StatusNotifierItem", un, appel, lit, None); con.register_object("/Menu", deux, appel, None, None)
+V_ = "org.kde.StatusNotifierWatcher"
+con.call_sync(V_, "/StatusNotifierWatcher", V_, "RegisterStatusNotifierItem", V("(s)", ("/StatusNotifierItem",)), None, 0, -1, None); dit("INSCRITE")
+GLib.MainLoop().run()
+"""
+
+
+def signe(nom, couleur):
+    """Ou est cette couleur dans la barre."""
+    vm.souris(900, 500); time.sleep(.4); vm.capture(nom); i = Image.open(SORTIE / f"{nom}.png").convert("RGB"); return next(((x, y) for x in range(1000, i.width) for y in range(6, 32) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), couleur)) < 12), None)
+
+
+pose("/tmp/signe.py", SIGNE); vm.lancer("sh -c 'python3 /tmp/signe.py 2>>/tmp/signe.log'"); time.sleep(4); ou = signe("w6-signe", (230, 30, 60)); exige("la petite icone dans la barre", f"vue {bool(ou)}", "vue True"); ou = ou or (1600, 15)
+vm.clic(ou[0] + 6, ou[1] + 6); time.sleep(1.5); exige("un clic la previent, elle change de couleur", f"{vm.sh('cat /tmp/signe.log')} verte {bool(signe('w6-verte', (20, 200, 60)))}", "ACTIVE verte True")
+vm.souris(ou[0] + 6, ou[1] + 6); time.sleep(.3); vm.clic(ou[0] + 6, ou[1] + 6, "right"); time.sleep(1.5); vm.capture("w6-menu")
+for t in ("down", "down", "down", "ret"): vm.touches(t); time.sleep(.3)
+time.sleep(1); vm.capture("w6-sous"); vm.touches("down"); time.sleep(.3); vm.touches("ret"); time.sleep(1); exige("son menu, et le menu dedans", vm.sh("cat /tmp/signe.log"), "CHOISI 6")
+vm.sh("pkill -f signe.p[y]"); time.sleep(1.5); exige("elle s'en va avec l'appli", f"vue {bool(signe('w6-partie', (20, 200, 60)))}", "vue False")
 # Le fond d'ecran, le dock et les mouvements, choisis dans Parametres.
 tera = lambda cle, v: (vm.user(f"gsettings set org.teraoctet {cle} {v}"), time.sleep(2))
 FOND = "gsettings set org.gnome.desktop.background picture-uri file:///usr/share/backgrounds/teraoctet/"

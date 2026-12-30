@@ -11,46 +11,62 @@ use std::{
     ptr::{null, null_mut},
 };
 
-use crate::affichage::{echelles, mode_de, numero_de_mode, valide, Dalle, Place};
+use crate::{
+    affichage::{echelles, mode_de, numero_de_mode, valide, Dalle, Place},
+    signets::{Entree, Signets},
+};
 
-type Texte = *const c_char;
-type Recoit = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> c_int;
+pub type Texte = *const c_char;
+pub type Recoit = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> c_int;
+
+/// Appelée quand il n'y a plus personne dans un suivi.
+pub type Partie = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int;
 
 #[link(name = "systemd")]
 extern "C" {
-    fn sd_bus_open_user(bus: *mut *mut c_void) -> c_int;
-    fn sd_bus_open_system(bus: *mut *mut c_void) -> c_int;
-    fn sd_bus_match_signal(bus: *mut c_void, slot: *mut *mut c_void, de: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
-    fn sd_bus_call_method(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, reponse: *mut *mut c_void, types: Texte, ...) -> c_int;
-    fn sd_bus_call_method_async(bus: *mut c_void, slot: *mut *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void, types: Texte, ...) -> c_int;
-    fn sd_bus_message_is_signal(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
-    fn sd_bus_get_property_string(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, valeur: *mut *mut c_char) -> c_int;
-    fn sd_bus_message_get_bus(m: *mut c_void) -> *mut c_void;
-    fn sd_bus_track_new(bus: *mut c_void, suivi: *mut *mut c_void, f: Option<Recoit>, a_nous: *mut c_void) -> c_int;
-    fn sd_bus_track_add_sender(suivi: *mut c_void, m: *mut c_void) -> c_int;
-    fn sd_bus_track_count(suivi: *mut c_void) -> u32;
-    fn sd_bus_track_unref(suivi: *mut c_void) -> *mut c_void;
-    fn sd_bus_message_ref(m: *mut c_void) -> *mut c_void;
-    fn sd_bus_message_unref(m: *mut c_void) -> *mut c_void;
-    fn sd_bus_unref(bus: *mut c_void) -> *mut c_void;
-    fn sd_bus_get_fd(bus: *mut c_void) -> c_int;
-    fn sd_bus_process(bus: *mut c_void, m: *mut *mut c_void) -> c_int;
-    fn sd_bus_flush(bus: *mut c_void) -> c_int;
-    fn sd_bus_request_name(bus: *mut c_void, nom: Texte, options: u64) -> c_int;
-    fn sd_bus_add_object(bus: *mut c_void, slot: *mut *mut c_void, chemin: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
-    fn sd_bus_emit_signal(bus: *mut c_void, chemin: Texte, interface: Texte, nom: Texte, types: Texte, ...) -> c_int;
-    fn sd_bus_reply_method_return(m: *mut c_void, types: Texte, ...) -> c_int;
-    fn sd_bus_message_new_method_return(m: *mut c_void, reponse: *mut *mut c_void) -> c_int;
-    fn sd_bus_message_append(m: *mut c_void, types: Texte, ...) -> c_int;
-    fn sd_bus_message_open_container(m: *mut c_void, genre: c_char, contenu: Texte) -> c_int;
-    fn sd_bus_message_close_container(m: *mut c_void) -> c_int;
-    fn sd_bus_send(bus: *mut c_void, m: *mut c_void, numero: *mut u64) -> c_int;
-    fn sd_bus_message_is_method_call(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
-    fn sd_bus_message_read(m: *mut c_void, types: Texte, ...) -> c_int;
-    fn sd_bus_message_skip(m: *mut c_void, types: Texte) -> c_int;
-    fn sd_bus_message_enter_container(m: *mut c_void, genre: c_char, contenu: Texte) -> c_int;
-    fn sd_bus_message_exit_container(m: *mut c_void) -> c_int;
-    fn sd_bus_message_peek_type(m: *mut c_void, genre: *mut c_char, contenu: *mut Texte) -> c_int;
+    pub fn sd_bus_open_user(bus: *mut *mut c_void) -> c_int;
+    pub fn sd_bus_open_system(bus: *mut *mut c_void) -> c_int;
+    pub fn sd_bus_match_signal(bus: *mut c_void, slot: *mut *mut c_void, de: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
+    pub fn sd_bus_call_method(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, reponse: *mut *mut c_void, types: Texte, ...) -> c_int;
+    pub fn sd_bus_call_method_async(bus: *mut c_void, slot: *mut *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void, types: Texte, ...) -> c_int;
+    pub fn sd_bus_message_is_signal(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
+    pub fn sd_bus_get_property_string(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, valeur: *mut *mut c_char) -> c_int;
+    pub fn sd_bus_message_get_bus(m: *mut c_void) -> *mut c_void;
+    pub fn sd_bus_track_new(bus: *mut c_void, suivi: *mut *mut c_void, f: Option<Partie>, a_nous: *mut c_void) -> c_int;
+    pub fn sd_bus_track_add_sender(suivi: *mut c_void, m: *mut c_void) -> c_int;
+    pub fn sd_bus_track_add_name(suivi: *mut c_void, nom: Texte) -> c_int;
+    pub fn sd_bus_track_count(suivi: *mut c_void) -> u32;
+    pub fn sd_bus_track_unref(suivi: *mut c_void) -> *mut c_void;
+    pub fn sd_bus_message_new_method_call(bus: *mut c_void, m: *mut *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte) -> c_int;
+    pub fn sd_bus_call_async(bus: *mut c_void, slot: *mut *mut c_void, m: *mut c_void, f: Recoit, a_nous: *mut c_void, microsecondes: u64) -> c_int;
+    pub fn sd_bus_message_get_cookie(m: *mut c_void, numero: *mut u64) -> c_int;
+    pub fn sd_bus_message_get_reply_cookie(m: *mut c_void, numero: *mut u64) -> c_int;
+    pub fn sd_bus_message_get_sender(m: *mut c_void) -> Texte;
+    pub fn sd_bus_message_get_path(m: *mut c_void) -> Texte;
+    pub fn sd_bus_message_is_method_error(m: *mut c_void, nom: Texte) -> c_int;
+    pub fn sd_bus_message_read_array(m: *mut c_void, genre: c_char, octets: *mut *const c_void, taille: *mut usize) -> c_int;
+    pub fn sd_bus_message_at_end(m: *mut c_void, tout: c_int) -> c_int;
+    pub fn sd_bus_message_ref(m: *mut c_void) -> *mut c_void;
+    pub fn sd_bus_message_unref(m: *mut c_void) -> *mut c_void;
+    pub fn sd_bus_unref(bus: *mut c_void) -> *mut c_void;
+    pub fn sd_bus_get_fd(bus: *mut c_void) -> c_int;
+    pub fn sd_bus_process(bus: *mut c_void, m: *mut *mut c_void) -> c_int;
+    pub fn sd_bus_flush(bus: *mut c_void) -> c_int;
+    pub fn sd_bus_request_name(bus: *mut c_void, nom: Texte, options: u64) -> c_int;
+    pub fn sd_bus_add_object(bus: *mut c_void, slot: *mut *mut c_void, chemin: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
+    pub fn sd_bus_emit_signal(bus: *mut c_void, chemin: Texte, interface: Texte, nom: Texte, types: Texte, ...) -> c_int;
+    pub fn sd_bus_reply_method_return(m: *mut c_void, types: Texte, ...) -> c_int;
+    pub fn sd_bus_message_new_method_return(m: *mut c_void, reponse: *mut *mut c_void) -> c_int;
+    pub fn sd_bus_message_append(m: *mut c_void, types: Texte, ...) -> c_int;
+    pub fn sd_bus_message_open_container(m: *mut c_void, genre: c_char, contenu: Texte) -> c_int;
+    pub fn sd_bus_message_close_container(m: *mut c_void) -> c_int;
+    pub fn sd_bus_send(bus: *mut c_void, m: *mut c_void, numero: *mut u64) -> c_int;
+    pub fn sd_bus_message_is_method_call(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
+    pub fn sd_bus_message_read(m: *mut c_void, types: Texte, ...) -> c_int;
+    pub fn sd_bus_message_skip(m: *mut c_void, types: Texte) -> c_int;
+    pub fn sd_bus_message_enter_container(m: *mut c_void, genre: c_char, contenu: Texte) -> c_int;
+    pub fn sd_bus_message_exit_container(m: *mut c_void) -> c_int;
+    pub fn sd_bus_message_peek_type(m: *mut c_void, genre: *mut c_char, contenu: *mut Texte) -> c_int;
 }
 
 const CHEMIN: &CStr = c"/org/freedesktop/Notifications";
@@ -95,6 +111,9 @@ pub enum Demande {
     Ecrans(Vec<Place>, bool),
     /// Une appli veut une capture d'écran.
     Capture,
+    /// Les petites icônes de la barre ont changé, ou l'une d'elles répond avec son menu (signets.rs).
+    Signets,
+    MenuSignet(u32, Vec<Entree>),
 }
 
 #[derive(Default)]
@@ -114,10 +133,11 @@ struct Boite {
 pub struct Bus {
     bus: *mut c_void,
     boite: *mut Boite,
+    pub signets: Signets,
 }
 
 /// Une appli peut envoyer n'importe quoi : on coupe.
-unsafe fn mots(t: Texte, max: usize) -> String {
+pub unsafe fn mots(t: Texte, max: usize) -> String {
     if t.is_null() { String::new() } else { CStr::from_ptr(t).to_string_lossy().chars().filter(|c| !c.is_control() || c.is_whitespace()).take(max).collect() }
 }
 
@@ -259,7 +279,7 @@ unsafe extern "C" fn ecran(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -
 const AFFICHAGE: &CStr = c"org.gnome.Mutter.DisplayConfig";
 const CHEMIN_AFFICHAGE: &CStr = c"/org/gnome/Mutter/DisplayConfig";
 
-fn bien(r: c_int) -> Result<c_int, c_int> {
+pub fn bien(r: c_int) -> Result<c_int, c_int> {
     if r < 0 { Err(r) } else { Ok(r) }
 }
 
@@ -267,7 +287,6 @@ fn bien(r: c_int) -> Result<c_int, c_int> {
 unsafe extern "C" fn affichage(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
     let boite = &mut *boite.cast::<Boite>();
     let est = |interface: &CStr, nom: &CStr| sd_bus_message_is_method_call(m, interface.as_ptr(), nom.as_ptr()) > 0;
-    const PROPRIETES: &CStr = c"org.freedesktop.DBus.Properties";
     if est(AFFICHAGE, c"GetCurrentState") {
         let mut r = null_mut();
         let fin = bien(sd_bus_message_new_method_return(m, &mut r)).and_then(|_| dis_les_ecrans(r, boite)).and_then(|()| bien(sd_bus_send(null_mut(), r, null_mut())));
@@ -446,7 +465,7 @@ impl Boite {
     }
 }
 
-fn ok(r: c_int) -> std::io::Result<c_int> {
+pub fn ok(r: c_int) -> std::io::Result<c_int> {
     if r < 0 { Err(std::io::Error::from_raw_os_error(-r)) } else { Ok(r) }
 }
 
@@ -473,7 +492,7 @@ const SEANCE: &CStr = c"org.freedesktop.login1.Session";
 /// iio-sensor-proxy. Son interface porte le même nom que lui.
 const CAPTEUR: &CStr = c"net.hadess.SensorProxy";
 const CHEMIN_CAPTEUR: &CStr = c"/net/hadess/SensorProxy";
-const PROPRIETES: &CStr = c"org.freedesktop.DBus.Properties";
+pub const PROPRIETES: &CStr = c"org.freedesktop.DBus.Properties";
 
 pub struct Systeme {
     bus: *mut c_void,
@@ -629,8 +648,9 @@ impl Bus {
     pub fn ouvre() -> std::io::Result<Self> {
         // SAFETY : « boite » vit aussi longtemps que le bus, et un seul fil s'en sert. Une erreur ferme tout, dans Drop.
         unsafe {
-            let mut b = Bus { bus: null_mut(), boite: Box::into_raw(Box::default()) };
-            ok(sd_bus_open_user(&mut b.bus))?;
+            let mut bus = null_mut();
+            ok(sd_bus_open_user(&mut bus))?;
+            let b = Bus { bus, boite: Box::into_raw(Box::default()), signets: Signets::branche(bus)? };
             ok(sd_bus_add_object(b.bus, null_mut(), CHEMIN.as_ptr(), recoit, b.boite.cast()))?;
             for chemin in [c"/org/freedesktop/ScreenSaver", c"/ScreenSaver"] {
                 ok(sd_bus_add_object(b.bus, null_mut(), chemin.as_ptr(), ecran, b.boite.cast()))?;
@@ -658,7 +678,9 @@ impl Bus {
         // SAFETY : « recoit » a fini de se servir de « boite » quand sd_bus_process rend la main.
         unsafe {
             avale(self.bus)?;
-            Ok(std::mem::take(&mut (*self.boite).demandes))
+            let mut tout = std::mem::take(&mut (*self.boite).demandes);
+            tout.append(&mut self.signets.demandes());
+            Ok(tout)
         }
     }
 
@@ -718,6 +740,7 @@ impl Drop for Bus {
         // SAFETY : le bus part en premier, plus personne ne lira « boite ».
         unsafe {
             (*self.boite).rends(|_, _| true);
+            self.signets.vide();
             if let Some(m) = (*self.boite).capture.take() {
                 sd_bus_message_unref(m);
             }

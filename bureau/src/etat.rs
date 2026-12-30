@@ -61,6 +61,7 @@ use crate::{
     recents::Recents,
     reglages::Rapides,
     repos::Repos,
+    signets::Petite,
     stylet::Stylet,
     taille::ResizeEdge,
     tiroir::Tiroir,
@@ -207,6 +208,9 @@ pub struct Bureau {
     pub barre: Barre,
     pub menus: Menus,
     pub photo: Photo,
+    /// Les petites icônes de la barre, et celle qu'on tient appuyée.
+    pub signets: Vec<Petite>,
+    pub signet_tenu: Option<u32>,
     pub partage: Partage,
     pub recents: Recents,
     /// Trois doigts glissent sur le pavé tactile : le chemin fait, vers le bas.
@@ -321,6 +325,8 @@ impl Bureau {
             barre: Barre::new(),
             menus: Menus::new(),
             photo: Photo::new(&boucle.handle()),
+            signets: Vec::new(),
+            signet_tenu: None,
             partage,
             recents: Recents::new(),
             trois_doigts: None,

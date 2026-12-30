@@ -50,6 +50,12 @@ jobs:
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
           sudo python3 tests/seul.py teraoctet-amd64.hybrid.iso /tmp/iso captures/seul greffe
           sudo python3 tests/bureau.py teraoctet-amd64.hybrid.iso /tmp/iso captures/fenetre
+      - name: Alléger les captures
+        if: always()
+        run: |
+          sudo chown -R "$USER" captures
+          python3 -c "import pathlib; from PIL import Image; [(Image.open(p).convert('RGB').save(p.with_suffix('.jpg'), quality=88), p.unlink()) for p in pathlib.Path('captures').rglob('*.png')]"
+          du -sh captures
       - uses: actions/upload-artifact@v4
         if: always()
         with:

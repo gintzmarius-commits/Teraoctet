@@ -135,6 +135,22 @@ pub struct Pixels {
     e: f64,
 }
 
+impl Pixels {
+    /// Rouge, vert, bleu, opacité, la couleur déjà multipliée par l'opacité.
+    pub fn prets(octets: Vec<u8>, taille: (u32, u32), e: f64) -> Self {
+        Self { octets, taille, e }
+    }
+
+    /// La même forme, d'une seule couleur.
+    pub fn teinte(&mut self, encre: u32) {
+        for p in self.octets.chunks_exact_mut(4) {
+            for (i, v) in [encre >> 16, encre >> 8, encre].into_iter().enumerate() {
+                p[i] = ((v & 255) * p[3] as u32 / 255) as u8;
+            }
+        }
+    }
+}
+
 /// Dessine un SVG à cette taille (en points). 1 point = `e` pixels.
 pub fn dessine(svg: &[u8], taille: (u32, u32), e: f64, options: &usvg::Options) -> Option<Pixels> {
     let arbre = usvg::Tree::from_data(svg, options).map_err(|e| eprintln!("dessin illisible : {e}")).ok()?;

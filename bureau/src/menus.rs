@@ -15,7 +15,7 @@ use crate::{
     etat::{Bureau, BARRE},
     notifs::tient,
     photo::Quoi,
-    reglages::{cadre, hex, Cadre},
+    reglages::{cadre, hex, trait_, Cadre},
     repos::Choix,
 };
 
@@ -26,11 +26,18 @@ const LIGNE: f64 = 38.0;
 const TRAIT: f64 = 9.0;
 const LARGE: f64 = 230.0;
 const CORPS: u32 = 15;
+const COCHE: &str = "M5 12.500l4.500 4.500L19 7.500";
 /// Nautilus demande lui-même s'il faut vraiment tout effacer.
 const VIDE: &str = "gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/FileOperations2 --method org.gnome.Nautilus.FileOperations2.EmptyTrash true '{}'";
 
 #[derive(Clone)]
-enum Action {
+pub enum Action {
+    /// En gris : on ne peut pas la choisir.
+    Rien,
+    /// Un autre menu prend la place.
+    Sous(Vec<Ligne>),
+    /// Une ligne du menu d'une petite icône de la barre.
+    Signet(u32, i32),
     Ouvre(usize),
     Lance(String),
     Montre(Window),
@@ -48,7 +55,7 @@ enum Action {
 }
 
 /// `None` : un trait.
-type Ligne = Option<(String, Action)>;
+pub type Ligne = Option<(String, Action)>;
 
 #[derive(Clone, Copy)]
 enum Ancre {
@@ -73,6 +80,10 @@ pub struct Menus {
 
 fn dit(mots: &str, action: Action) -> Ligne {
     Some((mots.to_string(), action))
+}
+
+fn choisissable(l: &Ligne) -> bool {
+    l.as_ref().is_some_and(|(_, a)| !matches!(a, Action::Rien))
 }
 
 /// Le haut et la hauteur de chaque ligne, puis la hauteur de tout.
@@ -124,18 +135,18 @@ impl Menus {
         rangees(self.lignes.iter().map(Option::is_some))
     }
 
-    /// La ligne sous ce point. Un trait n'en est pas une.
+    /// La ligne sous ce point. Un trait n'en est pas une, une ligne grise non plus.
     fn sous(&self, pos: Point<f64, Logical>) -> Option<usize> {
         let y = pos.y - self.z.loc.y;
         let i = self.rangees().0.iter().position(|(haut, h)| (*haut..haut + h).contains(&y)).filter(|_| self.z.contains(pos))?;
-        self.lignes[i].is_some().then_some(i)
+        choisissable(&self.lignes[i]).then_some(i)
     }
 
     /// La ligne suivante, en sautant les traits.
     fn suivante(&self, sens: isize) -> Option<usize> {
         let n = self.lignes.len() as isize;
         let depart = self.choix.map_or(if sens > 0 { -1 } else { n }, |i| i as isize);
-        (1..=n).map(|j| (depart + sens * j).rem_euclid(n) as usize).find(|&i| self.lignes[i].is_some())
+        (1..=n).map(|j| (depart + sens * j).rem_euclid(n) as usize).find(|&i| choisissable(&self.lignes[i]))
     }
 }
 
@@ -195,6 +206,12 @@ impl Bureau {
             self.tiroir_ouvre(false);
         }
         match a {
+            Action::Rien => {}
+            Action::Sous(lignes) => {
+                let ancre = self.menus.ancre;
+                self.menus_ouvre(ancre, lignes, (-1.0, -1.0).into());
+            }
+            Action::Signet(numero, id) => self.signet_choisi(numero, id),
             Action::Ouvre(k) => self.ouvre_appli(k),
             Action::Lance(commande) => self.lance(&commande),
             Action::Montre(w) => {
@@ -221,6 +238,11 @@ impl Bureau {
     }
 
     // --- Les ouvrir, les fermer ---
+
+    /// Le menu d'une petite icône de la barre : il arrive quand l'appli a répondu.
+    pub fn menu_sous(&mut self, coin: Point<f64, Logical>, lignes: Vec<Ligne>) {
+        self.menus_ouvre(Ancre::Dessous(coin), lignes, (-1.0, -1.0).into());
+    }
 
     fn menus_ouvre(&mut self, ancre: Ancre, lignes: Vec<Ligne>, pos: Point<f64, Logical>) {
         self.lache_menu();
@@ -250,6 +272,9 @@ impl Bureau {
     /// Le bouton droit ou celui du milieu, ou un doigt qui reste posé. Dit si c'était pour le bureau.
     pub fn autre_clic(&mut self, droit: bool, pos: Point<f64, Logical>) -> bool {
         if self.repos.menu_ouvert() {
+            return true;
+        }
+        if droit && self.signet_clic(pos, true) {
             return true;
         }
         if self.recents.ouvert() {
@@ -287,7 +312,7 @@ impl Bureau {
 
     /// Un doigt reste posé : le menu de ce qu'il touche.
     pub fn doigt_insiste(&mut self, pos: Point<f64, Logical>) {
-        let icone = self.dock.sous(pos).flatten().is_some_and(|k| k != APPLIS) || self.tiroir_icone(pos).is_some();
+        let icone = self.dock.sous(pos).flatten().is_some_and(|k| k != APPLIS) || self.tiroir_icone(pos).is_some() || self.signet_sous(pos).is_some();
         if !self.menus.ouvert() && !self.recents.ouvert() && !self.repos.menu_ouvert() && (icone || self.sur_le_fond(pos)) {
             self.relache((-1.0, -1.0).into()); // Lever le doigt n'ouvrira plus rien.
             self.autre_clic(true, pos);
@@ -357,14 +382,24 @@ impl Bureau {
             return;
         }
         let k = self.rapides.couleurs();
-        let noms: Vec<Option<String>> = self.menus.lignes.iter().map(|l| l.as_ref().map(|(mots, _)| tient(&p.options, mots, CORPS, 400, 340.0))).collect();
-        let l = noms.iter().flatten().map(|n| largeur(&p.options, n, CORPS, 400)).fold(0.0, f64::max).ceil() + 2.0 * (BORD + DEDANS);
+        // Ses mots, leur couleur, et s'il y a une coche.
+        let nom = |(mots, a): &(String, Action)| {
+            let nu = mots.trim_start_matches('✓');
+            (tient(&p.options, nu, CORPS, 400, 340.0), if matches!(a, Action::Rien) { k.encre2 } else { k.encre }, nu.len() < mots.len())
+        };
+        let noms: Vec<Option<(String, u32, bool)>> = self.menus.lignes.iter().map(|l| l.as_ref().map(nom)).collect();
+        let l = noms.iter().flatten().map(|(n, _, coche)| largeur(&p.options, n, CORPS, 400) + if *coche { 28.0 } else { 0.0 }).fold(0.0, f64::max).ceil() + 2.0 * (BORD + DEDANS);
         let (l, (rangees, h)) = (l.max(LARGE), self.menus.rangees());
         self.menus.z = place(self.menus.ancre, (l, h), (self.ecran.w as f64, self.ecran.h as f64));
         let mut s = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="{h}">"#);
         for (nom, (y, _)) in noms.iter().zip(rangees) {
             let _ = match nom {
-                Some(n) => write!(s, r#"<text x="{}" y="{}" font-size="{CORPS}" fill="{}">{}</text>"#, BORD + DEDANS, y + LIGNE / 2.0 + 5.2, hex(k.encre), xml(n)),
+                Some((n, encre, coche)) => {
+                    if *coche {
+                        s += &trait_(COCHE, l - BORD - DEDANS - 18.0, y + (LIGNE - 18.0) / 2.0, 18.0, &hex(*encre), 1.0);
+                    }
+                    write!(s, r#"<text x="{}" y="{}" font-size="{CORPS}" fill="{}">{}</text>"#, BORD + DEDANS, y + LIGNE / 2.0 + 5.2, hex(*encre), xml(n))
+                }
                 None => write!(s, r#"<rect x="{}" y="{}" width="{}" height="1" fill="{}"/>"#, BORD + DEDANS, y + 4.0, l - 2.0 * (BORD + DEDANS), hex(k.creux2)),
             };
         }

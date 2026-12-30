@@ -311,11 +311,15 @@ fn lis() -> Vec<Fiche> {
 
 // --- Les icônes ---
 
+/// Un vrai fichier, et pas trop lourd pour une icône.
+pub fn lisible(p: PathBuf) -> Option<PathBuf> {
+    fs::metadata(&p).is_ok_and(|m| m.is_file() && m.len() < 2_000_000).then_some(p)
+}
+
 /// Le fichier d'une icône, par son nom ou par son chemin.
 pub fn cherche(theme: &str, nom: &str) -> Option<PathBuf> {
-    let bon = |p: PathBuf| fs::metadata(&p).is_ok_and(|m| m.is_file() && m.len() < 2_000_000).then_some(p);
     if nom.starts_with('/') {
-        return bon(nom.into());
+        return lisible(nom.into());
     }
     if nom.is_empty() || nom.contains('/') {
         return None;
@@ -327,7 +331,7 @@ pub fn cherche(theme: &str, nom: &str) -> Option<PathBuf> {
     }
     places.push("/usr/share/pixmaps".into());
     places.push(format!("{ICONES}/Teraoctet/scalable/mimetypes").into());
-    places.into_iter().flat_map(|d| ["svg", "png"].map(|e| d.join(format!("{nom}.{e}")))).find_map(bon)
+    places.into_iter().flat_map(|d| ["svg", "png"].map(|e| d.join(format!("{nom}.{e}")))).find_map(lisible)
 }
 
 /// Les deux couleurs de nos icônes : leur dégradé « g » (icones.py).

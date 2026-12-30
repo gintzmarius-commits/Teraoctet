@@ -255,7 +255,7 @@ impl Bureau {
     }
 
     /// Le petit clavier de la barre du haut : pour les applis qui ne disent pas quand on écrit.
-    fn clavier_bouton(&self) -> Option<Cadre> {
+    pub fn clavier_bouton(&self) -> Option<Cadre> {
         let z = self.capsule().filter(|_| self.clavier.tablette)?;
         Some(cadre(z.loc.x - 52.0, z.loc.y, 44.0, z.size.h))
     }

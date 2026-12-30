@@ -48,7 +48,7 @@ impl Bureau {
     }
 
     pub fn barre_sous(&self, pos: Point<f64, Logical>) -> bool {
-        self.barre_boutons().is_some_and(|b| b.iter().any(|z| z.contains(pos)) || self.pastille_sous(&b, pos).is_some())
+        self.barre_boutons().is_some_and(|b| b.iter().any(|z| z.contains(pos)) || self.pastille_sous(&b, pos).is_some()) || self.signet_sous(pos).is_some()
     }
 
     fn pastille_sous(&self, b: &[Cadre; 2], pos: Point<f64, Logical>) -> Option<usize> {
@@ -57,6 +57,10 @@ impl Bureau {
 
     pub fn barre_appuie(&mut self, pos: Point<f64, Logical>) -> bool {
         let Some(b) = self.barre_boutons() else { return false };
+        self.signet_tenu = self.signet_sous(pos);
+        if self.signet_tenu.is_some() {
+            return true;
+        }
         if let Some(i) = self.pastille_sous(&b, pos) {
             self.pastille_appuie(i);
             return true;
@@ -80,6 +84,7 @@ impl Bureau {
     pub fn oublie_barre(&mut self) {
         (self.barre.dessin, self.heure, self.sortie, self.clavier.bouton) = (None, None, None, None);
         self.rapides.oublie_signes();
+        self.signets_oublie();
     }
 
     /// `active` : l'appli en cours. `agrandie` : sa fenêtre touche la barre.
@@ -130,6 +135,7 @@ impl Bureau {
     pub fn barre_morceaux(&self, p: &Pinceau, m: &mut Vec<Morceau>) {
         let Some(b) = self.barre_boutons() else { return };
         self.pastilles_morceaux(p, apres(&b), m);
+        self.signets_morceaux(p, m);
         let [t, fenetres] = b;
         if let Some(d) = &self.barre.dessin {
             m.push(p.image(d, COIN, d.taille, 1.0));

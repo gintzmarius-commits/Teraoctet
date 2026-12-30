@@ -153,6 +153,12 @@ impl Bureau {
             }
             return true;
         }
+        if let Some(n) = self.signet_tenu.take() {
+            if self.signet_sous(pos) == Some(n) {
+                self.signet_clic(pos, false);
+            }
+            return true;
+        }
         let tiree = self.dock.tiree().is_some();
         let Some(k) = self.dock.appuyee.take() else { return false };
         if !tiree && self.dock.sous(pos) == Some(Some(k)) {

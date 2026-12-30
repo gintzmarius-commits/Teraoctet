@@ -208,6 +208,8 @@ impl Bureau {
             Demande::Verrouille => return,
             Demande::Ecrans(places, a_garder) => return self.essaie_ecrans(places, a_garder),
             Demande::Capture => return self.photo_pour_une_appli(),
+            Demande::Signets => return self.signets_suit(),
+            Demande::MenuSignet(numero, lignes) => return self.signet_menu(numero, lignes),
             Demande::Present => {
                 self.allume();
                 return;

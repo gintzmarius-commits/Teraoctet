@@ -29,6 +29,7 @@ mod recents;
 mod reglages;
 mod repos;
 mod seul;
+mod signets;
 mod stylet;
 mod taille;
 mod tiroir;
@@ -123,6 +124,7 @@ impl Peintre {
         }
         bureau.barre_prepare(&self.pinceau, carte);
         bureau.pastilles_prepare(&self.pinceau, carte);
+        bureau.signets_prepare(&self.pinceau, carte);
         bureau.menus_prepare(&self.pinceau, carte);
         bureau.recents_prepare(&self.pinceau, carte);
         bureau.dock.prepare(&self.pinceau, carte, &bureau.rapides.couleurs());
