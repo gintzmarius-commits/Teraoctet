@@ -271,7 +271,7 @@ impl Bureau {
 
     /// Le bouton droit ou celui du milieu, ou un doigt qui reste posé. Dit si c'était pour le bureau.
     pub fn autre_clic(&mut self, droit: bool, pos: Point<f64, Logical>) -> bool {
-        if self.repos.menu_ouvert() {
+        if self.repos.menu_ouvert() || self.admin.ouvert() {
             return true;
         }
         if droit && self.signet_clic(pos, true) {
@@ -313,7 +313,7 @@ impl Bureau {
     /// Un doigt reste posé : le menu de ce qu'il touche.
     pub fn doigt_insiste(&mut self, pos: Point<f64, Logical>) {
         let icone = self.dock.sous(pos).flatten().is_some_and(|k| k != APPLIS) || self.tiroir_icone(pos).is_some() || self.signet_sous(pos).is_some();
-        if !self.menus.ouvert() && !self.recents.ouvert() && !self.repos.menu_ouvert() && (icone || self.sur_le_fond(pos)) {
+        if !self.menus.ouvert() && !self.recents.ouvert() && !self.repos.menu_ouvert() && !self.admin.ouvert() && (icone || self.sur_le_fond(pos)) {
             self.relache((-1.0, -1.0).into()); // Lever le doigt n'ouvrira plus rien.
             self.autre_clic(true, pos);
         }

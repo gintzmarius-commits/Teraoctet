@@ -41,6 +41,7 @@ use smithay::{
 };
 
 use crate::{
+    admin::Admin,
     affichage::Affichage,
     anim::{lisse, Regle, Ressort, ACCUEIL, FERME, OUVRE, UI},
     barre::Barre,
@@ -266,6 +267,8 @@ pub struct Bureau {
     pub tourne: Tourne,
     /// Ce que dit logind : la veille, le verrouillage. Seulement seul à l'écran.
     pub systeme: Option<Systeme>,
+    /// La fenêtre du mot de passe administrateur (admin.rs).
+    pub admin: Admin,
     pub importe: Option<Box<dyn FnMut(&Dmabuf) -> bool>>,
 }
 
@@ -365,6 +368,7 @@ impl Bureau {
             champs,
             tourne: Tourne::new(),
             systeme: None,
+            admin: Admin::new(),
             importe: None,
         }
     }
@@ -754,8 +758,13 @@ impl Bureau {
     }
 
     pub fn lance(&self, commande: &str) {
+        self.lance_avec(commande, "");
+    }
+
+    /// « $1 » dans la commande : ce mot-là, tel quel, sans que rien n'y soit une commande.
+    pub fn lance_avec(&self, commande: &str, quoi: &str) {
         // « & » : c'est le système qui devient responsable de l'appli, pas nous.
-        let r = std::process::Command::new("sh").arg("-c").arg(format!("{commande} &")).env("WAYLAND_DISPLAY", &self.prise).env("DISPLAY", self.x11.as_deref().unwrap_or_default()).status();
+        let r = std::process::Command::new("sh").arg("-c").arg(format!("{commande} &")).args(["sh", quoi]).env("WAYLAND_DISPLAY", &self.prise).env("DISPLAY", self.x11.as_deref().unwrap_or_default()).status();
         if let Err(e) = r {
             eprintln!("{commande} : {e}");
         }
@@ -815,7 +824,7 @@ impl Bureau {
         self.pauses();
         let agrandie = !self.recents.ouvert() && self.dessus_du_premier().is_some_and(|i| self.fens[i].agrandie && !self.fens[i].plein);
         bouge |= self.barre_avance(dt, active, agrandie) | self.menus_avance(dt) | self.photo_avance(dt) | self.recents_avance(dt);
-        bouge | self.tiroir_avance(dt) | self.rapides.avance(dt) | self.verrou_avance(dt) | self.repos_avance(dt)
+        bouge | self.tiroir_avance(dt) | self.rapides.avance(dt) | self.verrou_avance(dt) | self.repos_avance(dt) | self.admin_avance(dt)
     }
 
     /// Tout ce qu'il y a à l'écran, de haut en bas.
@@ -833,6 +842,7 @@ impl Bureau {
         if self.verrou_morceaux(p, &mut m) {
             return m;
         }
+        self.admin_morceaux(p, &mut m);
         self.menus_morceaux(p, &mut m);
         self.rapides_morceaux(p, &mut m);
         self.barre_morceaux(p, &mut m);

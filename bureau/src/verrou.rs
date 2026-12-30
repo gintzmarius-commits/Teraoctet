@@ -25,7 +25,7 @@ use crate::{
     dessin::{xml, Dessin, Morceau, Pinceau, Tuile},
     etat::Bureau,
     pam,
-    reglages::{cadre, trait_, verrou_en_veille, verrou_permis, Cadre},
+    reglages::{cadre, monte_seul, trait_, verrou_en_veille, verrou_permis, Cadre},
 };
 
 const CHAMP: (f64, f64) = (300.0, 48.0);
@@ -115,6 +115,7 @@ impl Bureau {
         self.recents_ferme(None);
         self.menus_ferme();
         self.photo_ferme();
+        self.admin_refuse_tout();
         self.clavier_ouvre(false);
         self.dock.survole(None);
         if let Some(k) = self.dock.appuyee.take() {
@@ -360,6 +361,15 @@ impl Bureau {
             Nouvelle::Verrouille => {}
             Nouvelle::Deverrouille => self.ouvre_a_cle(),
             Nouvelle::Penche(mots) => self.penche(&mots),
+            Nouvelle::Admin(q) => self.admin_demande(q),
+            Nouvelle::AdminFini(jeton) => self.admin_oublie(&jeton),
+            // Écran verrouillé : on ne lit rien de ce qu'on nous branche.
+            Nouvelle::Disque(chemin, neuf) => {
+                if let Some(s) = self.systeme.as_ref().filter(|_| !self.verrouille() && monte_seul()) {
+                    s.monte(&chemin, neuf);
+                }
+            }
+            Nouvelle::Monte(ou) => self.disque_dit(&ou, "Prête à être utilisée.", &[("ouvre", "Ouvrir"), ("retire", "Retirer")]),
         }
         self.sale = true;
     }

@@ -1,4 +1,5 @@
 //! Le bureau de Teraoctet 5.0. Étape A : dans une fenêtre d'un autre bureau, pour l'essayer et le mesurer. Étape B : seul (`--seul`, voir seul.rs).
+mod admin;
 mod affichage;
 mod anim;
 mod applis;
@@ -8,6 +9,7 @@ mod bus;
 mod champ;
 mod clavier;
 mod deplace;
+mod disques;
 mod dessin;
 mod dock;
 mod doigt;
@@ -131,6 +133,7 @@ impl Peintre {
         bureau.tiroir_prepare(&self.pinceau, carte);
         bureau.rapides.prepare(&self.pinceau, carte, ecran);
         bureau.repos_prepare(&self.pinceau, carte);
+        bureau.admin_prepare(&self.pinceau, carte);
         bureau.clavier_prepare(&self.pinceau, carte);
         bureau.verrou_prepare(&self.pinceau, carte, &crate::maintenant());
         if let Some(quoi) = bureau.photo_prete() {

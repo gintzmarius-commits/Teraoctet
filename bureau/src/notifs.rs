@@ -18,6 +18,7 @@ use crate::{
     applis::cherche,
     bus::{Annonce, Bus, Demande},
     dessin::{largeur, xml, Dessin, Pinceau},
+    disques::DISQUE,
     ecrans::GARDER,
     etat::Bureau,
     photo::PHOTO,
@@ -75,7 +76,7 @@ pub fn tient(p: &usvg::Options, mots: &str, corps: u32, graisse: u32, large: f64
     if l <= large { mots } else { mots.chars().take(((n as f64 * large / l) as usize).saturating_sub(2)).chain(['…']).collect() }
 }
 
-fn lignes(p: &Pinceau, mots: &str, corps: u32, large: f64, max: usize) -> Vec<String> {
+pub fn lignes(p: &Pinceau, mots: &str, corps: u32, large: f64, max: usize) -> Vec<String> {
     let mut l = vec![String::new()];
     for mot in mots.split_whitespace() {
         let n = l.len();
@@ -280,6 +281,9 @@ impl Bureau {
         }
         if id == PHOTO {
             return self.photo_montre();
+        }
+        if id == DISQUE {
+            return self.disque_repond(cle);
         }
         let n = &mut self.rapides.notifs;
         let Some(a) = n.liste.iter().find(|a| a.id == id) else { return };

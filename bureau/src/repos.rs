@@ -282,6 +282,7 @@ impl Bureau {
     }
 
     pub fn oublie_menu(&mut self) {
+        self.admin.dessin = None;
         self.repos.dessin = None;
     }
 

@@ -210,7 +210,7 @@ impl Bureau {
     }
 
     pub fn tiroir_ouvre(&mut self, oui: bool) {
-        if oui == self.tiroir.ouvert() || !self.dock.pret {
+        if oui == self.tiroir.ouvert() || !self.dock.pret || oui && self.admin.ouvert() {
             return;
         }
         self.sale = true;

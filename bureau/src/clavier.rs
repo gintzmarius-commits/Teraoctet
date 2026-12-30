@@ -384,6 +384,9 @@ impl Bureau {
         if self.verrouille() {
             return self.verrou_touche(sym, false);
         }
+        if self.admin.ouvert() {
+            return self.admin_touche(sym, false);
+        }
         if self.tiroir.ouvert() {
             return self.tiroir_tape(sym, false);
         }

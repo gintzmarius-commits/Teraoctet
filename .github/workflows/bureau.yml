@@ -46,7 +46,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Essayer dans une machine virtuelle
         run: |
-          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil
+          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil dosfstools
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
           sudo python3 tests/seul.py teraoctet-amd64.hybrid.iso /tmp/iso captures/seul greffe
           sudo python3 tests/bureau.py teraoctet-amd64.hybrid.iso /tmp/iso captures/fenetre

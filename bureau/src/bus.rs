@@ -29,6 +29,8 @@ extern "C" {
     pub fn sd_bus_match_signal(bus: *mut c_void, slot: *mut *mut c_void, de: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
     pub fn sd_bus_call_method(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, reponse: *mut *mut c_void, types: Texte, ...) -> c_int;
     pub fn sd_bus_call_method_async(bus: *mut c_void, slot: *mut *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, f: Recoit, a_nous: *mut c_void, types: Texte, ...) -> c_int;
+    pub fn sd_bus_add_match(bus: *mut c_void, slot: *mut *mut c_void, regle: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
+    pub fn sd_bus_reply_method_errorf(m: *mut c_void, nom: Texte, format: Texte, ...) -> c_int;
     pub fn sd_bus_message_is_signal(m: *mut c_void, interface: Texte, nom: Texte) -> c_int;
     pub fn sd_bus_get_property_string(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, erreur: *mut c_void, valeur: *mut *mut c_char) -> c_int;
     pub fn sd_bus_message_get_bus(m: *mut c_void) -> *mut c_void;
@@ -483,6 +485,37 @@ pub enum Nouvelle {
     Deverrouille,
     /// Le capteur sent qu'on a tourné l'écran : « normal », « left-up »…
     Penche(String),
+    /// Une appli demande les droits de l'administrateur, ou n'attend plus la réponse (admin.rs).
+    Admin(Question),
+    AdminFini(String),
+    /// Une clé USB ou un disque : son chemin chez udisks, et si on vient de le brancher. Puis le dossier où il est ouvert (disques.rs).
+    Disque(CString, bool),
+    Monte(String),
+}
+
+/// polkit attend de savoir si c'est bien quelqu'un qui en a le droit.
+pub struct Question {
+    m: *mut c_void,
+    pub jeton: String,
+    pub pourquoi: String,
+    /// Les comptes qui ont le droit.
+    pub comptes: Vec<u32>,
+}
+
+impl Question {
+    /// `false` : on y a renoncé. Un « oui » ne donne aucun droit : c'est le programme de polkit qui lui a déjà dit que le mot de passe est bon.
+    pub fn rends(self, oui: bool) {
+        // SAFETY : la demande a été gardée avec sd_bus_message_ref.
+        unsafe {
+            if oui {
+                sd_bus_reply_method_return(self.m, null());
+            } else {
+                sd_bus_reply_method_errorf(self.m, c"org.freedesktop.PolicyKit1.Error.Cancelled".as_ptr(), c"%s".as_ptr(), c"Annulé".as_ptr());
+            }
+            sd_bus_flush(sd_bus_message_get_bus(self.m));
+            sd_bus_message_unref(self.m);
+        }
+    }
 }
 
 const LOGIND: &CStr = c"org.freedesktop.login1";
@@ -527,6 +560,172 @@ unsafe extern "C" fn capteur_pret(_: *mut c_void, boite: *mut c_void, _: *mut c_
     0
 }
 
+const POLKIT: &CStr = c"org.freedesktop.PolicyKit1";
+const AGENT: &CStr = c"org.freedesktop.PolicyKit1.AuthenticationAgent";
+const CHEMIN_AGENT: &CStr = c"/org/teraoctet/Admin";
+const UDISKS: &CStr = c"org.freedesktop.UDisks2";
+const CHEMIN_UDISKS: &CStr = c"/org/freedesktop/UDisks2";
+const OBJETS: &CStr = c"org.freedesktop.DBus.ObjectManager";
+
+/// BeginAuthentication(action, pourquoi, icône, {détails}, jeton, [(genre, {uid})])
+unsafe fn question(m: *mut c_void) -> Result<Question, c_int> {
+    let (mut action, mut pourquoi, mut icone, mut jeton): (Texte, Texte, Texte, Texte) = (null(), null(), null(), null());
+    bien(sd_bus_message_read(m, c"sss".as_ptr(), &mut action as *mut Texte, &mut pourquoi as *mut Texte, &mut icone as *mut Texte))?;
+    bien(sd_bus_message_skip(m, c"a{ss}".as_ptr()))?;
+    bien(sd_bus_message_read(m, c"s".as_ptr(), &mut jeton as *mut Texte))?;
+    let mut comptes = Vec::new();
+    bien(sd_bus_message_enter_container(m, b'a' as c_char, c"(sa{sv})".as_ptr()))?;
+    while bien(sd_bus_message_enter_container(m, b'r' as c_char, c"sa{sv}".as_ptr()))? > 0 {
+        let mut genre: Texte = null();
+        bien(sd_bus_message_read(m, c"s".as_ptr(), &mut genre as *mut Texte))?;
+        bien(sd_bus_message_enter_container(m, b'a' as c_char, c"{sv}".as_ptr()))?;
+        while bien(sd_bus_message_enter_container(m, b'e' as c_char, c"sv".as_ptr()))? > 0 {
+            let mut cle: Texte = null();
+            bien(sd_bus_message_read(m, c"s".as_ptr(), &mut cle as *mut Texte))?;
+            if mots(genre, 40) == "unix-user" && mots(cle, 40) == "uid" {
+                let mut uid = 0u32;
+                bien(sd_bus_message_read(m, c"v".as_ptr(), c"u".as_ptr(), &mut uid as *mut u32))?;
+                comptes.push(uid);
+            } else {
+                bien(sd_bus_message_skip(m, c"v".as_ptr()))?;
+            }
+            bien(sd_bus_message_exit_container(m))?;
+        }
+        bien(sd_bus_message_exit_container(m))?;
+        bien(sd_bus_message_exit_container(m))?;
+    }
+    bien(sd_bus_message_exit_container(m))?;
+    Ok(Question { m: sd_bus_message_ref(m), jeton: mots(jeton, 1000), pourquoi: mots(pourquoi, 600), comptes })
+}
+
+/// polkit nous parle. Le bus du système ne laisse personne d'autre que lui le faire.
+unsafe extern "C" fn admin(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
+    let boite = &mut *boite.cast::<Vec<Nouvelle>>();
+    let est = |nom: &CStr| sd_bus_message_is_method_call(m, AGENT.as_ptr(), nom.as_ptr()) > 0;
+    if est(c"BeginAuthentication") {
+        return question(m).map_or_else(|e| e, |q| {
+            boite.push(Nouvelle::Admin(q));
+            1
+        });
+    }
+    if est(c"CancelAuthentication") {
+        let mut jeton: Texte = null();
+        let r = sd_bus_message_read(m, c"s".as_ptr(), &mut jeton as *mut Texte);
+        if r < 0 {
+            return r;
+        }
+        boite.push(Nouvelle::AdminFini(mots(jeton, 1000)));
+        return sd_bus_reply_method_return(m, null());
+    }
+    0
+}
+
+/// Dit à polkit que, dans cette session, c'est nous qui demandons le mot de passe.
+unsafe fn inscris(bus: *mut c_void) -> c_int {
+    let var = |nom: &str| CString::new(std::env::var(nom).unwrap_or_default()).unwrap_or_default();
+    let (seance, langue) = (var("XDG_SESSION_ID"), var("LANG"));
+    sd_bus_call_method_async(
+        bus,
+        null_mut(),
+        POLKIT.as_ptr(),
+        c"/org/freedesktop/PolicyKit1/Authority".as_ptr(),
+        c"org.freedesktop.PolicyKit1.Authority".as_ptr(),
+        c"RegisterAuthenticationAgent".as_ptr(),
+        inscrit,
+        null_mut(),
+        c"(sa{sv})ss".as_ptr(),
+        c"unix-session".as_ptr(),
+        1 as c_int,
+        c"session-id".as_ptr(),
+        c"s".as_ptr(),
+        seance.as_ptr(),
+        langue.as_ptr(),
+        CHEMIN_AGENT.as_ptr(),
+    )
+}
+
+unsafe extern "C" fn inscrit(m: *mut c_void, _: *mut c_void, _: *mut c_void) -> c_int {
+    println!("mot de passe administrateur : {}", if sd_bus_message_is_method_error(m, null()) > 0 { "polkit a refusé" } else { "à nous" });
+    0
+}
+
+/// polkit a redémarré, après une mise à jour par exemple : il ne nous connaît plus.
+unsafe extern "C" fn polkit_change(m: *mut c_void, _: *mut c_void, _: *mut c_void) -> c_int {
+    let (mut nom, mut avant, mut apres): (Texte, Texte, Texte) = (null(), null(), null());
+    let r = sd_bus_message_read(m, c"sss".as_ptr(), &mut nom as *mut Texte, &mut avant as *mut Texte, &mut apres as *mut Texte);
+    if r > 0 && !mots(apres, 10).is_empty() {
+        inscris(sd_bus_message_get_bus(m));
+    }
+    0
+}
+
+/// Un objet de udisks : son chemin, si c'est un disque à ouvrir tout seul.
+unsafe fn disque(m: *mut c_void) -> Result<Option<CString>, c_int> {
+    let (mut chemin, mut fichiers, mut seul): (Texte, bool, bool) = (null(), false, false);
+    bien(sd_bus_message_read(m, c"o".as_ptr(), &mut chemin as *mut Texte))?;
+    bien(sd_bus_message_enter_container(m, b'a' as c_char, c"{sa{sv}}".as_ptr()))?;
+    while bien(sd_bus_message_enter_container(m, b'e' as c_char, c"sa{sv}".as_ptr()))? > 0 {
+        let mut interface: Texte = null();
+        bien(sd_bus_message_read(m, c"s".as_ptr(), &mut interface as *mut Texte))?;
+        fichiers |= mots(interface, 100) == "org.freedesktop.UDisks2.Filesystem";
+        bien(sd_bus_message_enter_container(m, b'a' as c_char, c"{sv}".as_ptr()))?;
+        while bien(sd_bus_message_enter_container(m, b'e' as c_char, c"sv".as_ptr()))? > 0 {
+            let mut cle: Texte = null();
+            bien(sd_bus_message_read(m, c"s".as_ptr(), &mut cle as *mut Texte))?;
+            // « HintAuto » : udisks sait ce qui se branche, et ce qui fait partie du PC.
+            if mots(cle, 40) == "HintAuto" {
+                let mut oui: c_int = 0;
+                bien(sd_bus_message_read(m, c"v".as_ptr(), c"b".as_ptr(), &mut oui as *mut c_int))?;
+                seul |= oui != 0;
+            } else {
+                bien(sd_bus_message_skip(m, c"v".as_ptr()))?;
+            }
+            bien(sd_bus_message_exit_container(m))?;
+        }
+        bien(sd_bus_message_exit_container(m))?;
+        bien(sd_bus_message_exit_container(m))?;
+    }
+    bien(sd_bus_message_exit_container(m))?;
+    Ok((fichiers && seul).then(|| CStr::from_ptr(chemin).to_owned()))
+}
+
+unsafe extern "C" fn branche(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
+    if let Ok(Some(c)) = disque(m) {
+        (*boite.cast::<Vec<Nouvelle>>()).push(Nouvelle::Disque(c, true));
+    }
+    0
+}
+
+/// Ceux qui étaient déjà branchés.
+unsafe extern "C" fn branches(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
+    let boite = &mut *boite.cast::<Vec<Nouvelle>>();
+    let mut lis = || -> Result<(), c_int> {
+        bien(sd_bus_message_enter_container(m, b'a' as c_char, c"{oa{sa{sv}}}".as_ptr()))?;
+        while bien(sd_bus_message_enter_container(m, b'e' as c_char, c"oa{sa{sv}}".as_ptr()))? > 0 {
+            boite.extend(disque(m)?.map(|c| Nouvelle::Disque(c, false)));
+            bien(sd_bus_message_exit_container(m))?;
+        }
+        Ok(())
+    };
+    if sd_bus_message_is_method_error(m, null()) > 0 || lis().is_err() {
+        eprintln!("udisks : pas de liste des disques");
+    }
+    0
+}
+
+unsafe extern "C" fn monte(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
+    let mut ou: Texte = null();
+    // Une erreur : quelqu'un l'a ouvert avant nous, ou ce format est inconnu. Fichiers le dira.
+    if sd_bus_message_is_method_error(m, null()) <= 0 && sd_bus_message_read(m, c"s".as_ptr(), &mut ou as *mut Texte) > 0 {
+        (*boite.cast::<Vec<Nouvelle>>()).push(Nouvelle::Monte(CStr::from_ptr(ou).to_string_lossy().into_owned()));
+    }
+    0
+}
+
+unsafe extern "C" fn rien(_: *mut c_void, _: *mut c_void, _: *mut c_void) -> c_int {
+    0
+}
+
 /// « 2 » s'écrit « _32 » dans un chemin : il ne peut pas commencer par un chiffre.
 fn chemin_seance(numero: &str) -> String {
     let mut c = numero.chars();
@@ -547,6 +746,11 @@ impl Systeme {
             }
             s.retiens();
             s._bouton = s.inhibe(c"handle-power-key", c"Le bouton suit Paramètres", c"block");
+            ok(sd_bus_add_object(s.bus, null_mut(), CHEMIN_AGENT.as_ptr(), admin, s.boite.cast()))?;
+            ok(sd_bus_add_match(s.bus, null_mut(), c"type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.PolicyKit1'".as_ptr(), polkit_change, null_mut()))?;
+            ok(sd_bus_match_signal(s.bus, null_mut(), UDISKS.as_ptr(), CHEMIN_UDISKS.as_ptr(), OBJETS.as_ptr(), c"InterfacesAdded".as_ptr(), branche, s.boite.cast()))?;
+            ok(inscris(s.bus))?;
+            ok(sd_bus_call_method_async(s.bus, null_mut(), UDISKS.as_ptr(), CHEMIN_UDISKS.as_ptr(), OBJETS.as_ptr(), c"GetManagedObjects".as_ptr(), branches, s.boite.cast(), null()))?;
             Ok(s)
         }
     }
@@ -595,6 +799,16 @@ impl Systeme {
         let r = ok(unsafe { sd_bus_call_method_async(self.bus, null_mut(), CAPTEUR.as_ptr(), CHEMIN_CAPTEUR.as_ptr(), CAPTEUR.as_ptr(), quoi.as_ptr(), capteur_pret, self.boite.cast(), null()) });
         if let Err(e) = r {
             eprintln!("capteur : {e}");
+        }
+    }
+
+    /// Ouvre un disque. `dis` : la réponse sera une nouvelle.
+    pub fn monte(&self, chemin: &CStr, dis: bool) {
+        let f: Recoit = if dis { monte } else { rien };
+        // SAFETY : les arguments suivent les types « a{sv} » : aucune option ; « boite » vit aussi longtemps que le bus.
+        let r = ok(unsafe { sd_bus_call_method_async(self.bus, null_mut(), UDISKS.as_ptr(), chemin.as_ptr(), c"org.freedesktop.UDisks2.Filesystem".as_ptr(), c"Mount".as_ptr(), f, self.boite.cast(), c"a{sv}".as_ptr(), 0 as c_int) });
+        if let Err(e) = r {
+            eprintln!("udisks : {e}");
         }
     }
 

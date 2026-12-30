@@ -58,7 +58,7 @@ enum Raccourci {
 impl Bureau {
     /// Cet endroit est au bureau : l'appli dessous ne voit ni la souris ni le doigt.
     pub fn a_nous(&self, pos: Point<f64, Logical>) -> bool {
-        self.repos.menu_ouvert() || self.menus.ouvert() || self.photo.ouverte() || self.recents.ouvert() || self.tiroir.ouvert() || self.barre_sous(pos) || self.dock.sous(pos).is_some() || self.rapides_sous(pos)
+        self.repos.menu_ouvert() || self.admin.ouvert() || self.menus.ouvert() || self.photo.ouverte() || self.recents.ouvert() || self.tiroir.ouvert() || self.barre_sous(pos) || self.dock.sous(pos).is_some() || self.rapides_sous(pos)
     }
 
     pub fn souris_va(&mut self, pos: Point<f64, Logical>, time: u32) {
@@ -85,7 +85,7 @@ impl Bureau {
         self.menus_survole(pos);
         self.recents_survole(pos);
         let (souris, a_nous) = (self.seat.get_pointer().unwrap(), self.a_nous(pos));
-        let menu = self.repos.menu_ouvert() || self.menus.ouvert();
+        let menu = self.repos.menu_ouvert() || self.admin.ouvert() || self.menus.ouvert();
         if !menu {
             self.tiroir_survole(pos);
         }
@@ -112,7 +112,7 @@ impl Bureau {
     /// Un clic ou un doigt se pose. Dit si c'est sur le bureau lui-même ; sinon, l'appli dessous passe devant.
     pub fn appuie(&mut self, pos: Point<f64, Logical>) -> bool {
         self.sale = true;
-        if self.menu_appuie(pos) || self.menus_appuie(pos) {
+        if self.menu_appuie(pos) || self.admin_appuie(pos) || self.menus_appuie(pos) {
             return true;
         }
         if self.rapides_appuie(pos) {
@@ -144,7 +144,7 @@ impl Bureau {
     /// Le clic ou le doigt se lève. Dit si le bureau l'attendait.
     pub fn relache(&mut self, pos: Point<f64, Logical>) -> bool {
         self.sale = true;
-        if self.menu_relache(pos) || self.menus_relache(pos) || self.rapides_relache(pos) || self.recents_relache(pos) || self.tiroir_relache(pos) {
+        if self.menu_relache(pos) || self.admin_relache(pos) || self.menus_relache(pos) || self.rapides_relache(pos) || self.recents_relache(pos) || self.tiroir_relache(pos) {
             return true;
         }
         if std::mem::take(&mut self.sortie_appuyee) {
@@ -282,6 +282,7 @@ impl Bureau {
                         keysyms::KEY_l | keysyms::KEY_L if appui && touches.logo && bureau.rapides.cle() => FilterResult::Intercept(Raccourci::Verrouille),
                         _ if appui && !logo && bureau.photo.ouverte() => FilterResult::Intercept(Raccourci::Choisit(touche.modified_sym())),
                         keysyms::KEY_S if appui && touches.logo => FilterResult::Intercept(Raccourci::Photo(photo::Quoi::Choix)),
+                        _ if appui && !logo && bureau.admin.ouvert() => FilterResult::Intercept(Raccourci::Tape(touche.modified_sym(), touches.ctrl || touches.alt || touches.logo)),
                         _ if appui && !logo && bureau.menus.ouvert() => FilterResult::Intercept(Raccourci::Menu(touche.modified_sym())),
                         _ if appui && !logo && bureau.recents.ouvert() => FilterResult::Intercept(Raccourci::Fenetres(touche.modified_sym())),
                         keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab if appui && (touches.alt || touches.logo) && !touches.ctrl => FilterResult::Intercept(Raccourci::AltTab(if sym == keysyms::KEY_Tab { 1 } else { -1 })),
@@ -338,7 +339,7 @@ impl Bureau {
             }
             InputEvent::PointerAxis { event } => {
                 self.super_seul = false;
-                if self.menus.ouvert() || self.recents.ouvert() || self.photo.ouverte() {
+                if self.admin.ouvert() || self.menus.ouvert() || self.recents.ouvert() || self.photo.ouverte() {
                     return;
                 }
                 let source = event.source();

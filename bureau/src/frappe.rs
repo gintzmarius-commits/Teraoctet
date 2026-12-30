@@ -64,6 +64,8 @@ impl Bureau {
         self.sale = true;
         if self.verrouille() {
             self.verrou_touche(sym, tenue);
+        } else if self.admin.ouvert() {
+            self.admin_touche(sym, tenue);
         } else if self.tiroir.ouvert() {
             self.tiroir_tape(sym, tenue);
         } else {

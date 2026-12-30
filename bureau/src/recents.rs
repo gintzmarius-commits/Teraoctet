@@ -104,7 +104,7 @@ impl Recents {
 
 impl Bureau {
     pub fn recents_ouvre(&mut self) {
-        if self.recents.ouvert || !self.dock.pret || self.verrouille() || self.repos.menu_ouvert() {
+        if self.recents.ouvert || !self.dock.pret || self.verrouille() || self.repos.menu_ouvert() || self.admin.ouvert() {
             return;
         }
         self.lache_menu();

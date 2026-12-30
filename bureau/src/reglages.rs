@@ -176,6 +176,11 @@ pub fn verrou_permis() -> bool {
     std::env::args().any(|a| a == "--seul") && dit("gsettings", &["get", "org.gnome.desktop.lockdown", "disable-lock-screen"]).trim() == "false"
 }
 
+/// Une clé USB s'ouvre toute seule, sauf si on l'a refusé.
+pub fn monte_seul() -> bool {
+    dit("gsettings", &["get", "org.gnome.desktop.media-handling", "automount"]).trim() != "false"
+}
+
 /// Le réglage « Verrouiller l'écran » de Paramètres.
 pub fn verrou_en_veille() -> bool {
     verrou_permis() && dit("gsettings", &["get", "org.gnome.desktop.screensaver", "lock-enabled"]).trim() == "true"

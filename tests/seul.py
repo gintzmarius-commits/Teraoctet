@@ -26,7 +26,7 @@ POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-se
 if GREFFE:
     subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
 DISQUE = ["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else []
-POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 xwayland libxcb-cursor0 xdg-desktop-portal-wlr wf-recorder wayland-utils gstreamer1.0-tools gstreamer1.0-pipewire gstreamer1.0-plugins-base-apps 2>&1 | tail -2"
+POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 xwayland libxcb-cursor0 xdg-desktop-portal-wlr wf-recorder wayland-utils libinput-tools gstreamer1.0-tools gstreamer1.0-pipewire gstreamer1.0-plugins-base-apps 2>&1 | tail -2"
 SON = ["-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"]
 vm = VM("seul", ram="8G", options=DISQUE + SON)
 vm.pret(); time.sleep(60)
@@ -291,7 +291,8 @@ vm.sh("pkill -f gnome-text-edito[r]; pkill -x kgx"); time.sleep(3); vm.capture("
 # Le pave tactile, un faux : toucher pour cliquer, trois doigts pour voir les fenetres. Puis une souris de gaucher.
 pave = lambda ordre: (vm.sh(f"echo {ordre} > /tmp/pave"), time.sleep(2)); pose("/tmp/pave.py", open("tests/pave.py").read()); vm.user("gsettings set org.gnome.desktop.peripherals.touchpad tap-to-click true")
 note("le pave tactile", vm.sh("systemd-run -q -u pave python3 /tmp/pave.py; sleep 5; journalctl -u pave --no-pager -o cat | tail -5") + vm.user("gsettings list-recursively org.gnome.desktop.peripherals.touchpad"))
-vm.souris(26, 17); pave("touche"); exige("toucher le pave clique", menu_blanc("w2-touche", 226, 100), "menu True"); vm.touches("esc"); time.sleep(1)
+vm.souris(26, 17); pave("touche"); exige("toucher le pave clique", menu_blanc("w2-touche", 226, 100), "menu True"); vm.touches("esc"); time.sleep(1); vm.souris(300, 600)
+note("le meme geste, vu par libinput", vm.sh("(timeout 6 libinput debug-events --enable-tap > /tmp/li.txt 2>&1 &); sleep 3; echo touche > /tmp/pave; sleep 4; grep -v ABSOLUTE /tmp/li.txt | tail -14; journalctl -u pave --no-pager -o cat | tail -4"))
 clic("console"); time.sleep(8); vm.souris(300, 600); pave("doigts 3 0 -35"); exige("trois doigts vers le haut montrent les fenetres", sombre("w3-haut"), "voile True")
 pave("doigts 3 0 35"); exige("vers le bas, elles reviennent", sombre("w3-bas"), "voile False"); note("le pave a dit", vm.sh("systemctl stop pave; journalctl -u pave --no-pager -o cat | tail -5; pkill -x kgx"))
 vm.user("gsettings set org.gnome.desktop.peripherals.mouse left-handed true"); time.sleep(3); vm.clic(300, 600); time.sleep(1); exige("une souris de gaucher", menu_blanc("w4-gaucher", 300 + 222, 660), "menu True")
@@ -480,6 +481,38 @@ time.sleep(9); vm.film("f2-fondu", 16, 14, sombre=(960, 560)); time.sleep(8)
 exige("puis il s'eteint et se verrouille", vm.sh(CRANS), "teint>cran verrouill")
 vm.touches("s"); time.sleep(1.5); exige("une touche le rallume, verrouille", fenetre("f3-rallume") + vm.sh(CRANS), "fenetre False"); exige("rallume", vm.sh(CRANS), "cran rallum")
 vm.user("gsettings set org.gnome.desktop.session idle-delay 300"); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3); exige("on revient", fenetre("f4-revenu"), "fenetre True")
+# Une appli demande les droits de l'administrateur : notre fenetre le dit, et c'est Debian qui verifie le mot de passe.
+pose("/etc/polkit-1/rules.d/00-essai.rules", 'polkit.addRule(function(a) { if (a.id == "org.freedesktop.policykit.exec") return polkit.Result.AUTH_ADMIN; });\n'); vm.sh("usermod -aG sudo user"); time.sleep(2)
+droits = lambda: vm.sh("tr '\\n' ' ' < /tmp/droits")
+
+
+def demande_droits(nom):
+    vm.sh("rm -f /tmp/droits"); vm.lancer("sh -c 'pkexec id -u > /tmp/droits 2>&1; echo FI''NI >> /tmp/droits'"); time.sleep(4); return sombre(nom)
+
+
+exige("une appli demande les droits", demande_droits("w7-admin"), "voile True"); vm.ecrit("lune"); vm.capture("w7-tape"); vm.touches("ret"); time.sleep(5)
+exige("un mauvais mot de passe ne donne rien", f"{sombre('w7-refuse')}, fini {'FINI' in droits()}", "voile True, fini False"); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(4)
+exige("le bon les donne", droits(), "0 FINI"); exige("et la fenetre s'en va", sombre("w7-parti"), "voile False")
+demande_droits("w7-encore"); vm.clic(869, 655); time.sleep(2); exige("Annuler", f"{sombre('w7-annule')}, fini {'FINI' in droits()}, donne {'0 FINI' in droits()}", "voile False, fini True, donne False")
+demande_droits("w7-verrou"); vm.touches("meta_l", "l"); time.sleep(3); exige("verrouiller l'ecran la refuse", f"fini {'FINI' in droits()}, donne {'0 FINI' in droits()}", "fini True, donne False"); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3); vm.capture("w7-rouvert")
+note("le trousseau et polkit", vm.sh("grep -rl -e SystemPrompter -e freedesktop.secrets /usr/share/dbus-1/services; ls /usr/libexec/gcr*; journalctl -b --no-pager -o cat -t teraoctet-bureau | grep administrateu[r] | tail; journalctl -b --no-pager -o cat -u polkit | tail -5"))
+# Une cle USB : elle est prete toute seule, et la banniere propose de l'ouvrir ou de la retirer.
+subprocess.run("rm -f /tmp/cle.img; mkfs.vfat -C -n VACANCES /tmp/cle.img 16384", shell=True, check=True); OU = "findmnt -rno TARGET | grep VACANCE[S] || echo PAS''LA"
+
+
+def branche(nom):
+    vm.qmp("blockdev-add", **{"driver": "raw", "node-name": "cle", "file": {"driver": "file", "filename": "/tmp/cle.img"}}); vm.qmp("device_add", driver="usb-storage", drive="cle", id="cle", removable=True)
+    for _ in range(20):
+        time.sleep(.7); vue = banniere(nom)
+        if "True" in vue:
+            break
+    return vue
+
+
+exige("une cle USB branchee, la banniere le dit", branche("w8-cle"), "banniere True"); exige("elle est prete", vm.sh(OU), "/media/user/VACANCES")
+vm.clic(1822, 125); time.sleep(4); vm.capture("w8-retiree"); exige("la retirer", vm.sh(OU), "PASLA"); vm.qmp("device_del", id="cle"); time.sleep(3); vm.qmp("blockdev-del", **{"node-name": "cle"}); vm.sh("pkill -x nautilus"); time.sleep(4)
+exige("rebranchee, elle revient", branche("w8-encore") + vm.sh(OU), "/media/user/VACANCES"); vm.clic(1675, 125); time.sleep(8); vm.capture("w8-ouverte"); exige("l'ouvrir", vm.sh("pgrep -u user -x nautilus >/dev/null && echo OUVER''TE"), "OUVERTE")
+note("les disques", vm.sh("ls -l /media/user; journalctl -b --no-pager -o cat -t teraoctet-bureau | grep -i udisk[s] | tail -5")); vm.sh("pkill -x nautilus"); vm.qmp("device_del", id="cle"); time.sleep(3)
 
 
 def menu(nom):
