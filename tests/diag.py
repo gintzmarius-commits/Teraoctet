@@ -17,7 +17,7 @@ for n in arbre:
         joue([n])
 pose("/usr/local/bin/gnome-text-editor", "#!/bin/sh\nWAYLAND_DEBUG=client exec /usr/bin/gnome-text-editor \"$@\" 2>>/tmp/texte.log\n"); vm.sh("chmod 755 /usr/local/bin/gnome-text-editor")
 perdus = joues = 0; fin = time.time() + 55 * 60; i = -1
-while time.time() < fin and perdus < 3:
+while time.time() < fin and perdus < 2:
     i += 1
     if i:
         vm.sh("pkill -f gnome-text-edito[r]; rm -rf /tmp/texte.log /home/user/.local/share/org.gnome.TextEditor /home/user/.cache/mesa_shader_cache*; echo 3 > /proc/sys/vm/drop_caches"); reconnecte()
