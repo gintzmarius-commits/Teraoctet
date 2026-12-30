@@ -142,13 +142,14 @@ pub struct Fen {
     pub cote: Option<Bord>,
     /// Le numéro de son processus, si c'est une appli .arc (pause.rs).
     pub arc: Option<i32>,
+    pub arc_nom: Option<String>,
     /// L'agrandissement pour lequel elle dessine.
     pub finesse: f64,
 }
 
 impl Fen {
     pub fn new(window: Window) -> Self {
-        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, cote: None, arc: None, finesse: 0.0 }
+        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, cote: None, arc: None, arc_nom: None, finesse: 0.0 }
     }
 
     /// L'écran, ou sa moitié : ce n'est pas l'appli qui choisit sa taille.

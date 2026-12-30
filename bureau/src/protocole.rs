@@ -183,7 +183,7 @@ impl XdgShellHandler for Bureau {
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let mut f = Fen::new(Window::new_wayland_window(surface));
-        f.arc = self.arc(&f);
+        (f.arc, f.arc_nom) = self.arc(&f).unzip();
         self.fens.push(f);
     }
 
