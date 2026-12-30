@@ -55,8 +55,16 @@ def occupation(duree):
     return round(100 * (1 - (d - b) / (c - a)), 2)
 
 
+def bureau():
+    """Le bureau ouvert, et une question a laquelle il repond lui-meme."""
+    if sh("pgrep -x teraoctet-burea"):
+        return "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "GetServerInformation", None
+    return "org.gnome.Shell", "/org/gnome/Shell", "org.freedesktop.DBus.Properties", "Get", ("(ss)", ("org.gnome.Shell", "ShellVersion"))
+
+
 def temoin(compte, fichier):
     """Un processus qui demande sans cesse quelque chose au bureau et note le temps de reponse, en millisecondes."""
+    *question, plus = bureau()
     if pid := os.fork():
         return pid
     import ctypes
@@ -70,8 +78,7 @@ def temoin(compte, fichier):
         while True:
             t = time.monotonic()
             try:
-                bus.call_sync("org.gnome.Shell", "/org/gnome/Shell", "org.freedesktop.DBus.Properties", "Get",
-                              GLib.Variant("(ss)", ("org.gnome.Shell", "ShellVersion")), None, 0, 60000, None)
+                bus.call_sync(*question, plus and GLib.Variant(*plus), None, 0, 60000, None)
                 ok = 1
             except GLib.Error:
                 ok = 0
@@ -104,7 +111,7 @@ def repos(dossier, compte):
     r["demarrage"] = sh("systemd-analyze time").strip()
     j = sh("journalctl -b --no-pager -o short-monotonic")
     ouverte = re.search(rf"\[\s*([\d.]+)\].*session opened for user {compte}\b", j)
-    session = re.findall(r"\[\s*([\d.]+)\][^\n]*GNOME Shell started at", j)
+    session = re.findall(r"\[\s*([\d.]+)\][^\n]*(?:GNOME Shell started at|Reached target teraoctet\.target)", j)
     if ouverte and session:
         r["ouverture_session_s"] = round(float(session[-1]) - float(ouverte[1]), 1)
     if logo := re.search(r"\[\s*([\d.]+)\].*Finished plymouth-quit-wait", j):
@@ -220,7 +227,7 @@ def pression(dossier, compte):
     v = [[float(y) for y in x.split()] for x in open("/dev/shm/pression.txt") if x.count(" ") == 2]
     v = [x[1] / 1000 for x in v] + [time.monotonic() - v[-1][0] - v[-1][1] / 1000]  # la derniere question, peut-etre encore sans reponse
     r["bloque_s"], r["pire_s"] = round(sum(x for x in v if x > 1)), round(max(v))
-    r["applis_vivantes"] = {a: bool(sh(f"pgrep -u {compte} -f '{a}'")) for a in ("gnome-shell", "firefox-esr", "nautilus", "boutique.py", "photos.py", "parametres.py", "gnome-text-editor", "gnome-control-center")}
+    r["applis_vivantes"] = {a: bool(sh(f"pgrep -u {compte} -f '{a}'")) for a in ("teraoctet-bureau", "gnome-shell", "firefox-esr", "nautilus", "boutique.py", "photos.py", "parametres.py", "gnome-text-editor", "gnome-control-center")}
     r["arretes"] = sh("journalctl -b --no-pager -o cat | grep -E 'Killed process|^Killed /|sending SIG(TERM|KILL) to|oomd killed' | cut -c1-200").splitlines()
     sh("pkill -f 'sonde.py bloc'"); os.kill(pid, 9)
     r["fini"] = True

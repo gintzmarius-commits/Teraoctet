@@ -38,8 +38,8 @@ for d in */fiche.toml; do
   r=$RACINE/usr/share/teraoctet/arc/applis/$i; rm -rf "$r"; cp -r "$p" "$r"
   l=$(sed -n 's/^permissions = //p' "$a/fiche.toml")
   printf 'cle = ""\ndemandees = %s\naccordees = %s\n' "$l" "$l" > "$r/installee.toml"
-  printf '[Desktop Entry]\nType=Application\nVersion=1.0\nName=%s\nComment=%s\nIcon=%s\nExec=/usr/bin/arc ouvre %s\nTerminal=false\nStartupNotify=true\nX-Teraoctet-Arc=%s\n' \
-    "$(champ nom)" "$(champ resume)" "$i" "$i" "$i" > "$RACINE/usr/share/applications/$i.desktop"
+  printf '[Desktop Entry]\nType=Application\nVersion=1.0\nName=%s\nComment=%s\nIcon=%s\nExec=/usr/bin/arc ouvre %s\nTerminal=false\nStartupNotify=true\n' \
+    "$(champ nom)" "$(champ resume)" "$i" "$i" > "$RACINE/usr/share/applications/$i.desktop"
 done
 ls -l ../sortie target/release/horloge
 sh ../outils/licences.sh applis .

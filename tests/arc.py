@@ -32,7 +32,7 @@ def exige(titre, texte, *mots, sans=()):
 
 def toi(cmd, delai=60):
     """Une commande de l'utilisateur, dans sa session."""
-    return vm.sh("runuser -u user -- env -C /home/user HOME=/home/user LANG=fr_FR.UTF-8 XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "
+    return vm.sh(f"runuser -u user -- env -C /home/user HOME=/home/user LANG=fr_FR.UTF-8 XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY={'wayland-1' if vm.neuf else 'wayland-0'} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "
                  f"XDG_DATA_DIRS=/usr/local/share:/usr/share bash -c {shlex.quote(cmd)} </dev/null", delai)
 
 

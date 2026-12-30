@@ -38,6 +38,7 @@ time.sleep(5); vm.capture("41-termine")
 verif = vm.sh("mkdir -p /m; mount -o ro /dev/vda1 /m && { grep -E '^PRETTY_NAME|^LOGO' /m/etc/os-release; grep -oE \"menuentry '[^']*'\" /m/boot/grub/grub.cfg; "
               "ls -l /m/etc/localtime /m/usr/bin/calamares; ls -a /m/home/teo; }; umount /m; grep -iE 'error|failed|zram' /root/.cache/calamares/session.log | tail -20")
 # Mises a jour, vues depuis le systeme installe.
+vm.sh("mount /dev/vda1 /m && sed -i '/^\\s*linux/s/ quiet/ systemd.debug_shell=ttyS0 quiet/' /m/boot/grub/grub.cfg; umount /m")  # une console, pour la suite
 verif += vm.sh("mount /dev/vda1 /m && for d in dev proc sys; do mount --bind /$d /m/$d; done; cp --remove-destination /etc/resolv.conf /tmp/r; mount --bind /tmp/r $(readlink -f /m/etc/resolv.conf) 2>/dev/null; "
                "grep -rhE '^(deb|URIs|Suites)' /m/etc/apt/sources.list /m/etc/apt/sources.list.d; grep -n background_image /m/boot/grub/grub.cfg; "
                "chroot /m apt-get update 2>&1 | tail -4; chroot /m apt-config dump | grep Periodic; chroot /m unattended-upgrade --dry-run -v 2>&1 | tail -12; "
@@ -55,4 +56,9 @@ time.sleep(20); vm.capture("51-connexion")
 vm.touches("ret"); time.sleep(3); vm.capture("52-mot-de-passe")
 ecrire("tresordunord"); vm.touches("ret")
 time.sleep(30); vm.capture("53-bureau-installe")
+# Le bureau ouvert est le notre, sans rien choisir, et les alarmes y sont pretes.
+etat = vm.sh("pgrep -u teo -x teraoctet-burea >/dev/null && echo NOTRE''-BUREAU; pgrep -u teo -x gnome-shell; systemctl --user -M teo@ is-active teraoctet-reveils.path; systemctl --failed --no-pager")
+print("INSTALLE", etat, flush=True); (SORTIE / "journal.txt").write_text(verif + etat)
 vm.fin()
+if "NOTRE-BUREAU" not in etat or "\nactive" not in etat:
+    sys.exit("Le PC installe n'ouvre pas le bureau de Teraoctet")

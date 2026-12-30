@@ -4,6 +4,8 @@ import json, pathlib, re, socket, subprocess, sys, time
 ISO, MONTE, SORTIE = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 SORTIE.mkdir(parents=True, exist_ok=True)
 L, H = 1920, 1080
+# « neuf » : l'essai se fait sur le bureau de Teraoctet, celui par defaut. Sinon sur GNOME, garde en secours.
+NEUF = "neuf" in sys.argv
 BASE = "boot=live components quiet splash noeject hostname=teraoctet user-fullname=Teraoctet locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris systemd.debug_shell=ttyS0"
 
 
@@ -26,12 +28,12 @@ def charger(disque="vdb"):
 
 
 class VM:
-    def __init__(self, nom, extra="", disque=None, installe=False, uefi=False, options=(), taille=(L, H), ecrans=1, ram="6G", compte="user", iso=None, cle=None):
-        self.nom, self.taille, self.compte = nom, taille, compte
+    def __init__(self, nom, extra="", disque=None, installe=False, uefi=False, options=(), taille=(L, H), ecrans=1, ram="6G", compte="user", iso=None, cle=None, neuf=NEUF):
+        self.nom, self.taille, self.compte, self.neuf = nom, taille, compte, neuf
         self.qmp_f, self.ser_f = f"/tmp/{nom}.qmp", f"/tmp/{nom}.ser"
         demarrage = [] if installe else [
             "-kernel", str(next(MONTE.glob("live/vmlinuz*"))), "-initrd", str(next(MONTE.glob("live/initrd*"))),
-            "-append", f"{BASE} {extra}", *(["-cdrom", iso or ISO] if not cle else [])]
+            "-append", f"{BASE} {'' if neuf else 'teraoctet.gnome'} {extra}", *(["-cdrom", iso or ISO] if not cle else [])]
         if cle:  # l'ISO branchee comme une cle USB : octets et acces par seconde
             demarrage += ["-device", "qemu-xhci", "-drive", f"if=none,id=cle,file={iso or ISO},format=raw,readonly=on,throttling.bps-read={cle[0]},throttling.iops-read={cle[1]}",
                           "-device", "usb-storage,drive=cle,removable=on"]
@@ -106,7 +108,7 @@ class VM:
 
     def user(self, cmd):
         """Commande dans la session graphique de l'utilisateur."""
-        return self.sh(f"runuser -u {self.compte} -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 "
+        return self.sh(f"runuser -u {self.compte} -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY={'wayland-1' if self.neuf else 'wayland-0'} "
                        f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus {cmd}")
 
     def lancer(self, app):
@@ -147,12 +149,13 @@ class VM:
         self.p.kill(); self.p.wait()
 
     def pret(self):
-        """Attend que GNOME tourne."""
+        """Attend que le bureau tourne."""
+        quoi = "-u user -x teraoctet-burea" if self.neuf else "gnome-shell"
         for _ in range(60):
-            if "PRET" in self.sh("pgrep gnome-shell >/dev/null && echo PR''ET", 5):
+            if "PRET" in self.sh(f"pgrep {quoi} >/dev/null && echo PR''ET", 5):
                 return
             time.sleep(3)
-        self.capture("echec"); sys.exit("GNOME n'a pas demarre")
+        self.capture("echec"); sys.exit(f"le bureau n'a pas demarre : {quoi}")
 
     def rafale(self, n):
         """Images brutes rapprochees : [(instant, pixels)]."""

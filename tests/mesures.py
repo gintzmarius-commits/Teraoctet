@@ -58,8 +58,8 @@ def attendre(vm, quoi):
 
 
 # 1. Depuis la cle USB. On en profite pour ouvrir une console de mesure sur le disque installe.
-vm = machine("cle")
-attendre(vm, "gnome-shell"); time.sleep(120); vm.capture("cle")
+vm = machine("cle", neuf=True)
+attendre(vm, "-u user -x teraoctet-burea"); time.sleep(120); vm.capture("cle")
 sonder(vm, "repos", "cle")
 print(vm.sh("mkdir -p /m; mount /dev/vda1 /m && sed -i '/^\\s*linux/s/ quiet/ systemd.debug_shell=ttyS0 quiet/' /m/boot/grub/grub.cfg && grep -c debug_shell /m/boot/grub/grub.cfg; rm -rf /m/home/teo/.cache/tracker3; umount /m; sync"), flush=True)
 if AVANT:
@@ -76,7 +76,7 @@ for nom in ("installe-1", *(() if PRESSION else ("installe-2", "installe-3")), *
     for c in "tresordunord":  # mot de passe de la VM d'essai (voir installation.py)
         vm.touches(c); time.sleep(0.15)
     vm.touches("ret")
-    attendre(vm, "-u teo gnome-shell"); time.sleep(120); vm.capture(nom)
+    attendre(vm, "-u teo -x teraoctet-burea"); time.sleep(120); vm.capture(nom)
     if nom not in STOCKAGE:
         sonder(vm, "repos", nom)
         # Le trousseau parle-t-il la langue du systeme ? Sur la cle, il demarre avant elle.

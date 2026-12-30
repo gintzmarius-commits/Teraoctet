@@ -903,7 +903,7 @@ flowbox.liste > flowboxchild { padding: 0; border-radius: 0; background: none; }
     def p_fiche(self, i):
         nom, genre, qui, licence, long = self.fiche_de(i)
         boutons = boite(Obtenir(self, i), espace=8, margin_top=12)
-        if i in self.installees and i not in self.en_cours:
+        if i in self.installees and i not in self.en_cours and not self.arcs.get(i, {}).get("systeme"):
             boutons.append(bouton(T("Désinstaller", "Uninstall"), "discret", lambda: self.enleve(i)))
         haut = boite(self.icone(i, 128), boite(texte(nom, "t34", wrap=True), texte(genre, "gris", wrap=True), boutons, vertical=True, espace=2, valign=Gtk.Align.CENTER, hexpand=True), espace=26, margin_top=14, margin_bottom=22)
         b = boite(self._retour(), haut, vertical=True)

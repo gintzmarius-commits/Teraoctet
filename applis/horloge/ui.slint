@@ -209,7 +209,7 @@ component Alarmes inherits Rectangle {
         }
     }
     if Horloge.permises && Horloge.alarmes.length > 0: Flickable {
-        viewport-height: liste.preferred-height;
+        content-height: liste.preferred-height;
         liste := VerticalLayout {
             width: parent.width;
             padding: 8px;
@@ -225,7 +225,8 @@ component Alarmes inherits Rectangle {
 component Jour inherits Rectangle {
     in property <string> lettre;
     in property <string> nom;
-    in-out property <bool> oui;
+    in property <bool> oui;
+    callback change;
 
     width: 44px;
     height: 44px;
@@ -236,7 +237,7 @@ component Jour inherits Rectangle {
     accessible-label: root.nom;
     accessible-checkable: true;
     accessible-checked: root.oui;
-    accessible-action-default => { root.oui = !root.oui; }
+    accessible-action-default => { root.change(); }
 
     Text {
         text: root.lettre;
@@ -247,7 +248,7 @@ component Jour inherits Rectangle {
         vertical-alignment: center;
     }
     t := TouchArea {
-        clicked => { root.oui = !root.oui; }
+        clicked => { root.change(); }
     }
 }
 
@@ -270,7 +271,8 @@ component Reglage inherits VerticalLayout {
         for lettre[i] in root.lettres: Jour {
             lettre: lettre;
             nom: root.noms[i];
-            oui <=> Horloge.jours[i];
+            oui: Horloge.jours[i];
+            change => { Horloge.jours[i] = !Horloge.jours[i]; }
         }
     }
     HorizontalLayout {
@@ -404,11 +406,11 @@ component Chronometre inherits VerticalLayout {
     if Horloge.tours.length > 0: Rectangle {
         vertical-stretch: 1;
         min-height: 120px;
-        height: 330px;
+        preferred-height: 330px;
         Rectangle {
             width: min(parent.width, 440px);
             Flickable {
-                viewport-height: tours.preferred-height;
+                content-height: tours.preferred-height;
                 tours := VerticalLayout {
                     width: parent.width;
                     for t in Horloge.tours: HorizontalLayout {
