@@ -55,6 +55,11 @@ libxcb-cursor0
 xdg-desktop-portal-wlr
 wf-recorder
 
+# Lecteur d'ecran, Super+Alt+S : 18 Mo a telecharger, 90 Mo installes (essai 52726993356)
+orca
+speech-dispatcher
+speech-dispatcher-espeak-ng
+
 # Apercu (barre d'espace), miniatures, correcteur d'orthographe
 gnome-sushi
 libgdk-pixbuf2.0-bin
