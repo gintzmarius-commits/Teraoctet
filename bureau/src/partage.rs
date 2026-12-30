@@ -74,6 +74,8 @@ struct Vue {
 struct Suivi {
     client: ClientId,
     sortie: String,
+    /// Le dernier tampon qu'il a tendu : il le garde tant que le partage est ouvert, même s'il ne demande plus rien.
+    tampon: WlBuffer,
     neuf: bool,
     quand: Option<Instant>,
 }
@@ -129,13 +131,13 @@ impl Partage {
         self.film.is_some()
     }
 
-    fn vivant(&self, s: &Suivi) -> bool {
-        s.quand.is_some_and(|q| q.elapsed() < SECONDE) || self.vues.iter().any(|v| v.client == s.client && v.trame.is_alive())
+    fn vivant(s: &Suivi) -> bool {
+        s.tampon.is_alive() || s.quand.is_some_and(|q| q.elapsed() < SECONDE)
     }
 
-    /// Une appli voit l'écran en ce moment.
+    /// Une appli peut voir l'écran en ce moment.
     fn regarde(&self) -> Option<ClientId> {
-        self.suivis.iter().find(|s| self.film.as_ref().is_none_or(|f| f.client != s.client) && self.vivant(s)).map(|s| s.client.clone())
+        self.suivis.iter().find(|s| self.film.as_ref().is_none_or(|f| f.client != s.client) && Self::vivant(s)).map(|s| s.client.clone())
     }
 
     /// Dessine l'écran une deuxième fois, dans le tampon de celui qui regarde.
@@ -238,8 +240,7 @@ impl Bureau {
         self.sale = true;
         let _ = self.boucle.insert_source(Timer::from_duration(SECONDE), |_, _, bureau: &mut Bureau| {
             let p = &mut bureau.partage;
-            let suivis = std::mem::take(&mut p.suivis);
-            p.suivis = suivis.into_iter().filter(|s| p.vivant(s)).collect();
+            p.suivis.retain(Partage::vivant);
             bureau.sale = true;
             p.bat = p.film.is_some() || !p.suivis.is_empty();
             if p.bat {
@@ -390,11 +391,12 @@ impl Dispatch<ZwlrScreencopyFrameV1, Demande> for Bureau {
         let Some(sortie) = d.sortie.as_ref().map(Output::name) else { return };
         let (client, suivis) = (client.id(), &mut bureau.partage.suivis);
         let i = suivis.iter().position(|s| s.client == client && s.sortie == sortie).unwrap_or_else(|| {
-            suivis.push(Suivi { client: client.clone(), sortie: sortie.clone(), neuf: true, quand: None });
+            suivis.push(Suivi { client: client.clone(), sortie: sortie.clone(), tampon: tampon.clone(), neuf: true, quand: None });
             suivis.len() - 1
         });
         // Il revient après une pause : sa première image n'attend pas que l'écran change.
         suivis[i].neuf |= suivis[i].quand.is_some_and(|q| q.elapsed() > SECONDE);
+        suivis[i].tampon = tampon.clone();
         bureau.sale |= !patiente || suivis[i].neuf;
         bureau.partage.vues.push(Vue { trame: trame.clone(), tampon, client, sortie, patiente });
         bureau.partage_bat();

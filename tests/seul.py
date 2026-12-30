@@ -424,7 +424,9 @@ exige("une appli ordinaire ne peut pas copier l'ecran", vm.user("sh -c 'WAYLAND_
 pose("/tmp/voir.py", VOIR); vm.lancer("sh -c 'python3 /tmp/voir.py > /tmp/voir.txt 2>&1'"); time.sleep(8); vm.capture("q4-accord"); note("avant l'accord", vm.sh("cat /tmp/voir.txt; ls /tmp/vue-*"))
 vm.clic(*cherche("q4-accord", BLEU, 500, 300, 1420, 850)); time.sleep(5); glisse(600, 500, 900, 600, "q4-glisse"); time.sleep(3); vm.capture("q4-partage")
 exige("l'appli voit l'ecran", vm.sh("""cat /tmp/voir.txt; python3 -c 'import glob,struct; [print("VUE", *struct.unpack(">II", open(f, "rb").read(24)[16:])) for f in glob.glob("/tmp/vue-*.png")]'"""), "VUE 1920 1080"); pareils("elle voit vraiment l'ecran", "$(ls /tmp/vue-*.png | tail -1)", "q4-partage", 0, 0)
-vm.clic(*cherche("q4-partage", BLEU, 60, 6, 700, 28)); time.sleep(5); vm.capture("q4-arrete"); exige("on l'arrete d'un clic", vm.sh("cat /tmp/voir.txt; pkill -f voir.py; pkill gst-launch; " + DIT), "partage arr")
+# L'appli se fige : elle ne demande plus d'image, mais elle peut encore voir l'ecran. La pastille reste, et arrete tout.
+vm.sh("pkill -STOP gst-launch"); glisse(600, 500, 900, 600, "q4-glisse2"); time.sleep(4); vm.capture("q4-fige"); pastille = cherche("q4-fige", BLEU, 60, 6, 700, 28); exige("la pastille reste si l'appli se fige", f"pastille {pastille != (4, 540)}", "pastille True")
+vm.clic(*pastille); time.sleep(5); vm.capture("q4-arrete"); exige("on l'arrete d'un clic", vm.sh("cat /tmp/voir.txt; pkill -f voir.py; pkill -KILL gst-launch; " + DIT), "partage arr"); exige("et la pastille s'en va", f"pastille {cherche('q4-arrete', BLEU, 60, 6, 700, 28) != (4, 540)}", "pastille False")
 vm.sh("rm -f /tmp/vue-*; systemctl --user -M user@ --no-pager status xdg-desktop-portal-wlr | tail -5")
 # Refuser : l'appli n'a rien.
 vm.lancer("sh -c 'python3 /tmp/voir.py > /tmp/voir2.txt 2>&1'"); time.sleep(7); vm.touches("esc"); time.sleep(3); exige("on peut refuser", vm.sh("grep -c 'Start 0' /tmp/voir2.txt || echo REF''USE; cat /tmp/voir2.txt; ls /tmp/vue-*; pkill -f voir.py"), "REFUSE")
@@ -695,7 +697,7 @@ verrou(True); vm.sh("loginctl lock-sessions"); time.sleep(3); vm.touches("g"); t
 exige("verrouille, il n'entend rien", vm.sh("grep -c 'pose [g]' /tmp/oreille.log || echo RI''EN; cat /tmp/oreille.log; echo MOTS=$(cat /tmp/mots)=; pkill -f oreille.p[y]"), "RIEN")
 vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.capture("k3-menu"); doigt(96, 320); time.sleep(1); vm.capture("k4-ferme")
 exige("un doigt a cote aussi", f"ouvert {change_('k0-avant', 'k3-menu')}, puis {change_('k0-avant', 'k4-ferme')}", "ouvert True, puis False")
-vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.clic(713, 1140); time.sleep(3); vm.souris(960, champ * E); time.sleep(1); vm.capture("k5-dock")
+vm.clic(960, champ * E, "right"); time.sleep(3); vm.capture("k5-menu"); exige("le menu est la avant le clic", f"ouvert {change_('k0-avant', 'k5-menu')}", "ouvert True"); vm.clic(713, 1140); time.sleep(3); vm.souris(960, champ * E); time.sleep(1); vm.capture("k5-dock")
 exige("un clic sur le dock ferme le menu, sans rien ouvrir", f"change {change_('k0-avant', 'k5-dock')}", "change False"); vm.souris(300, 600)
 # Le stylet, faux lui aussi : une appli qui le connait recoit sa pression, et partout ailleurs il joue la souris.
 stylet = lambda ordre: (vm.sh(f"echo {ordre} > /tmp/stylet"), time.sleep(1.5))
