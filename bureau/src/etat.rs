@@ -615,7 +615,10 @@ impl Bureau {
                     s.states.unset(etat);
                 }
             }
-            s.size = but.map(|b| b.size);
+            // GTK demande encore à ne plus être agrandi pendant qu'on le décroche. Lui répondre sans taille lui ferait garder celle de l'écran.
+            if but.is_some() || !normale {
+                s.size = but.map(|b| b.size);
+            }
         });
         if t.is_initial_configure_sent() {
             t.send_configure();
