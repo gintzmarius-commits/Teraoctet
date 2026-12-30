@@ -312,7 +312,7 @@ vm.sh("pkill -f gnome-text-edito[r]; pkill -x kgx"); time.sleep(3); vm.capture("
 # Le pave tactile, un faux : toucher pour cliquer, trois doigts pour voir les fenetres. Puis une souris de gaucher.
 pave = lambda ordre: (vm.sh(f"echo {ordre} > /tmp/pave"), time.sleep(2)); pose("/tmp/pave.py", open("tests/pave.py").read()); vm.user("gsettings set org.gnome.desktop.peripherals.touchpad tap-to-click true")
 note("le pave tactile", vm.sh("systemd-run -q -u pave python3 /tmp/pave.py; sleep 5; journalctl -u pave --no-pager -o cat | tail -5") + vm.user("gsettings list-recursively org.gnome.desktop.peripherals.touchpad"))
-vm.souris(26, 17); pave("touche"); exige("toucher le pave clique", menu_blanc("w2-touche", 226, 100), "menu True"); vm.touches("esc"); time.sleep(1); vm.souris(300, 600)
+vm.souris(26, 17); time.sleep(1); pave("touche"); exige("toucher le pave clique", menu_blanc("w2-touche", 226, 100), "menu True"); vm.touches("esc"); time.sleep(1); vm.souris(300, 600)
 note("le meme geste, vu par libinput", vm.sh("(timeout 6 libinput debug-events --enable-tap > /tmp/li.txt 2>&1 &); sleep 3; echo touche > /tmp/pave; sleep 4; grep -v ABSOLUTE /tmp/li.txt | tail -14; journalctl -u pave --no-pager -o cat | tail -4"))
 clic("console"); time.sleep(8); vm.souris(300, 600); pave("doigts 3 0 -35"); exige("trois doigts vers le haut montrent les fenetres", sombre("w3-haut"), "voile True")
 pave("doigts 3 0 35"); exige("vers le bas, elles reviennent", sombre("w3-bas"), "voile False"); note("le pave a dit", vm.sh("systemctl stop pave; journalctl -u pave --no-pager -o cat | tail -5; pkill -x kgx"))
