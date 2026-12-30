@@ -32,8 +32,8 @@ while time.time() < fin and perdus < 2:
     joues += grand; print(i, "ouverte", ouverte, "agrandie", grand, "reste grande", reste, flush=True)
     TRACE = "sed -n '/#### VERT/,$p' /tmp/texte.log | grep -aE '####|configure|unset_|set_max|\\.move|geometry|touch|preferred|destination|wl_egl|xdg_|popup' | cut -c1-170 | head -260"
     NOUS = "journalctl -b --no-pager -o short-precise -t teraoctet-bureau | grep 'DIA[G]' | tail -40 | cut -c1-220"
-    if grand and not reste and not globals().get("dit"):
-        dit = True; note("UN TOUR REUSSI", vm.sh(TRACE, 60)); note("un tour reussi, notre cote", vm.sh(NOUS))
+    if grand and not reste and not globals().get("reussi"):
+        reussi = True; note("UN TOUR REUSSI", vm.sh(TRACE, 60)); note("un tour reussi, notre cote", vm.sh(NOUS))
     if grand and reste:
         note(f"CONVERSATION {i}", vm.sh(TRACE, 60)); note(f"NOTRE COTE {i}", vm.sh(NOUS))
         perdus += 1; vm.capture(f"d-rate-{i}")
@@ -41,4 +41,5 @@ while time.time() < fin and perdus < 2:
         note("notre cote", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep 'DIA[G]' | tail -12"))
         time.sleep(4); vm.capture(f"d-rate-{i}-apres"); vm.touches("a"); time.sleep(1.5); vm.capture(f"d-rate-{i}-tape")
         note("apres une touche", f"reste grande {blanc(f'd-rate-{i}-tape', 1400, 900)}\n" + vm.sh("tail -60 /tmp/texte.log | cut -c1-150; for p in $(pgrep -f bin/gnome-text-edito[r]); do cat /proc/$p/wchan; echo; grep State /proc/$p/status; done", 30))
+note("il a fallu redemander", vm.sh("journalctl -b --no-pager -o short-precise -t teraoctet-bureau | grep 'DIAG insist[e]' | tail -40; echo TOTAL $(journalctl -b --no-pager -o cat -t teraoctet-bureau | grep -c 'DIAG insist[e]')"))
 note("BILAN", f"{perdus} rates en {joues} tours")

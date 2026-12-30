@@ -140,6 +140,8 @@ pub struct Fen {
     pub plein: bool,
     /// Elle a pris une moitié de l'écran (bords.rs).
     pub cote: Option<Bord>,
+    /// La taille de l'écran, qu'elle doit quitter, et combien de fois on peut encore le lui dire.
+    pub trop: Option<(Size<i32, Logical>, u8)>,
     /// Le numéro de son processus, si c'est une appli .arc (pause.rs).
     pub arc: Option<i32>,
     pub arc_nom: Option<String>,
@@ -149,7 +151,7 @@ pub struct Fen {
 
 impl Fen {
     pub fn new(window: Window) -> Self {
-        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, cote: None, arc: None, arc_nom: None, finesse: 0.0 }
+        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, cote: None, trop: None, arc: None, arc_nom: None, finesse: 0.0 }
     }
 
     /// L'écran, ou sa moitié : ce n'est pas l'appli qui choisit sa taille.
@@ -609,6 +611,24 @@ impl Bureau {
         }
     }
 
+    /// Une appli GTK qu'on décroche garde parfois la taille de l'écran, alors qu'elle a bien reçu l'autre. On la lui redemande.
+    pub fn insiste(&mut self, i: usize) {
+        let f = &mut self.fens[i];
+        let (Some((grande, reste)), Some(t)) = (f.trop, f.window.toplevel().cloned()) else { return };
+        if reste == 0 || f.window.geometry().size != grande {
+            f.trop = None;
+        } else if with_states(t.wl_surface(), |e| {
+            e.data_map.get::<XdgToplevelSurfaceData>().is_some_and(|d| {
+                let d = d.lock().unwrap();
+                d.pending_configures().is_empty() && d.current.size.is_some_and(|s| s != grande)
+            })
+        }) {
+            eprintln!("DIAG insiste, reste {reste}");
+            f.trop = Some((grande, reste - 1));
+            t.send_configure();
+        }
+    }
+
     /// Elle remplit l'écran `z`, ou sa moitié, ou reprend sa place d'avant.
     pub fn etend(&mut self, i: usize, z: Rectangle<i32, Logical>, agrandie: bool, plein: bool, cote: Option<Bord>) {
         let Some(t) = self.fens[i].window.toplevel().cloned() else { return };
@@ -617,6 +637,9 @@ impl Bureau {
         (f.agrandie, f.plein, f.cote) = (agrandie, plein, cote);
         if normale && f.remplit() && f.etat == Etat::Posee {
             f.avant = Some(depart.to_i32_round());
+        }
+        if !normale || f.remplit() {
+            f.trop = (!f.remplit()).then(|| (f.window.geometry().size, 3));
         }
         let but = self.etendue(i, z).or_else(|| self.fens[i].avant.take());
         t.with_pending_state(|s| {
