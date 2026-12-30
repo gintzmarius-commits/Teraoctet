@@ -3,3 +3,6 @@ Description=Bureau Teraoctet
 BindsTo=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
+# Tes dossiers (Images, Documents...), et les applis que tu ouvres au demarrage
+Wants=xdg-desktop-autostart.target
+Before=xdg-desktop-autostart.target

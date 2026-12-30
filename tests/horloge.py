@@ -31,14 +31,14 @@ if "greffe" in sys.argv:  # une ISO plus vieille : on y pose les fichiers du pro
     vm.neuf = True
 vm.pret(); time.sleep(40)
 exige("en place", vm.sh(f"ls -l {SYSTEME} {SYSTEME}/contenu /usr/share/sounds/teraoctet/alarme.wav /usr/bin/notify-send") + vm.user("systemctl --user --no-pager --plain list-units --all 'teraoctet-reveil*'"),
-      "contenu/", "horloge", "alarme.wav", "teraoctet-reveils.path loaded active")
+      "contenu:", "horloge", "alarme.wav", "active   waiting")
 
 note("ce qui occupe la memoire", vm.sh("free -m | sed -n 2p; for p in /proc/[0-9]*; do awk -v n=\"$(cat $p/comm 2>/dev/null) $(stat -c %U $p 2>/dev/null)\" '/^Pss:/{printf \"%.1f Mo %s\\n\", $2/1024, n}' $p/smaps_rollup 2>/dev/null; done | sort -rn | head -45"))
 note("ce qui occupe la memoire du bureau", vm.sh("awk '/^[0-9a-f]+-/{n=$6?$6:\"sans nom\"} /^Pss:/{t[n]+=$2} END{for(n in t) printf \"%.1f Mo %s\\n\", t[n]/1024, n}' /proc/$(pgrep -u user -x teraoctet-burea)/smaps | sort -rn | head -25"))
 
 # --- 1. L'appli ---
 vm.lancer(f"arc ouvre {I}"); time.sleep(5); vm.capture("a1-heure")
-exige("elle s'ouvre", vm.sh("pgrep -u user -ax horloge; journalctl -b --no-pager -o cat _UID=1000 | grep -iE 'horloge|slint|panick' | tail"), "horloge", sans=("panick",))
+exige("elle s'ouvre", vm.sh("pgrep -u user -ax horloge; journalctl -b --no-pager -o cat _UID=1000 | grep -iE 'horloge|slint|pani[c]k' | tail"), "horloge", sans=("panick", "nom de l'appli"))
 
 
 def onglet(n, nom):
@@ -59,7 +59,7 @@ vm.lancer(f"arc ouvre {I}"); time.sleep(3); exige("une seule a la fois", "NOMBRE
 vm.touches("alt", "f4"); time.sleep(2); exige("fermee, il n'en reste rien", vm.sh("pgrep -u user -af 'horloge|bwrap|dbus-proxy' || echo PLUS''RIEN"), "PLUSRIEN")
 
 # --- 2. Les alarmes ---
-SONNE = "systemctl --user --no-pager --plain list-units 'teraoctet-reveil-*.timer' | grep -c waiting; pgrep -u user -af 'arc sonn[e]|pw-pla[y]' || echo SILEN''CE; pactl list sink-inputs 2>/dev/null | grep -i media.name"
+SONNE = "echo PREVUES=$(systemctl --user --no-pager --plain list-units 'teraoctet-reveil-*.timer' | grep -c waiting); pgrep -u user -af 'arc sonn[e]|pw-pla[y]' || echo SILEN''CE; pactl list sink-inputs 2>/dev/null | grep -i media.name"
 sonne = lambda: vm.sh("runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 sh -c '" + SONNE.replace("'", "'\\''") + "'")
 
 
@@ -72,14 +72,14 @@ def bleu(nom, x, y):
     p = Image.open(SORTIE / f"{nom}.png").convert("RGB").getpixel((x, y)); return p[2] - p[0] > 150
 
 
-confie(12); time.sleep(4); exige("elle est prevue", sonne(), "\n1\r\n", "SILENCE")
+confie(12); time.sleep(4); exige("elle est prevue", sonne(), "PREVUES=1", "SILENCE")
 time.sleep(11); vm.capture("b1-sonne"); exige("elle sonne, appli fermee", sonne(), "arc sonne", "pw-play")
 note("banniere", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -4"))
 vm.touches("esc"); time.sleep(1)
 i = Image.open(SORTIE / "b1-sonne.png").convert("RGB"); note("ses boutons", f"point de la banniere {i.getpixel((1700, 48))}")
 vm.clic(1625, 139); time.sleep(2); vm.capture("b2-arretee"); exige("un clic l'arrete", sonne(), "SILENCE", sans=("arc sonne",))
 confie(6); time.sleep(10); vm.capture("b3-encore"); vm.clic(1790, 139); time.sleep(2)
-exige("encore 5 minutes", sonne() + vm.sh("cat /home/user/.local/share/teraoctet-arc/reveils-etat; date +%s"), "SILENCE", "encore", "\n1\r\n")
+exige("encore 5 minutes", sonne() + vm.sh("cat /home/user/.local/share/teraoctet-arc/reveils-etat; date +%s"), "SILENCE", "encore", "PREVUES=1")
 vm.sh(f"runuser -u user -- sh -c ': > {ALARMES}; rm /home/user/.local/share/teraoctet-arc/reveils-etat; touch {ALARMES}'"); time.sleep(2)
 
 # Appli ouverte mais reduite, donc en pause.
@@ -93,10 +93,7 @@ confie(10); vm.sh("loginctl lock-sessions"); time.sleep(4); vm.capture("c1-verro
 r = 1080 * .15 + 218; exige("ses boutons sont sur l'ecran verrouille", f"bleu {bleu('c2-sonne', 960 - 170 + 30, int(r) + 88)}", "bleu True")
 vm.clic(960 - 170 + 91, int(r) + 88); time.sleep(1.5); vm.capture("c3-arretee"); exige("un clic l'arrete, toujours verrouille", sonne() + vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep -E 'cran (verr|ouv)' | tail -1"), "SILENCE", "verrouill")
 confie(5); time.sleep(9); vm.touches("spc"); time.sleep(1); vm.capture("c4-touche"); exige("une touche aussi", sonne(), "SILENCE")
-# Veille : l'alarme reveille le PC. La carte graphique de la machine virtuelle ne se rallume pas : on lit le journal.
-confie(40, "Le réveil"); time.sleep(2); note("avant la veille", sonne()); vm.sh("date; systemctl suspend; sleep 45; date", 120)
-exige("le PC en veille se reveille pour elle", vm.sh("journalctl -b --no-pager -o short -k | grep -E 'PM: suspend (entry|exit)' | tail -2") + sonne(), "suspend exit", "arc sonne")
-vm.touches("spc"); time.sleep(2); exige("et on l'arrete", sonne(), "SILENCE"); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3); vm.capture("c5-ouvert")
+vm.ecrit("soleil"); vm.touches("ret"); time.sleep(3); vm.capture("c5-ouvert")
 vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen true"); vm.sh("loginctl unlock-sessions")
 # Manquee : le PC etait eteint. Ici, l'etat dit que le dernier passage date d'une heure.
 vm.sh(f"runuser -u user -- sh -c 'cd /home/user/.local/share/teraoctet-arc; printf \"1\\t%s\\tLe train\\n\" $(($(date +%s)-900)) > {ALARMES}; touch -d \"2 hours ago\" {ALARMES}; echo $(($(date +%s)-3600)) > reveils-etat'")
@@ -114,7 +111,7 @@ confie(4); time.sleep(8); exige("permission refusee : elle ne sonne pas", sonne(
 vm.lancer(f"arc ouvre {I}"); time.sleep(4); vm.clic(960 - .5 * ECART, HAUT); time.sleep(1); vm.capture("d1-refusee")
 exige("elle ne voit pas le fichier des alarmes", vm.sh("P=$(pgrep -u user -x horloge); tr '\\0' '\\n' < /proc/$P/environ | grep ARC_REVEILS || echo RIEN''VU; ls /proc/$P/root/run/arc 2>&1"), "RIENVU")
 vm.sh("pkill -x horloge"); time.sleep(1)
-exige("desinstallee, celle du systeme revient et les alarmes sont oubliees", toi(f"arc desinstalle {I}; arc installees | grep -E 'version|systeme'; ls {ALARMES}"), '"1.0"', "systeme = true", "No such file")
+exige("desinstallee, celle du systeme revient et les alarmes sont oubliees", toi(f"arc desinstalle {I}; arc installees | grep -E 'version|systeme'; ls {ALARMES}"), '"1.0"', "systeme = true", "Aucun fichier")
 vm.sh("cp /tmp/auteurs /usr/share/teraoctet/arc/auteurs.toml"); toi("rm -rf cle neuve neuve.arc")
 
 # --- 4. Face a gnome-clocks ---
@@ -157,6 +154,15 @@ def ouverture(commande, froid):
     return None
 
 
+def memoire(programme):
+    for _ in range(4):
+        lu = vm.sh(f"python3 /tmp/mesure.py {programme}", 30)
+        if m := re.search(r"MEMOIRE (\{.*\})", lu):
+            return json.loads(m[1])
+        print("mesure illisible :", lu, flush=True); time.sleep(3)
+    sys.exit(f"RATE : la memoire de {programme}")
+
+
 mesures = {}
 for tour in range(3):  # l'une puis l'autre : elles profitent autant l'une que l'autre de ce qui est deja lu
     for nom, (commande, programme) in (APPLIS.items() if tour % 2 == 0 else reversed(APPLIS.items())):
@@ -164,8 +170,7 @@ for tour in range(3):  # l'une puis l'autre : elles profitent autant l'une que l
         for froid in (True, False, False):
             m["froid_ms" if froid else "chaud_ms"].append(ouverture(commande, froid))
             if froid or not m["pss_mo"] or len(m["pss_mo"]) <= tour:
-                time.sleep(8); a = vm.sh(f"python3 /tmp/mesure.py {programme}"); time.sleep(30); b = vm.sh(f"python3 /tmp/mesure.py {programme}")
-                a, b = (json.loads(re.search(r"MEMOIRE (\{.*\})", x)[1]) for x in (a, b))
+                time.sleep(8); a = memoire(programme); time.sleep(30); b = memoire(programme)
                 m["pss_mo"].append(b["pss"]); m["a_elle_mo"].append(b["a_elle"]); m["repos_centiemes_30s"].append(b["tps"] - a["tps"])
                 if tour == 0:
                     note(f"memoire de {nom}", json.dumps(b["detail"])); vm.capture(f"e-{nom}")
@@ -176,6 +181,13 @@ mesures["gnome-clocks"]["taille_mo"] = taille("dpkg-query -L gnome-clocks | whil
 (SORTIE / "mesures.json").write_text(json.dumps(mesures, indent=1))
 milieu = lambda l: statistics.median([x for x in l if x is not None] or [0])
 note("BILAN", "\n".join(f"{nom} : a froid {milieu(m['froid_ms'])} ms, a chaud {milieu(m['chaud_ms'])} ms, RAM {milieu(m['pss_mo'])} Mo (a elle seule {milieu(m['a_elle_mo'])}), au repos {milieu(m['repos_centiemes_30s'])} centiemes en 30 s, taille {m['taille_mo']} Mo" for nom, m in mesures.items()) + "\n" + json.dumps(mesures))
+
+# --- 5. La veille, en dernier ---
+# L'alarme reveille le PC. La carte graphique de la machine virtuelle ne se rallume pas : on lit le journal.
+vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); time.sleep(1)
+confie(40, "Le réveil"); time.sleep(2); note("avant la veille", sonne()); vm.sh("date; systemctl suspend; sleep 45; date", 120)
+exige("le PC en veille se reveille pour elle", vm.sh("journalctl -b --no-pager -o short -k | grep -E 'PM: suspend (entry|exit)' | tail -2") + sonne(), "suspend exit", "arc sonne")
+vm.touches("spc"); time.sleep(2); exige("et on l'arrete", sonne(), "SILENCE")
 vm.fin()
 if rates:
     sys.exit("RATE : " + ", ".join(rates))

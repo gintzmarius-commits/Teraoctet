@@ -40,7 +40,7 @@ impl Bureau {
                 continue;
             }
             vues.extend(f.arc);
-            if (f.agrandie || f.plein) && f.vol.is_none() {
+            if (f.agrandie || f.plein) && f.vol.is_none() && !f.android {
                 couverts.push(z);
             }
         }

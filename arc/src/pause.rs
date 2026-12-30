@@ -120,7 +120,10 @@ fn attendue(ident: &str) -> Option<&'static str> {
     // Elle a demande au bureau, par le portail Inhibit, de ne pas etre interrompue.
     let gnome = "org.gnome.SessionManager";
     let demandes = bus(&[gnome, "/org/gnome/SessionManager", gnome, "GetInhibitors"]);
-    demandes.split('"').skip(1).step_by(2).any(|d| bus(&[gnome, d, "org.gnome.SessionManager.Inhibitor", "GetAppId"]).contains(&format!("\"{ident}\""))).then_some("a demandé à continuer")
+    let chez_gnome = demandes.split('"').skip(1).step_by(2).any(|d| bus(&[gnome, d, "org.gnome.SessionManager.Inhibitor", "GetAppId"]).contains(&format!("\"{ident}\"")));
+    // Notre bureau repond : s "org.exemple.Une org.exemple.Autre".
+    let ici = bus(&["org.freedesktop.impl.portal.desktop.teraoctet", "/org/freedesktop/portal/desktop", "org.teraoctet.Bureau", "Occupees"]);
+    (chez_gnome || ici.split(['"', ' ', '\n']).any(|a| a == ident)).then_some("a demandé à continuer")
 }
 
 /// Attend au plus ce nombre de secondes (toujours, si rien). Vrai : le bureau a ferme notre entree, l'appli doit tourner.

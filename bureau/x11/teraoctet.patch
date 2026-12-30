@@ -476,7 +476,18 @@ diff -ru a/src/server/decoration.rs b/src/server/decoration.rs
 diff -ru a/src/server/event.rs b/src/server/event.rs
 --- a/src/server/event.rs
 +++ b/src/server/event.rs
-@@ -400,6 +400,11 @@
+@@ -316,7 +316,9 @@
+             );
+ 
+             if let SurfaceRole::Toplevel(Some(toplevel)) = &*role {
+-                if let Some(d) = &toplevel.decoration.satellite {
++                // No height given: it keeps its own, which never included the title bar
++                let decoration = toplevel.decoration.satellite.as_ref();
++                if let Some(d) = decoration.filter(|_| pending.height > 0) {
+                     let surface_width = (width as f64 / scale_factor.0) as i32;
+                     if d.will_draw_decorations(surface_width) {
+                         height = height
+@@ -400,6 +402,11 @@
                              decorations.handle_fullscreen(toplevel.fullscreen);
                          }
                      }
@@ -488,7 +499,7 @@ diff -ru a/src/server/event.rs b/src/server/event.rs
                  };
  
                  role.xdg_mut().unwrap().pending = Some(PendingSurfaceState {
-@@ -629,6 +634,8 @@
+@@ -629,6 +636,8 @@
                              .world
                              .insert_one(target, CurrentSurface::Decoration(parent))
                              .unwrap();

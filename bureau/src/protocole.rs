@@ -3,7 +3,7 @@ use std::{io::Write as _, os::fd::OwnedFd};
 
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::utils::on_commit_buffer_handler},
-    delegate_compositor, delegate_data_device, delegate_dmabuf, delegate_fractional_scale, delegate_output, delegate_seat, delegate_shm, delegate_viewporter, delegate_xdg_shell,
+    delegate_compositor, delegate_data_device, delegate_dmabuf, delegate_fractional_scale, delegate_output, delegate_seat, delegate_shm, delegate_viewporter, delegate_xdg_foreign, delegate_xdg_shell,
     desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKeyboardGrab, PopupKind, Window},
     input::{
         pointer::{CursorImageStatus, Focus, GrabStartData},
@@ -30,6 +30,7 @@ use smithay::{
         },
         shell::xdg::{PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState},
         shm::{ShmHandler, ShmState},
+        xdg_foreign::{XdgForeignHandler, XdgForeignState},
     },
 };
 
@@ -325,6 +326,13 @@ impl Bureau {
     }
 }
 
+/// « Ouvrir un fichier » vient d'un autre programme que l'appli : c'est par là qu'il apprend quelle fenêtre l'a demandé.
+impl XdgForeignHandler for Bureau {
+    fn xdg_foreign_state(&mut self) -> &mut XdgForeignState {
+        &mut self.xdg_foreign_state
+    }
+}
+
 delegate_compositor!(Bureau);
 delegate_shm!(Bureau);
 delegate_dmabuf!(Bureau);
@@ -334,3 +342,4 @@ delegate_seat!(Bureau);
 delegate_data_device!(Bureau);
 delegate_output!(Bureau);
 delegate_xdg_shell!(Bureau);
+delegate_xdg_foreign!(Bureau);

@@ -30,7 +30,8 @@ pub fn relit(nom: &str) -> String {
 /// A appeler en premier. Faux : l'appli est deja ouverte, celle-ci doit s'arreter la.
 pub fn commence() -> bool {
     if let Some(ident) = env::var("ARC").ok().filter(|i| !i.is_empty()) {
-        if let Err(e) = slint::set_xdg_app_id(ident) {
+        // Sans l'affichage choisi d'abord, le nom est refuse : le bureau montrerait une icone vide.
+        if let Err(e) = slint::BackendSelector::new().select().and_then(|_| slint::set_xdg_app_id(ident)) {
             eprintln!("nom de l'appli : {e}");
         }
     }

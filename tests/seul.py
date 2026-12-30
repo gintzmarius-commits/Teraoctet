@@ -116,6 +116,9 @@ vm.clic(1675, 139); time.sleep(1)
 exige("son bouton repond a l'appli", vm.sh("cat /tmp/ecoute") + banniere("n2-repondu"), "ActionInvoked"); exige("puis elle s'en va", banniere("n2-repondu"), "banniere False")
 exige("elle rend un numero", dit("Sauvegarde finie", "Tout est à jour"), "uint32"); time.sleep(1); exige("deuxieme banniere", banniere("n3-courte"), "banniere True")
 vm.souris(1200, 700); time.sleep(6); exige("elle part toute seule", banniere("n3-partie"), "banniere False")
+# Memoire pleine : le PC ferme une appli, et le dit. Le message d'earlyoom est imite.
+vm.sh("runuser -u nobody -- dbus-send --system / net.nuetzlich.SystemNotifications.Notify string:earlyoom 'string:Low memory! Killing process 4242 gnome-text-edit'"); time.sleep(1.5)
+exige("memoire pleine : on dit quelle appli est fermee", banniere("n3-memoire"), "banniere True"); vm.souris(1200, 700); time.sleep(7)
 dit("Un titre vraiment très long pour voir comment il se coupe au bord", "Et un texte <b>sans fin</b> " + "qui continue encore " * 20, appli="inconnue"); time.sleep(1); vm.capture("n4-longue")
 vm.souris(1600, 90); time.sleep(.3); bouton(True)
 for x in range(1600, 1760, 16):
@@ -134,7 +137,7 @@ exige("repos, apres les reglages rapides", vm.sh(REPOS, 60), "CPU-REPOS")
 vm.sh("umount /sys/class/power_supply /sys/class/backlight; modprobe -r mac80211_hwsim");
 
 # Une appli X11 : son serveur demarre avec elle, elle a nos boutons, et on l'etire par le bord.
-X11 = "apt-get update -qq; apt-get install -y -qq --no-install-recommends x11-apps 2>&1 | tail -1"
+X11 = "apt-get update -qq; apt-get install -y -qq --no-install-recommends x11-apps x11-utils 2>&1 | tail -1"
 
 
 def feu(nom):
@@ -148,6 +151,10 @@ vm.sh(X11, 200); note("X11, sans appli", vm.sh(SERVEUR))
 vm.sh("pkill -f parametres.py"); time.sleep(2); vm.lancer("xcalc -geometry 420x520"); time.sleep(8); rouge_ = feu("x0-calc"); exige("une appli X11 a nos boutons", f"rouge {rouge_}" + vm.sh(SERVEUR), "rouge (")
 if rouge_:
     x, y = rouge_[0] + 3, rouge_[1] + 5
+    # Elle perd la main et la reprend : elle ne doit pas retrecir de la hauteur de sa barre a chaque fois.
+    for _ in range(2):
+        vm.clic(100, 700); time.sleep(.6); vm.clic(x + 200, y); time.sleep(.6)
+    exige("elle garde sa taille", vm.user("sh -c 'for d in 0 1 2; do DISPLAY=:$d timeout 3 xwininfo -root -tree; done 2>/dev/null' | grep -i calc"), "420x520")
     vm.souris(x + 397, y + 200); time.sleep(.5); vm.capture("x1-bord"); bouton(True)
     for d in range(0, 201, 10):
         vm.souris(x + 397 + d, y + 200); time.sleep(.02)
@@ -607,7 +614,10 @@ def ferme_session(nom, ouvre):
     return f"partie {avant != '0' and numero() != avant}"
 
 
+# Une appli que tu veux au demarrage s'ouvre avec la session. Rien d'autre ne vient avec elle : ni l'index de GNOME, ni ses reglages.
+vm.sh("d=/home/user/.config/autostart; mkdir -p $d; printf '[Desktop Entry]\\nType=Application\\nName=Essai\\nExec=touch /tmp/tout-seul\\n' > $d/essai.desktop; chown -R user: $d")
 exige("fermer la session", ferme_session("b6", lambda: vm.clic(26, 17)), "partie True"); time.sleep(20); reconnecte(); vivant("session refermee puis rouverte")
+exige("une appli au demarrage", vm.sh("[ -e /tmp/tout-seul ] && echo OUVER''TE"), "OUVERTE"); exige("rien de trop avec elle", vm.sh("pgrep -u user -af 'localsearch|libexec/gsd-' || echo RIEN DE TR''OP; ps -u user -o rss,args --sort=-rss | head -30 | cut -c1-110") + vm.user("systemctl --user --no-pager --plain list-units --all 'app-*autostart*'"), "RIEN DE TROP")
 # Parametres > A propos > Ancien bureau : le bouton est a la place de « Nouveau bureau ».
 vm.lancer("teraoctet-parametres infos"); time.sleep(6); vm.touches("meta_l", "up"); time.sleep(3); vm.capture("b7-propos"); vm.clic(*bleus[-1]); time.sleep(2); vm.capture("b7-demande"); vm.touches("ret"); time.sleep(15)
 if "OUI" not in vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo O''UI"):

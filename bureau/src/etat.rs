@@ -37,6 +37,7 @@ use smithay::{
         socket::ListeningSocketSource,
         tablet_manager::TabletManagerState,
         viewporter::ViewporterState,
+        xdg_foreign::XdgForeignState,
     },
 };
 
@@ -145,13 +146,15 @@ pub struct Fen {
     /// Le numéro de son processus, si c'est une appli .arc (pause.rs).
     pub arc: Option<i32>,
     pub arc_nom: Option<String>,
+    /// Une appli Android (memoire.rs).
+    pub android: bool,
     /// L'agrandissement pour lequel elle dessine.
     pub finesse: f64,
 }
 
 impl Fen {
     pub fn new(window: Window) -> Self {
-        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, cote: None, trop: None, arc: None, arc_nom: None, finesse: 0.0 }
+        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, cote: None, trop: None, arc: None, arc_nom: None, android: false, finesse: 0.0 }
     }
 
     /// L'écran, ou sa moitié : ce n'est pas l'appli qui choisit sa taille.
@@ -185,6 +188,9 @@ pub struct Bureau {
     pub boucle: LoopHandle<'static, Bureau>,
     pub compositor_state: CompositorState,
     pub xdg_shell_state: XdgShellState,
+    pub xdg_foreign_state: XdgForeignState,
+    /// Celle qui a le clavier.
+    pub main: Option<Window>,
     pub shm_state: ShmState,
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Bureau>,
@@ -308,6 +314,8 @@ impl Bureau {
             boucle: boucle.handle(),
             compositor_state: CompositorState::new::<Self>(&dh),
             xdg_shell_state: XdgShellState::new::<Self>(&dh),
+            xdg_foreign_state: XdgForeignState::new::<Self>(&dh),
+            main: None,
             shm_state: ShmState::new::<Self>(&dh, vec![wl_shm::Format::Xbgr8888]),
             output_manager_state: OutputManagerState::new_with_xdg_output::<Self>(&dh),
             data_device_state: DataDeviceState::new::<Self>(&dh),
@@ -420,9 +428,21 @@ impl Bureau {
         self.fens.iter().position(|f| &f.window == w)
     }
 
-    /// Celle du dessus, parmi celles qu'on voit.
+    /// Celle qui a le clavier, ou celle du dessus, parmi celles qu'on voit.
     pub fn dessus(&self) -> Option<usize> {
-        self.visibles().next()
+        let main = self.main.as_ref().and_then(|w| self.de(w));
+        self.visibles().find(|&i| Some(i) == main).or_else(|| self.visibles().next())
+    }
+
+    /// Une boîte de dialogue reste devant la fenêtre qui l'a ouverte.
+    pub fn range_filles(&mut self) {
+        for w in self.space.elements().cloned().collect::<Vec<_>>() {
+            let Some(mere) = w.toplevel().and_then(|t| t.parent()).and_then(|s| self.position(&s)).map(|i| self.fens[i].window.clone()) else { continue };
+            let place = |f: &Window| self.space.elements().position(|x| x == f);
+            if place(&mere) > place(&w) {
+                self.space.raise_element(&w, false);
+            }
+        }
     }
 
     /// Celles qu'on voit, de haut en bas.
@@ -469,6 +489,7 @@ impl Bureau {
         if let Some(w) = &window {
             self.space.raise_element(w, true);
         }
+        self.main = window.clone();
         for f in &self.fens {
             f.window.set_activated(Some(&f.window) == window.as_ref());
             if let Some(t) = f.window.toplevel().filter(|t| t.is_initial_configure_sent()) {
@@ -555,13 +576,20 @@ impl Bureau {
             None => Some(self.dock.pour(&id)),
         };
         (self.fens[i].icone, self.fens[i].etat) = (icone, Etat::Posee);
+        // Le point compte : « Waydroid » tout court est une fenêtre d'essai, qu'Android ouvre et referme en démarrant.
+        self.fens[i].android = id.to_lowercase().starts_with("waydroid.");
         self.range_dock();
         self.recents_ferme(None);
         let but = self.etendue(i, self.zone_de(i)).map_or_else(|| self.but(i), |b| b.to_f64());
         self.pose(i, but.to_i32_round());
         self.fens[i].vol = Some(Vol::new(self.nid(i), 0.0));
         self.fens[i].vol.as_mut().unwrap().va(but, 1.0, OUVRE);
-        self.donne_la_main(Some(i));
+        // Sa boîte de dialogue a pu arriver avant elle : c'est là qu'on écrit.
+        let fille = self.fens.iter().position(|f| f.etat == Etat::Posee && f.window.toplevel().and_then(|t| t.parent()).as_ref() == Some(s));
+        if let Some(j) = fille {
+            self.fens[j].icone = icone;
+        }
+        self.donne_la_main(fille.or(Some(i)));
     }
 
     pub fn reduit(&mut self, i: usize) {
@@ -682,6 +710,9 @@ impl Bureau {
         let f = self.fens.remove(i);
         self.space.unmap_elem(&f.window);
         self.recents_perd(&f.window);
+        if f.android {
+            self.android_ferme();
+        }
         let suivante = self.dessus();
         self.donne_la_main(suivante);
     }
@@ -841,7 +872,7 @@ impl Bureau {
             self.fens[i].vol = None;
         }
         let dessus = self.dessus();
-        let plein = self.dessus_du_premier().is_some_and(|i| self.fens[i].remplit());
+        let plein = self.dessus_du_premier().is_some_and(|i| self.couvre(i));
         let accueille = self.fens.iter().any(|f| f.vol.as_ref().is_some_and(Vol::rentre));
         self.dock.reste = if accueille { 0.45 } else { self.dock.reste - dt };
         bouge |= plein && self.dock.reste > 0.0;
@@ -857,7 +888,7 @@ impl Bureau {
         let en_vol = |k: usize| siennes(k).any(|f| f.vol.as_ref().is_some_and(|v| v.t.v < 0.98 && (v.rentre() || v.t.v < 0.6))) || recents.sort_de(k);
         bouge |= self.dock.avance(dt, active, |k| siennes(k).next().is_some(), en_vol);
         self.pauses();
-        let agrandie = !self.recents.ouvert() && self.dessus_du_premier().is_some_and(|i| self.fens[i].agrandie && !self.fens[i].plein);
+        let agrandie = !self.recents.ouvert() && self.dessus_du_premier().is_some_and(|i| self.fens[i].agrandie && !self.fens[i].plein && self.couvre(i));
         bouge |= self.barre_avance(dt, active, agrandie) | self.menus_avance(dt) | self.photo_avance(dt) | self.recents_avance(dt);
         self.voix_avance();
         bouge | self.tiroir_avance(dt) | self.rapides.avance(dt) | self.verrou_avance(dt) | self.repos_avance(dt) | self.admin_avance(dt)

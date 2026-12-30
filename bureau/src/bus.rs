@@ -57,11 +57,16 @@ extern "C" {
     pub fn sd_bus_flush(bus: *mut c_void) -> c_int;
     pub fn sd_bus_request_name(bus: *mut c_void, nom: Texte, options: u64) -> c_int;
     pub fn sd_bus_add_object(bus: *mut c_void, slot: *mut *mut c_void, chemin: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
+    pub fn sd_bus_add_fallback(bus: *mut c_void, slot: *mut *mut c_void, debut: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
     pub fn sd_bus_emit_signal_to(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, types: Texte, ...) -> c_int;
     pub fn sd_bus_emit_signal(bus: *mut c_void, chemin: Texte, interface: Texte, nom: Texte, types: Texte, ...) -> c_int;
     pub fn sd_bus_reply_method_return(m: *mut c_void, types: Texte, ...) -> c_int;
     pub fn sd_bus_message_new_method_return(m: *mut c_void, reponse: *mut *mut c_void) -> c_int;
     pub fn sd_bus_message_append(m: *mut c_void, types: Texte, ...) -> c_int;
+    pub fn sd_bus_message_copy(m: *mut c_void, de: *mut c_void, tout: c_int) -> c_int;
+    pub fn sd_bus_message_get_error(m: *mut c_void) -> *const c_void;
+    pub fn sd_bus_reply_method_error(m: *mut c_void, erreur: *const c_void) -> c_int;
+    pub fn sd_bus_message_set_auto_start(m: *mut c_void, oui: c_int) -> c_int;
     pub fn sd_bus_message_open_container(m: *mut c_void, genre: c_char, contenu: Texte) -> c_int;
     pub fn sd_bus_message_close_container(m: *mut c_void) -> c_int;
     pub fn sd_bus_send(bus: *mut c_void, m: *mut c_void, numero: *mut u64) -> c_int;
@@ -128,12 +133,30 @@ pub enum Demande {
     MenuSignet(u32, Vec<Entree>),
 }
 
+/// Une appli garde le PC éveillé.
+struct Tenu {
+    /// Ce qu'on lui a rendu, ou le chemin que le portail lui a donné, et son identifiant.
+    numero: u32,
+    chemin: String,
+    appli: String,
+    /// L'écran aussi reste allumé.
+    ecran: bool,
+    /// Vide dès que l'appli, ou le portail, s'en va.
+    suivi: *mut c_void,
+}
+
+impl Tenu {
+    /// SAFETY : le bus de ce suivi est encore ouvert.
+    unsafe fn la(&self) -> bool {
+        sd_bus_track_count(self.suivi) > 0
+    }
+}
+
 #[derive(Default)]
 struct Boite {
     dernier: u32,
     demandes: Vec<Demande>,
-    /// Qui garde l'écran allumé : le numéro rendu, et un « suivi », vide dès que l'appli s'en va.
-    tenus: Vec<(u32, *mut c_void)>,
+    tenus: Vec<Tenu>,
     /// Les écrans, tels que Paramètres les voit. Le numéro change avec eux.
     serie: u32,
     dalles: Vec<Dalle>,
@@ -257,23 +280,10 @@ unsafe extern "C" fn ecran(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -
     let boite = &mut *boite.cast::<Boite>();
     let est = |nom: &CStr| sd_bus_message_is_method_call(m, ECRAN.as_ptr(), nom.as_ptr()) > 0;
     if est(c"Inhibit") {
-        boite.rends(|_, suivi| sd_bus_track_count(suivi) == 0);
-        if boite.tenus.len() >= 100 {
-            return -libc::ENOBUFS;
-        }
-        let mut suivi = null_mut();
-        let r = sd_bus_track_new(sd_bus_message_get_bus(m), &mut suivi, None, null_mut());
-        if r < 0 {
-            return r;
-        }
-        let r = sd_bus_track_add_sender(suivi, m);
-        if r < 0 {
-            sd_bus_track_unref(suivi);
-            return r;
-        }
-        boite.dernier = boite.dernier.wrapping_add(1).max(1);
-        boite.tenus.push((boite.dernier, suivi));
-        return sd_bus_reply_method_return(m, c"u".as_ptr(), boite.dernier);
+        return match boite.tiens(m, String::new(), String::new(), true) {
+            Ok(n) => sd_bus_reply_method_return(m, c"u".as_ptr(), n),
+            Err(e) => e,
+        };
     }
     if est(c"UnInhibit") {
         let mut id = 0u32;
@@ -281,7 +291,7 @@ unsafe extern "C" fn ecran(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -
         if r < 0 {
             return r;
         }
-        boite.rends(|n, _| n == id);
+        boite.rends(|t| t.chemin.is_empty() && t.numero == id);
     } else if est(c"Lock") {
         boite.demandes.push(Demande::Verrouille);
     } else if est(c"SimulateUserActivity") {
@@ -355,6 +365,37 @@ const PORTAIL: &CStr = c"org.freedesktop.impl.portal.desktop.teraoctet";
 
 /// Une appli demande une capture (org.freedesktop.impl.portal.Screenshot). On se dit en version 1 : le portail ne pose pas de
 /// question, c'est notre écran de choix qui la pose. Réponse : 0 et l'image, 1 si on y renonce, 2 si on ne peut pas.
+/// « Ouvrir un fichier » : c'est la fenêtre de Fichiers. Le portail la chargerait dès la première appli ouverte ; en passant par ici,
+/// elle n'est lancée que si on s'en sert.
+const FICHIERS: &CStr = c"org.gnome.Nautilus";
+const CHOISIT: &CStr = c"org.freedesktop.impl.portal.FileChooser";
+
+/// SAFETY : `m` est une demande qu'on vient de recevoir, pas encore lue.
+unsafe fn demande_a_fichiers(m: *mut c_void, nom: &CStr) -> Result<(), c_int> {
+    let (bus, mut n) = (sd_bus_message_get_bus(m), null_mut());
+    bien(sd_bus_message_new_method_call(bus, &mut n, FICHIERS.as_ptr(), sd_bus_message_get_path(m), CHOISIT.as_ptr(), nom.as_ptr()))?;
+    // Aucune limite de temps : on peut chercher son fichier une heure.
+    let r = bien(sd_bus_message_copy(n, m, 1)).and_then(|_| bien(sd_bus_call_async(bus, null_mut(), n, fichiers_repond, m, u64::MAX)));
+    sd_bus_message_unref(n);
+    r?;
+    sd_bus_message_ref(m);
+    Ok(())
+}
+
+unsafe extern "C" fn fichiers_repond(r: *mut c_void, m: *mut c_void, _: *mut c_void) -> c_int {
+    if sd_bus_message_is_method_error(r, null()) > 0 {
+        sd_bus_reply_method_error(m, sd_bus_message_get_error(r));
+    } else {
+        let mut n = null_mut();
+        if sd_bus_message_new_method_return(m, &mut n) >= 0 && sd_bus_message_copy(n, r, 1) >= 0 {
+            sd_bus_send(null_mut(), n, null_mut());
+        }
+        sd_bus_message_unref(n);
+    }
+    sd_bus_message_unref(m);
+    0
+}
+
 unsafe extern "C" fn portail(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
     let boite = &mut *boite.cast::<Boite>();
     let est = |interface: &CStr, nom: &CStr| sd_bus_message_is_method_call(m, interface.as_ptr(), nom.as_ptr()) > 0;
@@ -366,6 +407,50 @@ unsafe extern "C" fn portail(m: *mut c_void, boite: *mut c_void, _: *mut c_void)
     }
     if est(CAPTURE, c"Screenshot") || est(CAPTURE, c"PickColor") {
         return sd_bus_reply_method_return(m, c"ua{sv}".as_ptr(), 2u32, 0 as c_int);
+    }
+    // Une appli travaille (org.freedesktop.impl.portal.Inhibit). Le portail ferme la demande quand elle a fini, ou quand elle s'en va.
+    const TIENT: &CStr = c"org.freedesktop.impl.portal.Inhibit";
+    if est(TIENT, c"Inhibit") {
+        let (mut chemin, mut appli, mut fenetre, mut quoi): (Texte, Texte, Texte, u32) = (null(), null(), null(), 0);
+        let r = sd_bus_message_read(m, c"ossu".as_ptr(), &mut chemin as *mut Texte, &mut appli as *mut Texte, &mut fenetre as *mut Texte, &mut quoi as *mut u32);
+        if r < 0 {
+            return r;
+        }
+        // 4 : pas de veille ; 8 : pas d'écran noir. Changer de compte ou fermer la session (1 et 2), c'est à toi d'en décider.
+        if quoi & 12 != 0 {
+            if let Err(e) = boite.tiens(m, mots(chemin, 400), identifiant(mots(appli, 200)), quoi & 8 != 0) {
+                return e;
+            }
+        }
+        return sd_bus_reply_method_return(m, null());
+    }
+    if est(TIENT, c"CreateMonitor") {
+        return sd_bus_reply_method_return(m, c"u".as_ptr(), 2u32);
+    }
+    if est(c"org.freedesktop.impl.portal.Request", c"Close") {
+        let chemin = mots(sd_bus_message_get_path(m), 400);
+        if boite.tenus.iter().any(|t| t.chemin == chemin) {
+            boite.rends(|t| t.chemin == chemin);
+        } else {
+            // La fenêtre de Fichiers, si elle est encore là.
+            let mut n = null_mut();
+            if sd_bus_message_new_method_call(sd_bus_message_get_bus(m), &mut n, FICHIERS.as_ptr(), sd_bus_message_get_path(m), c"org.freedesktop.impl.portal.Request".as_ptr(), c"Close".as_ptr()) >= 0 {
+                sd_bus_message_set_auto_start(n, 0);
+                sd_bus_send(null_mut(), n, null_mut());
+            }
+            sd_bus_message_unref(n);
+        }
+        return sd_bus_reply_method_return(m, null());
+    }
+    for nom in [c"OpenFile", c"SaveFile", c"SaveFiles"] {
+        if est(CHOISIT, nom) {
+            return demande_a_fichiers(m, nom).map_or_else(|e| e, |()| 1);
+        }
+    }
+    // Pour « arc pause » : les applis qui ont demandé à continuer.
+    if est(c"org.teraoctet.Bureau", c"Occupees") {
+        let noms: Vec<_> = boite.tenus.iter().filter(|t| t.la()).map(|t| t.appli.as_str()).collect();
+        return sd_bus_reply_method_return(m, c"s".as_ptr(), CString::new(noms.join(" ")).unwrap_or_default().as_ptr());
     }
     if est(PROPRIETES, c"GetAll") {
         return sd_bus_reply_method_return(m, c"a{sv}".as_ptr(), 1 as c_int, c"version".as_ptr(), c"u".as_ptr(), 1u32);
@@ -471,12 +556,29 @@ unsafe fn lis_les_ecrans(m: *mut c_void, b: &Boite) -> Result<(Vec<Place>, u32),
 }
 
 impl Boite {
+    /// Garde le PC éveillé tant que l'expéditeur de `m` est là. Rend le numéro de la demande.
+    unsafe fn tiens(&mut self, m: *mut c_void, chemin: String, appli: String, ecran: bool) -> Result<u32, c_int> {
+        self.rends(|t| !t.la());
+        if self.tenus.len() >= 100 {
+            return Err(-libc::ENOBUFS);
+        }
+        let mut suivi = null_mut();
+        bien(sd_bus_track_new(sd_bus_message_get_bus(m), &mut suivi, None, null_mut()))?;
+        if let Err(e) = bien(sd_bus_track_add_sender(suivi, m)) {
+            sd_bus_track_unref(suivi);
+            return Err(e);
+        }
+        self.dernier = self.dernier.wrapping_add(1).max(1);
+        self.tenus.push(Tenu { numero: self.dernier, chemin, appli, ecran, suivi });
+        Ok(self.dernier)
+    }
+
     /// SAFETY : le bus de ces suivis est encore ouvert.
-    unsafe fn rends(&mut self, lesquels: impl Fn(u32, *mut c_void) -> bool) {
-        self.tenus.retain(|(n, suivi)| {
-            let part = lesquels(*n, *suivi);
+    unsafe fn rends(&mut self, lesquels: impl Fn(&Tenu) -> bool) {
+        self.tenus.retain(|t| {
+            let part = lesquels(t);
             if part {
-                sd_bus_track_unref(*suivi);
+                sd_bus_track_unref(t.suivi);
             }
             !part
         });
@@ -507,6 +609,8 @@ pub enum Nouvelle {
     /// Une clé USB ou un disque : son chemin chez udisks, et si on vient de le brancher. Puis le dossier où il est ouvert (disques.rs).
     Disque(CString, bool),
     Monte(String),
+    /// earlyoom a dû fermer un programme (memoire.rs).
+    Memoire(String),
 }
 
 /// polkit attend de savoir si c'est bien quelqu'un qui en a le droit.
@@ -542,6 +646,8 @@ const SEANCE: &CStr = c"org.freedesktop.login1.Session";
 const CAPTEUR: &CStr = c"net.hadess.SensorProxy";
 const CHEMIN_CAPTEUR: &CStr = c"/net/hadess/SensorProxy";
 pub const PROPRIETES: &CStr = c"org.freedesktop.DBus.Properties";
+/// earlyoom, quand la mémoire est pleine.
+const FAIM: &CStr = c"net.nuetzlich.SystemNotifications";
 
 pub struct Systeme {
     bus: *mut c_void,
@@ -566,6 +672,11 @@ unsafe extern "C" fn nouvelle(m: *mut c_void, boite: *mut c_void, _: *mut c_void
         boite.push(Nouvelle::Deverrouille);
     } else if est(PROPRIETES, c"PropertiesChanged") {
         boite.push(Nouvelle::Penche(String::new()));
+    } else if est(FAIM, c"Notify") {
+        let (mut titre, mut corps): (Texte, Texte) = (null(), null());
+        if sd_bus_message_read(m, c"ss".as_ptr(), &mut titre as *mut Texte, &mut corps as *mut Texte) > 0 {
+            boite.push(Nouvelle::Memoire(mots(corps, 80)));
+        }
     }
     0
 }
@@ -760,6 +871,7 @@ impl Systeme {
             for (de, chemin, interface, nom) in annonces {
                 ok(sd_bus_match_signal(s.bus, null_mut(), de.as_ptr(), chemin.as_ptr(), interface.as_ptr(), nom.as_ptr(), nouvelle, s.boite.cast()))?;
             }
+            ok(sd_bus_match_signal(s.bus, null_mut(), null(), c"/".as_ptr(), FAIM.as_ptr(), c"Notify".as_ptr(), nouvelle, s.boite.cast()))?;
             s.retiens();
             s._bouton = s.inhibe(c"handle-power-key", c"Le bouton suit Paramètres", c"block");
             ok(sd_bus_add_object(s.bus, null_mut(), CHEMIN_AGENT.as_ptr(), admin, s.boite.cast()))?;
@@ -887,7 +999,7 @@ impl Bus {
             }
             ok(sd_bus_request_name(b.bus, NOM.as_ptr(), 1))?; // SD_BUS_NAME_REPLACE_EXISTING
             ok(sd_bus_add_object(b.bus, null_mut(), CHEMIN_AFFICHAGE.as_ptr(), affichage, b.boite.cast()))?;
-            ok(sd_bus_add_object(b.bus, null_mut(), c"/org/freedesktop/portal/desktop".as_ptr(), portail, b.boite.cast()))?;
+            ok(sd_bus_add_fallback(b.bus, null_mut(), c"/org/freedesktop/portal/desktop".as_ptr(), portail, b.boite.cast()))?;
             // Dans une fenêtre d'un autre bureau, c'est lui qui s'en occupe.
             for nom in [ECRAN, AFFICHAGE, PORTAIL] {
                 if let Err(e) = ok(sd_bus_request_name(b.bus, nom.as_ptr(), 1)) {
@@ -931,7 +1043,13 @@ impl Bus {
     /// Une appli garde l'écran allumé.
     pub fn retenu(&self) -> bool {
         // SAFETY : les suivis vivent autant que « boite ».
-        unsafe { (*self.boite).tenus.iter().any(|(_, suivi)| sd_bus_track_count(*suivi) > 0) }
+        unsafe { (*self.boite).tenus.iter().any(|t| t.ecran && t.la()) }
+    }
+
+    /// Une appli travaille : l'écran peut s'éteindre, mais pas le PC.
+    pub fn occupe(&self) -> bool {
+        // SAFETY : les suivis vivent autant que « boite ».
+        unsafe { (*self.boite).tenus.iter().any(|t| t.la()) }
     }
 
     /// La capture demandée par une appli. `None` : on y a renoncé.
@@ -969,7 +1087,7 @@ impl Drop for Bus {
     fn drop(&mut self) {
         // SAFETY : le bus part en premier, plus personne ne lira « boite ».
         unsafe {
-            (*self.boite).rends(|_, _| true);
+            (*self.boite).rends(|_| true);
             self.signets.vide();
             self.lecteur.vide();
             if let Some(m) = (*self.boite).capture.take() {

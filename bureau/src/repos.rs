@@ -166,7 +166,7 @@ impl Bureau {
         if du(verrou) && self.repos.eteint && !self.verrouille() {
             self.ferme_a_cle(true);
         }
-        if du(veille) {
+        if du(veille) && !self.rapides.notifs.bus.as_ref().is_some_and(Bus::occupe) {
             self.ordonne(Choix::Veille);
         }
         let prochain = [ecran, verrou, veille].into_iter().filter(|q| *q > depuis).map(|q| q - depuis).min();

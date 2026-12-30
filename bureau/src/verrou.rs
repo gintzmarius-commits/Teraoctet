@@ -423,6 +423,7 @@ impl Bureau {
                     s.monte(&chemin, neuf);
                 }
             }
+            Nouvelle::Memoire(mots) => self.memoire_pleine(&mots),
             Nouvelle::Monte(ou) => self.disque_dit(&ou, "Prête à être utilisée.", &[("ouvre", "Ouvrir"), ("retire", "Retirer")]),
         }
         self.sale = true;

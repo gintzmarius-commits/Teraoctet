@@ -9,6 +9,7 @@ GREFFE = "greffe" in sys.argv
 vm = VM("boutique", disque="/tmp/b.qcow2", options=greffe() if GREFFE else ())
 vm.pret(); time.sleep(15)
 journal, rate = [], []
+DY = -50 if vm.neuf else 0  # notre bureau pose les fenetres un peu plus haut
 
 
 def note(titre, texte):
@@ -27,7 +28,7 @@ exige("service de temps", vm.sh("systemctl is-active systemd-timesyncd; timedate
 
 # 1. Une horloge en retard, sans serveur de temps : la Boutique dit pourquoi, puis le PC se corrige des qu'il se reconnecte.
 vm.sh("systemctl mask --runtime --now teraoctet-heure.service; systemctl stop systemd-timesyncd; date -s '2026-01-05 10:00'")
-vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(6); vm.clic(752, 443); time.sleep(9); vm.capture("a-horloge-fausse")
+vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(6); vm.clic(752, 443 + DY); time.sleep(9); vm.capture("a-horloge-fausse")
 vm.touches("alt", "f4")
 vm.sh("systemctl unmask --runtime teraoctet-heure.service; nmcli networking off; sleep 2; nmcli networking on; sleep 45", 90)
 exige("horloge corrigee", vm.sh("date; journalctl -b --no-pager -o cat -u teraoctet-heure | tail -5; date +%Y-%m | grep -qv 2026-01 && echo BONNE''-HEURE"), "BONNE-HEURE")
@@ -58,7 +59,7 @@ for i in range(3):
         vm.qmp("input-send-event", events=[{"type": "btn", "data": {"down": b, "button": "wheel-down"}} for b in (True, False)]); time.sleep(.1)
     time.sleep(2); vm.capture(f"b-decouvrir-{i}")
 vm.lancer("teraoctet-boutique rayons"); time.sleep(4); vm.capture("c-categories")
-vm.clic(660, 370); time.sleep(4); vm.capture("c-jeux")
+vm.clic(660, 370 + DY); time.sleep(4); vm.capture("c-jeux")
 for _ in range(60):
     vm.qmp("input-send-event", events=[{"type": "btn", "data": {"down": b, "button": "wheel-down"}} for b in (True, False)]); time.sleep(.05)
 time.sleep(3); vm.capture("c-jeux-plus-bas")
@@ -68,10 +69,10 @@ time.sleep(3); vm.capture("c-recherche")
 vm.lancer("teraoctet-boutique 'flatpak+https://dl.flathub.org/repo/appstream/org.videolan.VLC.flatpakref'"); time.sleep(4); vm.capture("c-lien-du-site")
 
 # 3. Flathub injoignable : un message clair.
-vm.sh("cp /etc/hosts /tmp/h; echo 127.0.0.1 dl.flathub.org >> /etc/hosts"); vm.clic(752, 443); time.sleep(8); vm.capture("d-flathub-coupe"); vm.sh("cat /tmp/h > /etc/hosts")
+vm.sh("cp /etc/hosts /tmp/h; echo 127.0.0.1 dl.flathub.org >> /etc/hosts"); vm.clic(752, 443 + DY); time.sleep(8); vm.capture("d-flathub-coupe"); vm.sh("cat /tmp/h > /etc/hosts")
 
 # 4. Spotify, au clic, jusqu'a sa fenetre. La Boutique fermee en route finit l'installation, puis s'arrete.
-vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(5); vm.clic(752, 443); time.sleep(8); vm.capture("e-en-cours")
+vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(5); vm.clic(752, 443 + DY); time.sleep(8); vm.capture("e-en-cours")
 vm.user("gapplication action org.teraoctet.Boutique ferme"); time.sleep(3); vm.capture("e-fermee-en-cours")
 for i in range(60):
     time.sleep(8)
@@ -81,15 +82,15 @@ time.sleep(8); exige("arret apres l'installation", vm.sh("pgrep -af applis/bouti
 vm.lancer("teraoctet-boutique appstream://com.spotify.Client"); time.sleep(6); vm.capture("e-installee")
 exige("spotify", vm.sh("flatpak info com.spotify.Client | head -12"), "app/com.spotify.Client")
 exige("cadre du bureau", vm.sh("cat /var/lib/flatpak/overrides/com.spotify.Client; ls /var/lib/flatpak/extension/*/*/*"), "sockets=x11;!wayland;")
-vm.clic(752, 443); time.sleep(25); vm.capture("e-spotify-ouvert")
+vm.clic(752, 443 + DY); time.sleep(25); vm.capture("e-spotify-ouvert")
 exige("spotify tourne", vm.user("flatpak ps --columns=application"), "com.spotify.Client\r\n")
 
 # 5. Steam propose le complement des manettes. Puis on ferme tout : au bout de quelques minutes, plus rien ne doit tourner.
 vm.user("flatpak kill com.spotify.Client"); time.sleep(3)
-vm.lancer("teraoctet-boutique appstream://com.valvesoftware.Steam"); time.sleep(5); vm.clic(752, 443); time.sleep(3); vm.capture("f-manettes")
+vm.lancer("teraoctet-boutique appstream://com.valvesoftware.Steam"); time.sleep(5); vm.clic(752, 443 + DY); time.sleep(3); vm.capture("f-manettes")
 vm.touches("esc"); time.sleep(5); vm.capture("f-manettes-echap")  # fermer la question n'installe rien
 exige("question fermee", vm.sh("ls -d /var/lib/flatpak/app/com.valvesoftware.Steam /var/lib/flatpak/repo/refs/remotes/flathub/app/com.valvesoftware.Steam 2>&1 | grep -c 'No such' | sed 's/^/ABSENTES /'"), "ABSENTES 2")
-vm.clic(752, 443); time.sleep(3); vm.touches("ret"); time.sleep(4); vm.capture("f-manettes-suite")
+vm.clic(752, 443 + DY); time.sleep(3); vm.touches("ret"); time.sleep(4); vm.capture("f-manettes-suite")
 for c in "live":  # mot de passe de la cle USB, s'il est demande
     vm.touches(c); time.sleep(.2)
 vm.touches("ret"); time.sleep(45); vm.capture("f-steam")

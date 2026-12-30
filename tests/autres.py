@@ -133,7 +133,7 @@ if sept:
         note("ce qui reste ouvert", vm.sh("pgrep -af 'wineserver|bwrap|notepad' | cut -c1-120; ls /run/user/1000/teraoctet-externe")); vm.touches("alt", "f4"); time.sleep(8); retire("exe:putty", "d-msi")
     # Un installeur fige : « Arreter » le ferme, avec tout ce qu'il a ouvert, et la Boutique continue.
     confie("putty.msi", "d-arret"); time.sleep(40); vm.capture("d-arret-3-installeur")
-    vm.clic(1300, 850); time.sleep(2); vm.clique((174, 201, 252)); time.sleep(2); vm.capture("d-arret-4-question"); vm.clique(ROUGE); time.sleep(15); vm.capture("d-arret-5-arrete")
+    vm.clic(1300, 800); time.sleep(2); vm.clique((174, 201, 252)); time.sleep(2); vm.capture("d-arret-4-question"); vm.clique(ROUGE); time.sleep(15); vm.capture("d-arret-5-arrete")
     exige("installeur arrete", vm.sh(f"pgrep -af 'wineserver|bwrap|msiexec' || echo RI''EN; ls {DISQUES}"), "RIEN", sans=("putty",))
     confie("putty.exe", "d-putty"); time.sleep(35); vm.capture("d-putty-3-ouvert-directement"); vm.touches("alt", "f4"); time.sleep(12); vm.capture("d-putty-4-rien-ajoute")
     vm.clique(BLEU); attend("d-putty gardee", f"test -s {NOTES}/putty*.json", 2); time.sleep(3); vm.capture("d-putty-5-gardee")

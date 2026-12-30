@@ -58,8 +58,10 @@ vm.touches("ret"); time.sleep(3); vm.capture("52-mot-de-passe")
 ecrire("tresordunord"); vm.touches("ret")
 time.sleep(30); vm.capture("53-bureau-installe")
 # Le bureau ouvert est le notre, sans rien choisir, et les alarmes y sont pretes.
-etat = vm.sh("pgrep -u teo -x teraoctet-burea >/dev/null && echo NOTRE''-BUREAU; pgrep -u teo -x gnome-shell; systemctl --user -M teo@ is-active teraoctet-reveils.path; systemctl --failed --no-pager")
+etat = vm.sh("pgrep -u teo -x teraoctet-burea >/dev/null && echo NOTRE''-BUREAU; pgrep -u teo -x gnome-shell; systemctl --user -M teo@ is-active teraoctet-reveils.path; systemctl --failed --no-pager; ls /home/teo")
 print("INSTALLE", etat, flush=True); (SORTIE / "journal.txt").write_text(verif + etat)
 vm.fin()
 if "NOTRE-BUREAU" not in etat or "\nactive" not in etat:
     sys.exit("Le PC installe n'ouvre pas le bureau de Teraoctet")
+if not all(d in etat for d in ("Documents", "Images", "Musique")):
+    sys.exit("Tes dossiers n'ont pas ete crees")
