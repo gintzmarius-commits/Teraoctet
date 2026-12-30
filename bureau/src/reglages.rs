@@ -40,6 +40,7 @@ const BARRE: f64 = 44.0;
 /// L'icône d'un curseur, et l'espace qui la suit.
 const SIGNE: f64 = 32.0;
 pub const BLEU: u32 = 0x1b66f5;
+const TOURNE: &str = "org.gnome.settings-daemon.peripherals.touchscreen";
 /// En dessous, l'écran serait noir.
 const LUEUR: f64 = 0.05;
 
@@ -50,6 +51,8 @@ const BLUETOOTH: &str = "M7 8l10 8-5 4V4l5 4L7 16";
 const REGLAGES: &str = "M4 7.500h9M17.500 7.500H20M4 16.500h2.500M11 16.500h9M15.250 5.250a2.250 2.250 0 1 0 0 4.500 2.250 2.250 0 0 0 0-4.500zM8.750 14.250a2.250 2.250 0 1 0 0 4.500 2.250 2.250 0 0 0 0-4.500z";
 const SILENCE: &str = "M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4M4 4l16 16";
 const CADENAS: &str = "M6.500 11h11a1.500 1.500 0 0 1 1.500 1.500v6a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 18.500v-6A1.500 1.500 0 0 1 6.500 11zM8 11V8a4 4 0 0 1 8 0v3";
+const LUNE: &str = "M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z";
+const ROTATION: &str = "M5 9.500A7.500 7.500 0 0 1 18.500 8M19 4v4.500h-4.500M19 14.500A7.500 7.500 0 0 1 5.500 16M5 20v-4.500h4.500";
 const SOLEIL: &str = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1 1M17.400 17.400l1 1M18.400 5.600l-1 1M6.600 17.400l-1 1";
 const SON: &str = "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11";
 const MUET: &str = "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5";
@@ -58,6 +61,34 @@ const MUET: &str = "M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 
 pub enum Quoi {
     Son,
     Lumiere,
+}
+
+/// « Confort des yeux » : des couleurs plus chaudes, de telle heure à telle heure.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+struct Nuit {
+    voulue: bool,
+    kelvins: f64,
+    de: f64,
+    a: f64,
+}
+
+/// La lumière du jour, en kelvins : l'écran comme il est.
+const JOUR: f64 = 6500.0;
+
+impl Nuit {
+    /// La couleur de l'écran à cette heure. Elle change pendant une heure avant chaque bord, comme sous GNOME.
+    fn kelvins(&self, heure: f64) -> f64 {
+        let (depuis, longue) = ((heure - self.de).rem_euclid(24.0), (self.a - self.de).rem_euclid(24.0));
+        let part = if depuis < longue { (longue - depuis).min(1.0) } else { (depuis - 23.0).max(0.0) };
+        JOUR + (self.kelvins - JOUR) * if self.voulue { part } else { 0.0 }
+    }
+}
+
+/// Ce qu'il reste du rouge, du vert et du bleu à cette température. D'après la courbe de Tanner Helland.
+pub fn teinte(kelvins: u32) -> [f64; 3] {
+    let brut = |k: f64| (99.470_802_586_1 * (k / 100.0).ln() - 161.119_568_166_1, 138.517_731_223_1 * (k / 100.0 - 10.0).ln() - 305.044_792_730_7);
+    let ((v, b), (v0, b0)) = (brut((kelvins as f64).max(1500.0)), brut(JOUR));
+    [1.0, (v / v0).clamp(0.0, 1.0), (b / b0).clamp(0.0, 1.0)]
 }
 
 /// Ce que le fil sait du PC. `None` : ce PC n'en a pas.
@@ -77,6 +108,9 @@ struct Valeurs {
     sombre: bool,
     /// « Silence » : les notifications vont dans la liste sans s'afficher.
     silence: bool,
+    nuit: Nuit,
+    /// La tablette ne tourne plus avec la main.
+    fixe: bool,
     /// On a le droit de verrouiller.
     cle: bool,
     sans_mot_de_passe: bool,
@@ -99,6 +133,8 @@ enum Ordre {
     Pas(Quoi, f64),
     Muet,
     Silence(bool),
+    Nuit(bool),
+    Fixe(bool),
 }
 
 impl Ordre {
@@ -190,6 +226,15 @@ impl Valeurs {
         self.cle = verrou_permis();
         self.sans_mot_de_passe = dit("passwd", &["-S"]).split_whitespace().nth(1) == Some("NP");
         self.sombre = dit("gsettings", &["get", "org.gnome.desktop.interface", "color-scheme"]).contains("dark");
+        let couleur = dit("gsettings", &["list-recursively", "org.gnome.settings-daemon.plugins.color"]);
+        let heure = |cle: &str, sinon: f64| dans(&couleur, cle).parse().unwrap_or(sinon);
+        self.nuit = Nuit {
+            voulue: dans(&couleur, "night-light-enabled") == "true",
+            kelvins: (nombre(dans(&couleur, "night-light-temperature")) as f64).clamp(1700.0, 4700.0),
+            de: heure("night-light-schedule-from", 20.0),
+            a: heure("night-light-schedule-to", 6.0),
+        };
+        self.fixe = dit("gsettings", &["get", TOURNE, "orientation-lock"]).trim() == "true";
         let energie = dit("gsettings", &["list-recursively", "org.gnome.settings-daemon.plugins.power"]);
         let ecran = dit("gsettings", &["list-recursively", "org.gnome.desktop.screensaver"]);
         let veille = |quand: &str| if dans(&energie, &format!("sleep-inactive-{quand}-type")) == "'suspend'" { nombre(dans(&energie, &format!("sleep-inactive-{quand}-timeout"))) } else { 0 };
@@ -282,6 +327,14 @@ fn travaille(ordres: mpsc::Receiver<Ordre>, retour: channel::Sender<Valeurs>) {
                     dit("gsettings", &["set", "org.gnome.desktop.notifications", "show-banners", if oui { "false" } else { "true" }]);
                     v.silence = oui;
                 }
+                Ordre::Nuit(oui) => {
+                    dit("gsettings", &["set", "org.gnome.settings-daemon.plugins.color", "night-light-enabled", if oui { "true" } else { "false" }]);
+                    v.nuit.voulue = oui;
+                }
+                Ordre::Fixe(oui) => {
+                    dit("gsettings", &["set", TOURNE, "orientation-lock", if oui { "true" } else { "false" }]);
+                    v.fixe = oui;
+                }
                 Ordre::Muet => {
                     dit("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
                     v.ecoute();
@@ -339,7 +392,9 @@ fn annonces(famille: i32, groupes: u32) -> std::io::Result<OwnedFd> {
 enum Genre {
     Reseau,
     Bluetooth,
+    Nuit,
     Silence,
+    Rotation,
     Verrou,
     Parametres,
     Eteindre,
@@ -393,6 +448,11 @@ pub struct Rapides {
     reste: f64,
     /// La touche tenue : ce qu'elle règle, de combien, et le temps avant le prochain cran.
     tenue: Option<(Quoi, f64, f64)>,
+    /// La couleur de l'écran en ce moment, et si une carte graphique sait la changer.
+    chaud: Ressort,
+    pub chauffable: bool,
+    /// Le PC est replié : on peut bloquer la rotation.
+    pub tablette: bool,
     signes: Option<Dessin>,
     /// La barre est blanche, au-dessus d'une fenêtre agrandie (barre.rs).
     pub claire: bool,
@@ -434,6 +494,7 @@ impl Rapides {
                     bureau.clavier(&v.clavier);
                     let (delais, sombre) = (bureau.rapides.v.delais, bureau.rapides.v.sombre);
                     if bureau.rapides.recois(v) {
+                        bureau.suit_le_capteur();
                         if bureau.rapides.v.delais != delais {
                             bureau.surveille();
                         }
@@ -476,6 +537,9 @@ impl Rapides {
             vu: Ressort::new(0.0),
             reste: 0.0,
             tenue: None,
+            chaud: Ressort::new(JOUR),
+            chauffable: false,
+            tablette: false,
             signes: None,
             claire: false,
             panneau: None,
@@ -499,8 +563,30 @@ impl Rapides {
             return false;
         }
         self.v = v;
+        self.suit_l_heure();
         self.oublie();
         true
+    }
+
+    /// Le soir, les couleurs se réchauffent.
+    pub fn suit_l_heure(&mut self) {
+        let t = crate::maintenant();
+        let but = self.v.nuit.kelvins(t.tm_hour as f64 + t.tm_min as f64 / 60.0).round();
+        if (but - self.chaud.but).abs() > 200.0 {
+            println!("couleur de l'écran : {but} K");
+        }
+        if but != self.chaud.but {
+            self.chaud.va(but, (1.2, 1.0));
+        }
+    }
+
+    /// En kelvins, par pas qu'on ne voit pas.
+    pub fn chaleur(&self) -> u32 {
+        (self.chaud.v / 50.0).round() as u32 * 50
+    }
+
+    pub fn fixe(&self) -> bool {
+        self.v.fixe
     }
 
     pub fn oublie(&mut self) {
@@ -608,7 +694,7 @@ impl Rapides {
         if self.vu.but != vu as u8 as f64 {
             self.vu.va(vu as u8 as f64, UI);
         }
-        self.tenue.is_some() | vu | self.vu.avance(dt, 0.004) | self.ouvre.avance(dt, 0.002) | self.notifs.avance(dt)
+        self.tenue.is_some() | vu | self.vu.avance(dt, 0.004) | self.chaud.avance(dt, 5.0) | self.ouvre.avance(dt, 0.002) | self.notifs.avance(dt)
     }
 
     pub fn couleurs(&self) -> Couleurs {
@@ -623,7 +709,7 @@ impl Rapides {
     fn plan(&self, ecran: Size<i32, Logical>) -> Plan {
         let (x, y, dedans) = (ecran.w as f64 - 10.0 - LARGE, 42.0, LARGE - 2.0 * BORD);
         let v = &self.v;
-        let genres: Vec<Genre> = [(Genre::Reseau, v.wifi.is_some() || v.fil), (Genre::Bluetooth, v.bluetooth.is_some()), (Genre::Silence, true), (Genre::Verrou, v.cle), (Genre::Parametres, true), (Genre::Eteindre, self.seul)].into_iter().filter(|g| g.1).map(|g| g.0).collect();
+        let genres: Vec<Genre> = [(Genre::Reseau, v.wifi.is_some() || v.fil), (Genre::Bluetooth, v.bluetooth.is_some()), (Genre::Nuit, self.chauffable), (Genre::Silence, true), (Genre::Rotation, self.tablette), (Genre::Verrou, v.cle), (Genre::Parametres, true), (Genre::Eteindre, self.seul)].into_iter().filter(|g| g.1).map(|g| g.0).collect();
         let n = genres.len();
         let demi = (dedans - ECART) / 2.0;
         let place = |(i, g): (usize, Genre)| {
@@ -702,6 +788,8 @@ impl Rapides {
                 }
                 Genre::Bluetooth => (BLUETOOTH, "Bluetooth", (if v.bluetooth == Some(true) { "Activé" } else { "Désactivé" }).to_string(), v.bluetooth == Some(true)),
                 Genre::Silence => (SILENCE, "Silence", String::new(), v.silence),
+                Genre::Nuit => (LUNE, "Confort", "des yeux".into(), v.nuit.voulue),
+                Genre::Rotation => (ROTATION, "Rotation", if v.fixe { "Bloquée" } else { "Automatique" }.into(), !v.fixe),
                 Genre::Verrou => (CADENAS, "Verrouiller", String::new(), false),
                 Genre::Parametres => (REGLAGES, "Paramètres", String::new(), false),
                 Genre::Eteindre => (MARCHE, "Éteindre", String::new(), false),
@@ -922,10 +1010,20 @@ impl Bureau {
                         r.v.silence = !r.v.silence;
                         r.dis(Ordre::Silence(r.v.silence));
                     }
+                    (Genre::Nuit, ..) => {
+                        r.v.nuit.voulue = !r.v.nuit.voulue;
+                        r.dis(Ordre::Nuit(r.v.nuit.voulue));
+                        r.suit_l_heure();
+                    }
+                    (Genre::Rotation, ..) => {
+                        r.v.fixe = !r.v.fixe;
+                        r.dis(Ordre::Fixe(r.v.fixe));
+                        self.suit_le_capteur();
+                    }
                     _ => {
                         r.ouvre(false);
                         match genre {
-                            Genre::Silence => {}
+                            Genre::Silence | Genre::Nuit | Genre::Rotation => {}
                             Genre::Verrou => self.ferme_a_cle(false),
                             Genre::Reseau => self.parametres("reseau"),
                             Genre::Bluetooth => self.lance("gnome-control-center bluetooth"),
@@ -984,6 +1082,16 @@ impl Bureau {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn les_couleurs_suivent_l_heure() {
+        let n = Nuit { voulue: true, kelvins: 2500.0, de: 20.0, a: 6.0 };
+        assert_eq!([12.0, 19.0, 19.5, 20.0, 1.0, 5.0, 5.5, 6.0].map(|h| n.kelvins(h)), [6500.0, 6500.0, 4500.0, 2500.0, 2500.0, 2500.0, 4500.0, 6500.0]);
+        assert_eq!(Nuit { voulue: false, ..n }.kelvins(23.0), JOUR);
+        assert_eq!(teinte(6500), [1.0; 3]);
+        let [r, v, b] = teinte(2700);
+        assert!(r == 1.0 && (0.6..0.7).contains(&v) && (0.3..0.4).contains(&b));
+    }
 
     #[test]
     fn on_lit_le_clavier_choisi() {

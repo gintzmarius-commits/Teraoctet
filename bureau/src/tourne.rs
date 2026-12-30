@@ -15,6 +15,8 @@ use crate::{
 const POSE: f64 = 0.18;
 
 pub struct Tourne {
+    /// Comment on tient le PC, et comment l'image doit être.
+    tenu: Transform,
     voulu: Transform,
     fait: Transform,
     /// Le sens choisi dans Paramètres, quand on ne tient pas le PC en tablette.
@@ -25,7 +27,7 @@ pub struct Tourne {
 
 impl Tourne {
     pub fn new() -> Self {
-        Self { voulu: Transform::Normal, fait: Transform::Normal, base: Transform::Normal, voile: Ressort::new(0.0), reste: 0.0 }
+        Self { tenu: Transform::Normal, voulu: Transform::Normal, fait: Transform::Normal, base: Transform::Normal, voile: Ressort::new(0.0), reste: 0.0 }
     }
 
     /// Ce que l'écran montre (seul.rs).
@@ -75,9 +77,11 @@ impl Bureau {
         }
         println!("{}", if oui { "tablette" } else { "portable" });
         self.clavier.tablette = oui;
+        self.rapides.tablette = oui;
+        self.rapides.oublie_panneau();
         if !oui {
             self.clavier_ouvre(false);
-            self.tourne.voulu = Transform::Normal;
+            (self.tourne.tenu, self.tourne.voulu) = (Transform::Normal, Transform::Normal);
         }
         if let Some(s) = &self.systeme {
             s.capteur(oui);
@@ -87,8 +91,17 @@ impl Bureau {
 
     /// Ce que dit le capteur.
     pub fn penche(&mut self, mots: &str) {
-        if let Some(t) = sens(mots).filter(|t| self.clavier.tablette && *t != self.tourne.voulu) {
-            println!("écran tourné : {mots}");
+        if let Some(t) = sens(mots).filter(|_| self.clavier.tablette) {
+            self.tourne.tenu = t;
+            self.suit_le_capteur();
+        }
+    }
+
+    /// L'image tourne avec la main, sauf si on l'a bloquée.
+    pub fn suit_le_capteur(&mut self) {
+        let t = self.tourne.tenu;
+        if self.clavier.tablette && !self.rapides.fixe() && t != self.tourne.voulu {
+            println!("écran tourné : {t:?}");
             self.tourne.voulu = t;
             self.sale = true;
         }

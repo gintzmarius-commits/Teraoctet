@@ -324,6 +324,7 @@ impl Bureau {
     /// Une minute de plus, ou le PC se réveille.
     pub fn change_heure(&mut self) {
         self.heure = None;
+        self.rapides.suit_l_heure();
         if let Some(v) = &mut self.verrou {
             v.horloge = None;
         }

@@ -40,6 +40,7 @@ use crate::{
     affichage::{self, Dalle, Place},
     dessin::{Morceau, Pinceau},
     etat::Bureau,
+    reglages::teinte,
     Peintre,
 };
 
@@ -76,6 +77,8 @@ struct Ecran {
     /// Le sens dans lequel on veut l'image, et celui où elle est posée sur la dalle.
     voulu: Transform,
     sens: Transform,
+    /// La température de ses couleurs, en kelvins. 0 : à lui dire.
+    chaleur: u32,
     /// Une image vient de partir : la suivante attend que l'écran l'ait montrée.
     attend: bool,
     /// Un autre écran que le premier : il a quelque chose de nouveau à montrer.
@@ -172,7 +175,7 @@ impl Machine {
         let (l, h) = c.size().unwrap_or((0, 0));
         let sortie = Output::new(nom(c), PhysicalProperties { size: (l as i32, h as i32).into(), subpixel: Subpixel::Unknown, make: "Teraoctet".into(), model: "Ecran".into() });
         let pinceau = self.peintre.pinceau.pour(1.0);
-        self.ecrans.push(Ecran { compo, crtc, montre: nom(c), sortie, global: None, mode, role: Role::Rien, pinceau, voulu: Transform::Normal, sens: Transform::Normal, attend: false, sale: true });
+        self.ecrans.push(Ecran { compo, crtc, montre: nom(c), sortie, global: None, mode, role: Role::Rien, pinceau, voulu: Transform::Normal, sens: Transform::Normal, chaleur: 0, attend: false, sale: true });
         bureau.sale = true;
         Ok(voulu)
     }
@@ -226,6 +229,24 @@ impl Machine {
     }
 
     /// Un écran vient d'être branché ou débranché, le capot a bougé, ou Paramètres demande autre chose.
+    /// « Confort des yeux » : la carte graphique réchauffe l'image en l'envoyant, il n'y a rien à redessiner.
+    fn chauffe(&mut self, bureau: &mut Bureau) {
+        let kelvins = bureau.rapides.chaleur();
+        for e in self.ecrans.iter_mut().filter(|e| e.chaleur != kelvins) {
+            e.chaleur = kelvins;
+            let n = self.drm.get_crtc(e.crtc).map_or(0, |c| c.gamma_length());
+            if n < 2 {
+                continue;
+            }
+            bureau.rapides.chauffable = true;
+            let rampe = |k: f64| (0..n).map(|i| (65535.0 * k * i as f64 / (n - 1) as f64).round() as u16).collect::<Vec<_>>();
+            let [r, v, b] = teinte(kelvins).map(rampe);
+            if let Err(x) = self.drm.set_gamma(e.crtc, &r, &v, &b) {
+                eprintln!("les couleurs de l'écran ne changent pas : {x}");
+            }
+        }
+    }
+
     fn revoit(&mut self, bureau: &mut Bureau) {
         let branches = branches(&self.drm, self.capot);
         // Plus rien de branché : on garde tout en place, pour quand il reviendra.
@@ -485,7 +506,7 @@ pub fn lance() -> Result<(), Erreur> {
                             eprintln!("l'écran ne revient pas : {e}");
                         }
                         e.compo.reset_buffers();
-                        (e.attend, e.sale) = (false, true);
+                        (e.attend, e.sale, e.chaleur) = (false, true, 0);
                     }
                     m.actif = true;
                     bureau.allume();
@@ -531,6 +552,9 @@ pub fn lance() -> Result<(), Erreur> {
         let m = &mut *guide;
         if m.actif && std::mem::take(&mut bureau.affichage.revoir) {
             m.revoit(bureau);
+        }
+        if m.actif {
+            m.chauffe(bureau);
         }
         if m.actif && !m.ecrans.is_empty() && !bureau.repos.eteint {
             if bureau.repos.noir() && m.ecrans.iter().enumerate().all(|(k, e)| !e.attend && (k == 0 || !e.sale)) {
