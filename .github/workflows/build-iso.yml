@@ -53,7 +53,7 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -67,7 +67,7 @@ jobs:
           docker run --rm -v "$PWD:/build" -w /build debian:trixie sh -c "apt-get update && sh outils/ramene.sh && sh outils/arc.sh && sh outils/bureau.sh"
       - name: Photographier le bureau
         run: |
-          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil
+          sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil dosfstools
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
           set -- ${{ matrix.essai }}; nom=$1; shift # "retours usb" : l'essai retours, partie usb
           sudo --preserve-env=AVANT python3 tests/$nom.py teraoctet-amd64.hybrid.iso /tmp/iso captures "$@"

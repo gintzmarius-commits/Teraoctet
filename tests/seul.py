@@ -26,7 +26,8 @@ POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-se
 if GREFFE:
     subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
 DISQUE = ["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else []
-POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 xwayland libxcb-cursor0 xdg-desktop-portal-wlr wf-recorder wayland-utils libinput-tools orca speech-dispatcher speech-dispatcher-espeak-ng gstreamer1.0-tools gstreamer1.0-pipewire gstreamer1.0-plugins-base-apps 2>&1 | tail -2"
+ENCORE = "libseat1 xwayland libxcb-cursor0 xdg-desktop-portal-wlr wf-recorder orca speech-dispatcher speech-dispatcher-espeak-ng" if GREFFE else ""  # l'ISO les a deja, ou doit les avoir
+POSER = f"{'tar xf /dev/vda -C / --no-same-permissions; ' if GREFFE else ''}apt-get update -qq; apt-get install -y -qq --no-install-recommends {ENCORE} wayland-utils libinput-tools gstreamer1.0-tools gstreamer1.0-pipewire gstreamer1.0-plugins-base-apps 2>&1 | tail -2"
 SON = ["-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"]
 vm = VM("seul", ram="8G", options=DISQUE + SON)
 vm.pret(); time.sleep(60)
@@ -52,7 +53,7 @@ ram("GNOME")
 if GREFFE:
     note("ce que pesent le partage et l'enregistrement", vm.sh("apt-get update -qq; LANG=C apt-get install --assume-no --no-install-recommends xdg-desktop-portal-wlr wf-recorder | grep -E 'newly|space|Need'", 120))
     note("ce que peserait le lecteur d'ecran", vm.sh("LANG=C apt-get install --assume-no --no-install-recommends orca speech-dispatcher speech-dispatcher-espeak-ng | grep -E 'newly|space|Need|^  '", 120))
-    vm.sh(POSER, 240)
+vm.sh(POSER, 240)
 exige("pose", vm.sh("ldd /usr/bin/teraoctet-bureau | grep 'not found' || echo COMP''LET; ls -l /usr/bin/teraoctet-*; ls /usr/share/wayland-sessions"), "COMPLET")
 # Parametres > A propos > Nouveau bureau : « Essayer », le dernier bouton de la page.
 vm.lancer("teraoctet-parametres infos"); time.sleep(6); vm.touches("meta_l", "up"); time.sleep(3); vm.capture("a0-propos")
@@ -568,8 +569,7 @@ vm.fin()
 # Un 12 pouces tactile, comme le Lenovo : l'interface prend la bonne taille, et tout se fait au doigt.
 vm = VM("douze", ram="8G", taille=(1920, 1200), ecrans=2, options=DISQUE + TACTILE + SON + ["-device", "virtio-mouse-pci"])
 vm.pret(); time.sleep(20)
-if GREFFE:
-    vm.sh(POSER, 240)
+vm.sh(POSER, 240)
 note("faux 12 pouces", vm.sh(change(DOUZE)))
 note("taille choisie", vm.sh("systemctl restart teraoctet-graphismes; cat /run/teraoctet/agrandissement; busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetSession s teraoctet; systemctl start gdm"))
 time.sleep(30)
