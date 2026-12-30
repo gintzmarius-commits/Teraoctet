@@ -5,37 +5,42 @@ Chaque chiffre est le milieu de 3 démarrages du système **installé**. Pour re
 
 ## Avant / après
 
-| Au repos | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 |
-|---|---|---|---|---|---|
-| RAM utilisée | 973 Mo | **846 Mo** | 846 Mo | 835 Mo | 840 Mo |
-| Programmes en route | 91 | 71 | 71 | 71 | 71 |
-| Services en route (système + session) | 66 | 57 | 57 | 57 | 57 |
-| Paquets installés | 1409 | 1249 | 1251 | 1261 | 1261 |
-| Place sur le disque | 4612 Mo | 4067 Mo | 4067 Mo | 4080 Mo | 4081 Mo |
-| Démarrage jusqu'à l'écran de connexion * | 7,9 s | 7,8 s | voir * | 7,8 s | voir * |
-| Du mot de passe au bureau * | 3,5 s | 2,9 s | voir * | 2,9 s | voir * |
-| Taille de l'ISO | 1810 Mo | 1669 Mo | 1669 Mo | 1674 Mo | 1674 Mo |
-| RAM utilisée depuis la clé USB (1 mesure) | 998 Mo | 843 Mo | 874 Mo | 856 Mo | 842 Mo |
+| Au repos | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 | 5.0 |
+|---|---|---|---|---|---|---|
+| RAM utilisée | 973 Mo | **846 Mo** | 846 Mo | 835 Mo | 840 Mo | **555 Mo** |
+| Programmes en route | 91 | 71 | 71 | 71 | 71 | **39** |
+| Services en route (système + session) | 66 | 57 | 57 | 57 | 57 | **31** |
+| Paquets installés | 1409 | 1249 | 1251 | 1261 | 1261 | 1295 |
+| Place sur le disque | 4612 Mo | 4067 Mo | 4067 Mo | 4080 Mo | 4081 Mo | 4189 Mo |
+| Démarrage jusqu'à l'écran de connexion * | 7,9 s | 7,8 s | voir * | 7,8 s | voir * | voir * |
+| Du mot de passe au bureau * | 3,5 s | 2,9 s | voir * | 2,9 s | voir * | voir * |
+| Taille de l'ISO | 1810 Mo | 1669 Mo | 1669 Mo | 1674 Mo | 1674 Mo | 1793 Mo |
+| RAM utilisée depuis la clé USB (1 mesure) | 998 Mo | 843 Mo | 874 Mo | 856 Mo | 842 Mo | **560 Mo** |
 
 \* Le processeur du serveur de test change d'une fois à l'autre : la même 4.2 a donné de 5,9 à 7,9 s. On ne compare donc que des mesures prises sur le même processeur. Sur un AMD EPYC 7763, 4.2, 4.3 et 4.5 : les chiffres du tableau.
 Sur un Intel Xeon 6975P-C, 4.2 et 4.4 : 5,9 s et 5,9 s jusqu'à l'écran de connexion, puis 2,3 s et 2,1 s jusqu'au bureau. Le démarrage n'est ni plus rapide ni plus lent.
 La 4.6 est tombée sur un AMD EPYC 9V45, plus rapide, jamais vu avant : 6,4 s puis 2,1 s. Ça ne se compare à rien.
 
-| Beaucoup d'applis : 9 applis et 8 onglets | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 |
-|---|---|---|---|---|---|
-| RAM utilisée | 2965 Mo | 2840 Mo | 2866 Mo | 2825 Mo | 2858 Mo |
-| Réponse du bureau, en général / au pire | 1 ms / 128 ms | 1 ms / 219 ms | 1 ms / 164 ms | 1 ms / 237 ms | 1 ms / 118 ms |
+**La 5.0** ouvre par défaut le nouveau bureau, écrit pour Teraoctet. GNOME reste installé en secours : la même ISO avec l'ancien bureau, depuis la clé, prend 864 Mo au lieu de 560. Le gain vient donc bien du bureau.
+Elle prend un peu plus de place sur le disque : le nouveau bureau s'ajoute à l'ancien. Son démarrage n'a pas été mesuré sur le même processeur que les autres : 5,8 s, puis 0,5 s, à ne pas comparer.
+Environ 50 des 143 Mo du nouveau bureau sont le dessin par le processeur, faute de carte graphique dans la machine virtuelle. Sur un vrai PC, ce n'est pas encore mesuré.
 
-| RAM pleine | 4.2 (2 essais) | 4.3 | 4.4 | 4.5 | 4.6 |
-|---|---|---|---|---|---|
-| Stockage soudé (eMMC) : bureau bloqué au total | 10 à 26 s | **0 s** | **0 s** | **0 s** | **0 s** |
-| Stockage soudé : revenir sur une appli, au pire | 9 à 11,5 s | 2,2 s | 0,1 s | 0,5 s | 1 s |
-| Vieux disque dur : bureau bloqué au total | 292 à 320 s | **4 s** | 8 s | 7 s | 8 s |
-| Vieux disque dur : revenir sur une appli, au pire | plus de 15 s | 0,2 s | 0,1 s | 3,7 s (une fois ; sinon 0,2 s) | 4 s |
-| Firefox après l'essai | fermé de force (soudé) | toujours ouvert | toujours ouvert | toujours ouvert | toujours ouvert |
+| Beaucoup d'applis : 9 applis et 8 onglets | 4.2 | 4.3 | 4.4 | 4.5 | 4.6 | 5.0 |
+|---|---|---|---|---|---|---|
+| RAM utilisée | 2965 Mo | 2840 Mo | 2866 Mo | 2825 Mo | 2858 Mo | **2571 Mo** |
+| Réponse du bureau, en général / au pire | 1 ms / 128 ms | 1 ms / 219 ms | 1 ms / 164 ms | 1 ms / 237 ms | 1 ms / 118 ms | 1 ms / **37 ms** |
+
+| RAM pleine | 4.2 (2 essais) | 4.3 | 4.4 | 4.5 | 4.6 | 5.0 |
+|---|---|---|---|---|---|---|
+| Stockage soudé (eMMC) : bureau bloqué au total | 10 à 26 s | **0 s** | **0 s** | **0 s** | **0 s** | **0 s** |
+| Stockage soudé : revenir sur une appli, au pire | 9 à 11,5 s | 2,2 s | 0,1 s | 0,5 s | 1 s | moins de 0,1 s |
+| Vieux disque dur : bureau bloqué au total | 292 à 320 s | **4 s** | 8 s | 7 s | 8 s | **0 s** |
+| Vieux disque dur : revenir sur une appli, au pire | plus de 15 s | 0,2 s | 0,1 s | 3,7 s (une fois ; sinon 0,2 s) | 4 s | moins de 0,1 s |
+| Firefox après l'essai | fermé de force (soudé) | toujours ouvert | toujours ouvert | toujours ouvert | toujours ouvert | toujours ouvert |
 
 La 4.4 et la 4.5 n'ont rien changé aux réglages de la mémoire : leurs écarts avec la 4.3 viennent de l'essai, fait une seule fois par version.
 La 4.5 n'est donc pas plus légère que la 4.4, ni plus lourde. Pareil pour la 4.6.
+Pour la 5.0, la question posée au bureau n'est pas exactement la même que pour GNOME (chacun répond à la sienne). Trois constructions de suite ont donné 0 s de blocage.
 
 **Le prix à payer :** quand la RAM est pleine, Teraoctet ferme une appli gourmande plus tôt que la 4.2, au lieu de laisser tout le PC se figer. Depuis la 4.4, un message dit laquelle.
 
@@ -87,7 +92,21 @@ Rien ne tourne quand aucune appli `.arc` n'est ouverte. L'outil `arc` pèse 1,3 
 
 Une appli curieuse a essayé 46 choses, d'abord sans aucune permission, puis avec toutes. Chaque fois, elle n'a obtenu que ce qui était accordé.
 Mise à jour coupée : 30 fois en arrêtant l'outil, 3 fois en coupant le courant de la machine. L'appli est toujours restée entière.
-Ces chiffres ne disent pas encore si une appli `.arc` bat son équivalent : la comparaison se fera avec l'Horloge.
+
+### L'Horloge `.arc` face à celle de GNOME (5.0)
+
+Même machine, même minute, écran allumé. Trois ouvertures à froid, six à chaud ; le milieu est retenu.
+
+| | Horloge `.arc` | gnome-clocks |
+|---|---|---|
+| Première ouverture | **1,1 s** | 2,6 s |
+| Ouvertures suivantes | **0,35 s** | 0,59 s |
+| RAM, appli ouverte | **12 Mo** | 127 Mo |
+| dont à elle seule | **10 Mo** | 92 Mo |
+| Processeur, ouverte sans rien faire, en 30 s | 0,04 s | **0 s** |
+| Place sur le disque | 11,8 Mo | **1,8 Mo** |
+
+L'Horloge prend plus de place : elle apporte de quoi dessiner sa fenêtre, alors que gnome-clocks se sert de GTK, déjà installé. Une alarme programmée ne laisse rien en route : c'est le système qui réveille l'appli.
 
 ## RAM pleine : les réglages essayés
 
