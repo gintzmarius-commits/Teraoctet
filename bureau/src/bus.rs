@@ -363,26 +363,32 @@ unsafe extern "C" fn affichage(m: *mut c_void, boite: *mut c_void, _: *mut c_voi
 
 const PORTAIL: &CStr = c"org.freedesktop.impl.portal.desktop.teraoctet";
 
-/// Une appli demande une capture (org.freedesktop.impl.portal.Screenshot). On se dit en version 1 : le portail ne pose pas de
-/// question, c'est notre écran de choix qui la pose. Réponse : 0 et l'image, 1 si on y renonce, 2 si on ne peut pas.
-/// « Ouvrir un fichier » : c'est la fenêtre de Fichiers. Le portail la chargerait dès la première appli ouverte ; en passant par ici,
-/// elle n'est lancée que si on s'en sert.
+/// Ce que d'autres savent faire : la fenêtre de Fichiers pour « Ouvrir un fichier », et des morceaux de GNOME. Le portail les chargerait
+/// tous dès la première appli ouverte, qui les attendrait ; en passant par ici, ils ne sont lancés que si on s'en sert.
 const FICHIERS: &CStr = c"org.gnome.Nautilus";
-const CHOISIT: &CStr = c"org.freedesktop.impl.portal.FileChooser";
+const DE_GNOME: &CStr = c"org.freedesktop.impl.portal.desktop.gnome";
+const AILLEURS: [(&CStr, &CStr, &CStr); 6] = [
+    (FICHIERS, c"org.freedesktop.impl.portal.FileChooser", c"OpenFile"),
+    (FICHIERS, c"org.freedesktop.impl.portal.FileChooser", c"SaveFile"),
+    (FICHIERS, c"org.freedesktop.impl.portal.FileChooser", c"SaveFiles"),
+    (DE_GNOME, c"org.freedesktop.impl.portal.Wallpaper", c"SetWallpaperURI"),
+    (DE_GNOME, c"org.freedesktop.impl.portal.Background", c"EnableAutostart"),
+    (DE_GNOME, c"org.freedesktop.impl.portal.Usb", c"AcquireDevices"),
+];
 
 /// SAFETY : `m` est une demande qu'on vient de recevoir, pas encore lue.
-unsafe fn demande_a_fichiers(m: *mut c_void, nom: &CStr) -> Result<(), c_int> {
+unsafe fn demande_ailleurs(m: *mut c_void, (qui, interface, nom): (&CStr, &CStr, &CStr)) -> Result<(), c_int> {
     let (bus, mut n) = (sd_bus_message_get_bus(m), null_mut());
-    bien(sd_bus_message_new_method_call(bus, &mut n, FICHIERS.as_ptr(), sd_bus_message_get_path(m), CHOISIT.as_ptr(), nom.as_ptr()))?;
+    bien(sd_bus_message_new_method_call(bus, &mut n, qui.as_ptr(), sd_bus_message_get_path(m), interface.as_ptr(), nom.as_ptr()))?;
     // Aucune limite de temps : on peut chercher son fichier une heure.
-    let r = bien(sd_bus_message_copy(n, m, 1)).and_then(|_| bien(sd_bus_call_async(bus, null_mut(), n, fichiers_repond, m, u64::MAX)));
+    let r = bien(sd_bus_message_copy(n, m, 1)).and_then(|_| bien(sd_bus_call_async(bus, null_mut(), n, ailleurs_repond, m, u64::MAX)));
     sd_bus_message_unref(n);
     r?;
     sd_bus_message_ref(m);
     Ok(())
 }
 
-unsafe extern "C" fn fichiers_repond(r: *mut c_void, m: *mut c_void, _: *mut c_void) -> c_int {
+unsafe extern "C" fn ailleurs_repond(r: *mut c_void, m: *mut c_void, _: *mut c_void) -> c_int {
     if sd_bus_message_is_method_error(r, null()) > 0 {
         sd_bus_reply_method_error(m, sd_bus_message_get_error(r));
     } else {
@@ -396,6 +402,8 @@ unsafe extern "C" fn fichiers_repond(r: *mut c_void, m: *mut c_void, _: *mut c_v
     0
 }
 
+/// Une appli demande une capture (org.freedesktop.impl.portal.Screenshot). On se dit en version 1 : le portail ne pose pas de
+/// question, c'est notre écran de choix qui la pose. Réponse : 0 et l'image, 1 si on y renonce, 2 si on ne peut pas.
 unsafe extern "C" fn portail(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
     let boite = &mut *boite.cast::<Boite>();
     let est = |interface: &CStr, nom: &CStr| sd_bus_message_is_method_call(m, interface.as_ptr(), nom.as_ptr()) > 0;
@@ -442,9 +450,9 @@ unsafe extern "C" fn portail(m: *mut c_void, boite: *mut c_void, _: *mut c_void)
         }
         return sd_bus_reply_method_return(m, null());
     }
-    for nom in [c"OpenFile", c"SaveFile", c"SaveFiles"] {
-        if est(CHOISIT, nom) {
-            return demande_a_fichiers(m, nom).map_or_else(|e| e, |()| 1);
+    for ailleurs in AILLEURS {
+        if est(ailleurs.1, ailleurs.2) {
+            return demande_ailleurs(m, ailleurs).map_or_else(|e| e, |()| 1);
         }
     }
     // Pour « arc pause » : les applis qui ont demandé à continuer.

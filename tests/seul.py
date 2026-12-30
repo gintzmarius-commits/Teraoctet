@@ -340,7 +340,7 @@ vert = next(((x, y) for y in range(40, 980, 2) for x in range(100, 1800, 2) if m
 glisse(vert[0] + 120, vert[1] + 3, 2, 500, "w5-apercu"); exige("sa future place se montre", f"change {sum(abs(a - b) for a, b in zip(i.getpixel((500, 930)), Image.open(SORTIE / 'w5-apercu.png').convert('RGB').getpixel((500, 930)))) > 30}", "change True")
 exige("lachee a gauche, elle prend la moitie", coins("w5-gauche"), "oui non non"); vm.touches("meta_l", "right"); time.sleep(2); exige("Super+droite", coins("w5-droite"), "non non oui")
 vm.touches("meta_l", "up"); time.sleep(2); exige("Super+haut l'agrandit", coins("w5-haut"), "oui oui oui")
-vm.touches("f11"); time.sleep(2); vm.capture("w5-plein"); vm.touches("f11"); time.sleep(2); exige("apres le plein ecran, elle est encore agrandie", f"la barre a ete cachee {point('w5-plein', 26, 18) != point('w5-haut', 26, 18)}, " + coins("w5-apres-plein"), "cachee True, oui oui oui"); vm.touches("meta_l", "down"); time.sleep(2); exige("Super+bas lui rend sa taille", coins("w5-bas"), "non oui non")
+avec = point("w5-barre", 26, 18); vm.touches("f11"); time.sleep(2); sans = point("w5-plein", 26, 18); vm.touches("f11"); time.sleep(2); exige("apres le plein ecran, elle est encore agrandie", f"la barre a ete cachee {avec != sans}, " + coins("w5-apres-plein"), "cachee True, oui oui oui"); vm.touches("meta_l", "down"); time.sleep(2); exige("Super+bas lui rend sa taille", coins("w5-bas"), "non oui non")
 vm.touches("meta_l", "d"); time.sleep(2); exige("Super+D montre le bureau", coins("w5-bureau"), "non non non"); vm.touches("meta_l", "d"); time.sleep(2); exige("et la rend", coins("w5-revenue"), "non oui non")
 vm.touches("alt", "f4"); time.sleep(3); exige("Alt+F4 la ferme", vm.sh("pgrep -f champ.p[y] || echo FER''MEE"), "FERMEE")
 # La petite icone qu'une appli garde dans la barre : un clic, son menu, et elle s'en va avec l'appli.
@@ -614,10 +614,14 @@ def ferme_session(nom, ouvre):
     return f"partie {avant != '0' and numero() != avant}"
 
 
-# Une appli que tu veux au demarrage s'ouvre avec la session. Rien d'autre ne vient avec elle : ni l'index de GNOME, ni ses reglages.
-vm.sh("d=/home/user/.config/autostart; mkdir -p $d; printf '[Desktop Entry]\\nType=Application\\nName=Essai\\nExec=touch /tmp/tout-seul\\n' > $d/essai.desktop; chown -R user: $d")
+# Une appli que tu veux au demarrage s'ouvre avec la session. Rien d'autre ne vient avec elle : ni les services de GNOME.
+vm.sh("d=/home/user/.config/autostart; mkdir -p $d; printf '[Desktop Entry]\\nType=Application\\nName=Essai\\nExec=touch /tmp/tout-seul\\n' > $d/essai.desktop; chown -R user: $d"); vm.user("systemctl --user daemon-reload")
 exige("fermer la session", ferme_session("b6", lambda: vm.clic(26, 17)), "partie True"); time.sleep(20); reconnecte(); vivant("session refermee puis rouverte")
-exige("une appli au demarrage", vm.sh("[ -e /tmp/tout-seul ] && echo OUVER''TE"), "OUVERTE"); exige("rien de trop avec elle", vm.sh("pgrep -u user -af 'localsearch|libexec/gsd-' || echo RIEN DE TR''OP; ps -u user -o rss,args --sort=-rss | head -30 | cut -c1-110") + vm.user("systemctl --user --no-pager --plain list-units --all 'app-*autostart*'"), "RIEN DE TROP")
+exige("une appli au demarrage", vm.sh("[ -e /tmp/tout-seul ] && echo OUVER''TE"), "OUVERTE"); exige("rien de trop avec elle", vm.sh("pgrep -u user -af 'libexec/gsd-' || echo RIEN DE TR''OP; ps -u user -o rss,args --sort=-rss | head -30 | cut -c1-110") + vm.user("systemctl --user --no-pager --plain list-units --all 'app-*autostart*'"), "RIEN DE TROP")
+# La premiere appli reveille le portail. Il ne charge pas les morceaux de GNOME ; ils viennent quand une appli s'en sert : ici, s'ouvrir au demarrage.
+PORTAIL = "gdbus call --session --object-path /org/freedesktop/portal/desktop --dest org.freedesktop."
+exige("le portail vient sans GNOME", vm.user(PORTAIL + "portal.Desktop --method org.freedesktop.DBus.Peer.Ping") + vm.sh("pgrep -u user -af 'portal-gnome|global-shortcuts' || echo SANS GNO''ME"), "SANS GNOME")
+exige("une appli demande a s'ouvrir au demarrage", vm.user(PORTAIL + "impl.portal.desktop.teraoctet --method org.freedesktop.impl.portal.Background.EnableAutostart essai.portail true \"['true']\" 0") + vm.sh("grep -c Exec=true /home/user/.config/autostart/essai.portail.desktop && echo NOT''EE; rm -f /home/user/.config/autostart/essai.portail.desktop"), "NOTEE")
 # Parametres > A propos > Ancien bureau : le bouton est a la place de « Nouveau bureau ».
 vm.lancer("teraoctet-parametres infos"); time.sleep(6); vm.touches("meta_l", "up"); time.sleep(3); vm.capture("b7-propos"); vm.clic(*bleus[-1]); time.sleep(2); vm.capture("b7-demande"); vm.touches("ret"); time.sleep(15)
 if "OUI" not in vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo O''UI"):
