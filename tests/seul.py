@@ -279,6 +279,19 @@ clic("console"); time.sleep(8); vm.souris(300, 600); pave("doigts 3 0 -35"); exi
 pave("doigts 3 0 35"); exige("vers le bas, elles reviennent", sombre("w3-bas"), "voile False"); note("le pave a dit", vm.sh("systemctl stop pave; journalctl -u pave --no-pager -o cat | tail -5; pkill -x kgx"))
 vm.user("gsettings set org.gnome.desktop.peripherals.mouse left-handed true"); time.sleep(3); vm.clic(300, 600); time.sleep(1); exige("une souris de gaucher", menu_blanc("w4-gaucher", 300 + 222, 660), "menu True")
 vm.user("gsettings set org.gnome.desktop.peripherals.mouse left-handed false"); time.sleep(3); vm.touches("esc"); time.sleep(1)
+# Une fenetre contre un bord de l'ecran, a la souris puis au clavier.
+def coins(nom):
+    """Ce que la fenetre blanche couvre : en bas a gauche, au milieu, en bas a droite."""
+    vm.capture(nom); i = Image.open(SORTIE / f"{nom}.png").convert("RGB"); return " ".join("oui" if min(i.getpixel(p)) > 230 else "non" for p in ((60, 900), (960, 500), (1860, 900)))
+
+
+pose("/tmp/champ.py", CHAMP); vm.lancer("python3 /tmp/champ.py"); time.sleep(8); vm.souris(300, 600); vm.capture("w5-champ"); i = Image.open(SORTIE / "w5-champ.png").convert("RGB")
+vert = next(((x, y) for y in range(40, 980, 2) for x in range(100, 1800, 2) if max(abs(a - b) for a, b in zip(i.getpixel((x, y)), (40, 201, 64))) < 6), (0, 0))
+glisse(vert[0] + 120, vert[1] + 3, 2, 500, "w5-apercu"); exige("sa future place se montre", f"change {sum(abs(a - b) for a, b in zip(i.getpixel((500, 930)), Image.open(SORTIE / 'w5-apercu.png').convert('RGB').getpixel((500, 930)))) > 30}", "change True")
+exige("lachee a gauche, elle prend la moitie", coins("w5-gauche"), "oui non non"); vm.touches("meta_l", "right"); time.sleep(2); exige("Super+droite", coins("w5-droite"), "non non oui")
+vm.touches("meta_l", "up"); time.sleep(2); exige("Super+haut l'agrandit", coins("w5-haut"), "oui oui oui"); vm.touches("meta_l", "down"); time.sleep(2); exige("Super+bas lui rend sa taille", coins("w5-bas"), "non oui non")
+vm.touches("meta_l", "d"); time.sleep(2); exige("Super+D montre le bureau", coins("w5-bureau"), "non non non"); vm.touches("meta_l", "d"); time.sleep(2); exige("et la rend", coins("w5-revenue"), "non oui non")
+vm.touches("alt", "f4"); time.sleep(3); exige("Alt+F4 la ferme", vm.sh("pgrep -f champ.p[y] || echo FER''MEE"), "FERMEE")
 # Le fond d'ecran, le dock et les mouvements, choisis dans Parametres.
 tera = lambda cle, v: (vm.user(f"gsettings set org.teraoctet {cle} {v}"), time.sleep(2))
 FOND = "gsettings set org.gnome.desktop.background picture-uri file:///usr/share/backgrounds/teraoctet/"

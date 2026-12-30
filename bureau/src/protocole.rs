@@ -250,10 +250,14 @@ impl XdgShellHandler for Bureau {
         let window = self.fens[i].window.clone();
         let Some(initial_window_location) = self.space.element_location(&window) else { return };
         if let Some((ecran, start_data)) = doigt {
-            let suit = move |bureau: &mut Bureau, d: Option<Point<f64, Logical>>| {
-                if let Some(d) = d {
+            let mut ou = main;
+            let suit = move |bureau: &mut Bureau, d: Option<Point<f64, Logical>>| match d {
+                Some(d) => {
+                    ou = main + d;
                     bureau.space.map_element(window.clone(), (initial_window_location.to_f64() + d).to_i32_round(), true);
+                    bureau.tire_au_bord(&window, ou);
                 }
+                None => bureau.lache_au_bord(&window, ou, initial_window_location),
             };
             ecran.set_grab(self, Glisse { start_data, suit: Box::new(suit) }, serial);
             return;

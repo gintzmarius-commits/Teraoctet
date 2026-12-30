@@ -3,6 +3,7 @@ mod affichage;
 mod anim;
 mod applis;
 mod barre;
+mod bords;
 mod bus;
 mod champ;
 mod clavier;

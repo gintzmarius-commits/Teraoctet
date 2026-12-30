@@ -137,17 +137,13 @@ impl Bureau {
             f.bouge(|p, t| if Rectangle::from_size(avant).contains(p) { place(p, t, avant, ecran) } else { p });
         }
         for i in siennes {
-            let (f, window) = (&self.fens[i], self.fens[i].window.clone());
+            let window = self.fens[i].window.clone();
             let taille = window.geometry().size;
             let coin = self.space.element_location(&window).unwrap_or_default();
-            let z = if f.plein {
-                Rectangle::from_size(ecran)
-            } else if f.agrandie {
-                libre
-            } else {
+            let z = self.etendue(i, self.premier()).unwrap_or_else(|| {
                 let t = Size::from((taille.w.min(libre.size.w), taille.h.min(libre.size.h)));
                 Rectangle::new(place(coin, t, avant, ecran), t)
-            };
+            });
             self.pose(i, z);
         }
         self.range_ecrans();

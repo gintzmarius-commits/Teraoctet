@@ -49,6 +49,8 @@ enum Raccourci {
     Choisit(Keysym),
     /// Super+Alt+8, puis + et -.
     Loupe(i32),
+    /// Super et une flèche, Super+H, Super+D, Alt+F4 (bords.rs).
+    Fenetre(Keysym),
     /// Alt+Tab. Avec Maj, dans l'autre sens : -1.
     AltTab(isize),
 }
@@ -278,6 +280,10 @@ impl Bureau {
                         _ if appui && !logo && bureau.recents.ouvert() => FilterResult::Intercept(Raccourci::Fenetres(touche.modified_sym())),
                         keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab if appui && (touches.alt || touches.logo) && !touches.ctrl => FilterResult::Intercept(Raccourci::AltTab(if sym == keysyms::KEY_Tab { 1 } else { -1 })),
                         _ if appui && !logo && bureau.tiroir.ouvert() => FilterResult::Intercept(Raccourci::Tape(touche.modified_sym(), touches.ctrl || touches.alt || touches.logo)),
+                        keysyms::KEY_F4 if appui && touches.alt && !touches.ctrl => FilterResult::Intercept(Raccourci::Fenetre(touche.modified_sym())),
+                        keysyms::KEY_Up | keysyms::KEY_Down | keysyms::KEY_Left | keysyms::KEY_Right | keysyms::KEY_h | keysyms::KEY_H | keysyms::KEY_d | keysyms::KEY_D if appui && touches.logo && !touches.ctrl && !touches.alt && !touches.shift => {
+                            FilterResult::Intercept(Raccourci::Fenetre(touche.modified_sym()))
+                        }
                         _ => FilterResult::Forward,
                     }
                 });
@@ -303,6 +309,7 @@ impl Bureau {
                         self.rapides.loupe_touche(cran);
                         self.loupe_suit();
                     }
+                    Some(Raccourci::Fenetre(sym)) => self.fenetre_touche(sym),
                     Some(Raccourci::Photo(quoi)) => self.photo_demande(quoi, false),
                     Some(Raccourci::Choisit(sym)) => self.photo_tape(sym),
                     Some(Raccourci::AltTab(sens)) => self.alt_tab(sens),

@@ -206,14 +206,8 @@ impl Bureau {
         }
         for i in self.par_ordre() {
             if self.milieu(i).is_some_and(|m| parti.contains(m)) {
-                let (f, t) = (&self.fens[i], self.fens[i].window.geometry().size);
-                let but = if f.plein {
-                    premier
-                } else if f.agrandie {
-                    libre
-                } else {
-                    au_milieu(t, libre)
-                };
+                let t = self.fens[i].window.geometry().size;
+                let but = self.etendue(i, premier).unwrap_or_else(|| au_milieu(t, libre));
                 self.pose(i, but);
             }
         }
@@ -311,7 +305,10 @@ impl Bureau {
             }
         }
         self.recents_morceaux(r, p, coin, &mut m);
-        for f in self.par_ordre().into_iter().rev().map(|i| &self.fens[i]).filter(|f| !self.recents.a(&f.window)) {
+        for (n, f) in self.par_ordre().into_iter().rev().map(|i| &self.fens[i]).filter(|f| !self.recents.a(&f.window)).enumerate() {
+            if n == 1 {
+                self.apercu_morceau(p, coin, &mut m);
+            }
             match &f.vol {
                 Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => self.vol(r, p, f, v, coin, &mut m),
                 Some(v) => {
@@ -323,6 +320,9 @@ impl Bureau {
                     self.posee(r, p, f, Rectangle::new(ou.to_f64() - coin, f.window.geometry().size.to_f64()), &mut m);
                 }
             }
+        }
+        if self.space.elements().count() < 2 {
+            self.apercu_morceau(p, coin, &mut m);
         }
         m.push(fond(1.0));
         m

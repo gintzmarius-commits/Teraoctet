@@ -50,6 +50,7 @@ use crate::{
     dessin::{Dessin, Morceau, Pinceau, Tuile},
     dock::{c, Dock, APPLIS, CORBEILLE, FUITE},
     doigt::Doigt,
+    bords::{Apercu, Bord},
     ecrans::Autre,
     frappe::Frappe,
     loupe,
@@ -129,12 +130,14 @@ pub struct Fen {
     pub icone: Option<usize>,
     pub vol: Option<Vol>,
     /// Sa place avant d'être agrandie.
-    avant: Option<Rectangle<i32, Logical>>,
+    pub avant: Option<Rectangle<i32, Logical>>,
     /// Sa place quand elle est réduite.
     pub avant_cachee: Option<Point<i32, Logical>>,
     /// Agrandie (sous la barre) ou en plein écran (par-dessus tout).
     pub agrandie: bool,
     pub plein: bool,
+    /// Elle a pris une moitié de l'écran (bords.rs).
+    pub cote: Option<Bord>,
     /// Le numéro de son processus, si c'est une appli .arc (pause.rs).
     pub arc: Option<i32>,
     /// L'agrandissement pour lequel elle dessine.
@@ -143,7 +146,12 @@ pub struct Fen {
 
 impl Fen {
     pub fn new(window: Window) -> Self {
-        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, arc: None, finesse: 0.0 }
+        Self { window, etat: Etat::Attend, icone: None, vol: None, avant: None, avant_cachee: None, agrandie: false, plein: false, cote: None, arc: None, finesse: 0.0 }
+    }
+
+    /// L'écran, ou sa moitié : ce n'est pas l'appli qui choisit sa taille.
+    pub fn remplit(&self) -> bool {
+        self.agrandie || self.plein || self.cote.is_some()
     }
 
     /// Elle ne dessine pas d'ombre autour d'elle : c'est une appli X11, le plus souvent.
@@ -245,6 +253,9 @@ pub struct Bureau {
     /// Le clavier à l'écran, les champs de texte des applis, et le sens de l'écran.
     pub clavier: Clavier,
     pub frappe: Frappe,
+    pub apercu: Apercu,
+    /// Celles que Super+D a écartées.
+    pub ecartees: Vec<Window>,
     /// Les souris, les pavés tactiles, et tout ce qui est branché.
     pub appareils: Vec<Device>,
     pub champs: Champs,
@@ -342,6 +353,8 @@ impl Bureau {
             langue: dispo,
             clavier: Clavier::new(),
             frappe: Frappe::new(),
+            apercu: Apercu::default(),
+            ecartees: Vec::new(),
             appareils: Vec::new(),
             champs,
             tourne: Tourne::new(),
@@ -534,13 +547,7 @@ impl Bureau {
         (self.fens[i].icone, self.fens[i].etat) = (icone, Etat::Posee);
         self.range_dock();
         self.recents_ferme(None);
-        let but = if self.fens[i].plein {
-            self.zone_de(i).to_f64()
-        } else if self.fens[i].agrandie {
-            self.libre(self.zone_de(i)).to_f64()
-        } else {
-            self.but(i)
-        };
+        let but = self.etendue(i, self.zone_de(i)).map_or_else(|| self.but(i), |b| b.to_f64());
         self.pose(i, but.to_i32_round());
         self.fens[i].vol = Some(Vol::new(self.nid(i), 0.0));
         self.fens[i].vol.as_mut().unwrap().va(but, 1.0, OUVRE);
@@ -558,7 +565,7 @@ impl Bureau {
         self.donne_la_main(suivante);
     }
 
-    fn ressort(&mut self, i: usize) {
+    pub fn ressort(&mut self, i: usize) {
         let nid = self.nid(i);
         let window = self.fens[i].window.clone();
         // Encore en route vers l'icône : elle n'a pas quitté sa place.
@@ -572,21 +579,21 @@ impl Bureau {
 
     /// Agrandie, plein écran, ou de retour à sa taille.
     pub fn change(&mut self, t: &ToplevelSurface, agrandie: bool, plein: bool) {
-        let Some(i) = self.position(t.wl_surface()) else { return };
-        let normale = !self.fens[i].agrandie && !self.fens[i].plein;
-        let depart = self.but(i);
-        if normale && (agrandie || plein) && self.fens[i].etat == Etat::Posee {
-            self.fens[i].avant = Some(depart.to_i32_round());
+        if let Some(i) = self.position(t.wl_surface()) {
+            self.etend(i, self.zone_de(i), agrandie, plein, None);
         }
-        self.fens[i].agrandie = agrandie;
-        self.fens[i].plein = plein;
-        let but = if plein {
-            Some(self.zone_de(i))
-        } else if agrandie {
-            Some(self.libre(self.zone_de(i)))
-        } else {
-            self.fens[i].avant.take()
-        };
+    }
+
+    /// Elle remplit l'écran `z`, ou sa moitié, ou reprend sa place d'avant.
+    pub fn etend(&mut self, i: usize, z: Rectangle<i32, Logical>, agrandie: bool, plein: bool, cote: Option<Bord>) {
+        let Some(t) = self.fens[i].window.toplevel().cloned() else { return };
+        let (normale, depart) = (!self.fens[i].remplit(), self.but(i));
+        let f = &mut self.fens[i];
+        (f.agrandie, f.plein, f.cote) = (agrandie, plein, cote);
+        if normale && f.remplit() && f.etat == Etat::Posee {
+            f.avant = Some(depart.to_i32_round());
+        }
+        let but = self.etendue(i, z).or_else(|| self.fens[i].avant.take());
         t.with_pending_state(|s| {
             for (etat, oui) in [(State::Maximized, agrandie), (State::Fullscreen, plein)] {
                 if oui {
@@ -611,7 +618,7 @@ impl Bureau {
     /// On tire une fenêtre par sa barre. Agrandie, elle reprend sa taille ; dans tous les cas, elle vient sous la souris ou le doigt.
     pub fn decroche(&mut self, i: usize, main: Point<f64, Logical>) {
         let (window, t) = (self.fens[i].window.clone(), self.fens[i].window.toplevel().unwrap().clone());
-        if self.fens[i].agrandie {
+        if self.fens[i].remplit() {
             self.change(&t, false, false);
         }
         let Some(coin) = self.space.element_location(&window) else { return };
@@ -762,10 +769,10 @@ impl Bureau {
     pub fn avance(&mut self, dt: f64) -> bool {
         let mut bouge = false;
         self.range_dock();
-        bouge |= self.tourne.avance(dt) | self.clavier_avance(dt) | self.loupe.avance(dt, 0.002);
+        bouge |= self.tourne.avance(dt) | self.clavier_avance(dt) | self.loupe.avance(dt, 0.002) | self.apercu.avance(dt);
         for i in 0..self.fens.len() {
             // La fenêtre peut changer de taille ou de place pendant qu'elle vole : elle suit.
-            if self.fens[i].vol.as_ref().is_some_and(|v| !v.rentre()) && !self.fens[i].agrandie && !self.fens[i].plein {
+            if self.fens[i].vol.as_ref().is_some_and(|v| !v.rentre()) && !self.fens[i].remplit() {
                 let but = self.but(i);
                 self.fens[i].vol.as_mut().unwrap().vise(but);
             }
@@ -784,7 +791,7 @@ impl Bureau {
             self.fens[i].vol = None;
         }
         let dessus = self.dessus();
-        let plein = self.dessus_du_premier().is_some_and(|i| self.fens[i].agrandie || self.fens[i].plein);
+        let plein = self.dessus_du_premier().is_some_and(|i| self.fens[i].remplit());
         let accueille = self.fens.iter().any(|f| f.vol.as_ref().is_some_and(Vol::rentre));
         self.dock.reste = if accueille { 0.45 } else { self.dock.reste - dt };
         bouge |= plein && self.dock.reste > 0.0;
@@ -834,7 +841,11 @@ impl Bureau {
         self.tiroir_morceaux(p, &mut m);
         self.recents_morceaux(r, p, Point::default(), &mut m);
         let monte = Point::from((0.0, self.clavier.leve.v));
-        for f in fens {
+        for (n, f) in fens.into_iter().enumerate() {
+            // Juste sous la fenêtre qu'on tire.
+            if n == 1 {
+                self.apercu_morceau(p, Point::default(), &mut m);
+            }
             match &f.vol {
                 Some(v) if v.t.but == 0.0 || v.t.v < 0.999 => {}
                 Some(v) => {
@@ -846,6 +857,9 @@ impl Bureau {
                     self.posee(r, p, f, Rectangle::new(coin.to_f64() - monte, f.window.geometry().size.to_f64()), &mut m);
                 }
             }
+        }
+        if self.space.elements().count() < 2 {
+            self.apercu_morceau(p, Point::default(), &mut m);
         }
         self.recents_voile(p, &mut m);
         if let Some(f) = &self.fond {
