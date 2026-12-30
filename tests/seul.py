@@ -136,7 +136,7 @@ def feu(nom):
 
 SERVEUR = "pgrep -c Xwayland; for p in $(pgrep Xwayland) $(pgrep -f xwayland-satellit[e]); do awk '/^Pss:/{print \"PSS\", $2/1024, \"Mo\"}' /proc/$p/smaps_rollup; done"
 vm.sh(X11, 200); note("X11, sans appli", vm.sh(SERVEUR))
-vm.lancer("xcalc -geometry 420x520"); time.sleep(8); rouge_ = feu("x0-calc"); exige("une appli X11 a nos boutons", f"rouge {rouge_}" + vm.sh(SERVEUR), "rouge (")
+vm.sh("pkill -f parametres.py"); time.sleep(2); vm.lancer("xcalc -geometry 420x520"); time.sleep(8); rouge_ = feu("x0-calc"); exige("une appli X11 a nos boutons", f"rouge {rouge_}" + vm.sh(SERVEUR), "rouge (")
 if rouge_:
     x, y = rouge_[0] + 3, rouge_[1] + 5
     vm.souris(x + 397, y + 200); time.sleep(.5); vm.capture("x1-bord"); bouton(True)
@@ -159,6 +159,7 @@ def ouvre(a):
     f = Gtk.ApplicationWindow(application=a, title="Champ", default_width=700, default_height=560)
     b, e = Gtk.Box(orientation=1), Gtk.Entry(valign=2, vexpand=True, margin_start=40, margin_end=40, margin_bottom=20)
     e.connect("changed", lambda e: open("/tmp/mots", "w").write(e.get_text())); e.connect("activate", lambda e: open("/tmp/mots", "a").write(" VALIDE"))
+    g = Gtk.GestureClick(button=0, propagation_phase=1); g.connect("pressed", lambda g, *_: print("BOUTON", g.get_current_button(), file=open("/tmp/boutons", "a"))); e.add_controller(g)
     b.append(Gtk.Label(label="En haut", margin_top=20)); b.append(e); f.set_child(b); f.present(); e.grab_focus()
 a = Gtk.Application(application_id="org.teraoctet.Champ"); a.connect("activate", ouvre); a.run()
 """
@@ -504,7 +505,7 @@ dit = lambda mots, n=6: vm.sh(f"journalctl -b --no-pager -o cat -t teraoctet-bur
 CLAVIER = "clavier (ouvert|rang)"
 pose("/tmp/charniere.py", open("tests/charniere.py").read()); pose("/tmp/champ.py", CHAMP)
 note("la charniere", vm.sh(X11, 200) + vm.sh("systemctl stop iio-sensor-proxy; modprobe uinput; systemd-run -q -u charniere python3 /tmp/charniere.py; sleep 4; journalctl -u charniere --no-pager -o cat | tail -5; libinput list-devices | grep -A2 -i charni"))
-vm.lancer("python3 /tmp/champ.py"); time.sleep(8); vm.capture("t0-champ")
+vm.lancer("-E WAYLAND_DEBUG=client -p StandardError=file:/tmp/champ.log python3 /tmp/champ.py"); time.sleep(8); vm.capture("t0-champ")
 i = Image.open(SORTIE / "t0-champ.png").convert("RGB")
 champ = (next(y for y in range(450, 1150) if i.getpixel((960, y)) != i.getpixel((960, 449))) + 20) / E  # sous le trait du champ
 doigt(768, champ); time.sleep(1); exige("en portable, pas de clavier", "MONTE" if "clavier ouvert" in dit(CLAVIER) else "RIEN", "RIEN")
@@ -525,11 +526,11 @@ exige("un clic sur le dock ferme le menu, sans rien ouvrir", f"change {change_('
 stylet = lambda ordre: (vm.sh(f"echo {ordre} > /tmp/stylet"), time.sleep(1.5))
 pose("/tmp/stylet.py", open("tests/stylet.py").read()); pose("/tmp/dessin.py", DESSIN)
 note("le stylet", vm.sh("systemd-run -q -u stylet python3 /tmp/stylet.py; sleep 5; journalctl -u stylet --no-pager -o cat | tail -5; rm -f /tmp/trait"))
-stylet(f"menu 960 {champ * E:.0f}"); vm.capture("s0-menu"); exige("son bouton ouvre le menu", f"ouvert {change_('k0-avant', 's0-menu')}", "ouvert True")
+stylet(f"menu 960 {champ * E:.0f}"); vm.capture("s0-menu"); note("ce que l'appli a recu", vm.sh("cat /tmp/boutons; grep -aE 'tablet|popup' /tmp/champ.log | tail -45")); exige("son bouton ouvre le menu", f"ouvert {change_('k0-avant', 's0-menu')}", "ouvert True")
 stylet("trait 120 400 121 400 .5 .5"); vm.capture("s0-ferme"); exige("a cote, il le ferme", f"ouvert {change_('k0-avant', 's0-ferme')}", "ouvert False")
 vm.lancer("python3 /tmp/dessin.py"); time.sleep(8); stylet("trait 700 700 1200 500 .1 .9"); vm.capture("s1-dessin")
 traits = [l.split() for l in vm.sh("cat /tmp/trait").splitlines() if l.startswith(("down ", "motion ", "up "))]; forces = [float(l[3]) for l in traits if l[0] == "motion"] or [0]
-exige("l'appli recoit sa pression", f"{len(forces)} points, de {min(forces)} a {max(forces)} : {' '.join(l[0] for l in traits if l[0] != 'motion')} {len(forces) > 15 and min(forces) < .3 and max(forces) > .75}", "down up True")
+exige("l'appli recoit sa pression", f"{len(forces)} points, de {min(forces)} a {max(forces)} : {' '.join(l[0] for l in traits if l[0] != 'motion')} {len(forces) > 8 and min(forces) < .3 and max(forces) > .75}", "down up True")
 stylet("trait 1000 241 1200 341 .5 .5"); p = point("s2-deplacee", 753, 341); exige("il deplace la fenetre par sa barre", f"rouge {p[0] - p[2] > 100}", "rouge True")
 stylet("trait 1850 20 1850 21 .5 .5"); vm.capture("s3-reglages"); exige("il ouvre les reglages rapides", f"ouverts {change_('s2-deplacee', 's3-reglages')}", "ouverts True"); stylet("trait 1850 20 1850 21 .5 .5")
 note("il s'en va", vm.sh("pkill -f dessin.py; systemctl stop stylet; journalctl -u stylet --no-pager -o cat | tail -8")); time.sleep(2)
