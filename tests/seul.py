@@ -40,6 +40,13 @@ def reconnecte():
         vm.touches("ret"); time.sleep(3); vm.ecrit("soleil"); vm.touches("ret"); time.sleep(20)
 
 
+def vivant(quand):
+    """Notre bureau tourne encore ? Sans lui, GNOME revient et la suite ne veut plus rien dire."""
+    if "ICI" not in vm.sh("pgrep -u user -x teraoctet-burea >/dev/null && echo I''CI"):
+        note(f"NOTRE BUREAU EST TOMBE : {quand}", vm.sh("journalctl -b --no-pager -o cat | grep -E 'teraoctet-burea|panicked|earlyoom|oom' | tail -30"))
+        sys.exit(f"notre bureau est tombe : {quand} ; rates avant : {rates}")
+
+
 ram = lambda titre: note(titre, "\n".join(re.findall(r"(?:RAM \S+ \d+ Mo|UTILISEE \d+ Mo)", vm.sh(RAM, 60))))
 ram("GNOME")
 if GREFFE:
@@ -349,7 +356,7 @@ vm.clic(ou[0] + 6, ou[1] + 6); time.sleep(1.5); exige("un clic la previent, elle
 vm.souris(ou[0] + 6, ou[1] + 6); time.sleep(.3); vm.clic(ou[0] + 6, ou[1] + 6, "right"); time.sleep(1.5); vm.capture("w6-menu")
 for t in ("down", "down", "down", "ret"): vm.touches(t); time.sleep(.3)
 time.sleep(1); vm.capture("w6-sous"); vm.touches("down"); time.sleep(.3); vm.touches("ret"); time.sleep(1); exige("son menu, et le menu dedans", vm.sh("cat /tmp/signe.log"), "CHOISI 6")
-vm.sh("pkill -f signe.p[y]"); time.sleep(1.5); exige("elle s'en va avec l'appli", f"vue {bool(signe('w6-partie', (20, 200, 60)))}", "vue False")
+vm.sh("pkill -f signe.p[y]"); time.sleep(1.5); exige("elle s'en va avec l'appli", f"vue {bool(signe('w6-partie', (20, 200, 60)))}", "vue False"); vivant("petites icones")
 # Le fond d'ecran, le dock et les mouvements, choisis dans Parametres.
 tera = lambda cle, v: (vm.user(f"gsettings set org.teraoctet {cle} {v}"), time.sleep(2))
 FOND = "gsettings set org.gnome.desktop.background picture-uri file:///usr/share/backgrounds/teraoctet/"
@@ -367,7 +374,7 @@ COULEUR = "journalctl -b --no-pager -o cat -t teraoctet-bureau | grep 'couleur d
 vm.user(f"gsettings set {C} night-light-enabled false"); time.sleep(3); exige("puis reviennent", vm.sh(COULEUR + "true"), "6500 K")
 # La capture d'ecran : par le menu T, en tracant une zone ; puis au clavier. Elle est dans Images, et prete a coller.
 PHOTOS = """python3 -c 'import glob,os,struct; [print("taille", *struct.unpack(">II", open(f, "rb").read(24)[16:])) for f in sorted(glob.glob("/home/user/*/Capt*/*.png"), key=os.path.getmtime)]'"""
-vm.clic(26, 17); time.sleep(1); vm.clic(100, 188); time.sleep(1.5); vm.capture("q0-choix"); exige("l'ecran se fige pour choisir", sombre("q0-choix"), "voile True")
+vivant("captures"); vm.clic(26, 17); time.sleep(1); vm.clic(100, 188); time.sleep(1.5); vm.capture("q0-choix"); exige("l'ecran se fige pour choisir", sombre("q0-choix"), "voile True")
 vm.touches("esc"); time.sleep(1); exige("Echap y renonce", sombre("q0-ferme"), "voile False"); clic("console"); time.sleep(7)
 vm.touches("print"); time.sleep(1.5); glisse(700, 300, 1100, 600, "q1-trace"); vm.capture("q1-prise"); time.sleep(3); vm.capture("q1-dit"); exige("la zone tracee", vm.sh(PHOTOS), "taille 400 300")
 vm.touches("shift", "print"); time.sleep(4); exige("tout l'ecran", vm.sh(PHOTOS), "taille 1920 1080"); vm.touches("alt", "print"); time.sleep(4); vm.capture("q2-fenetre"); note("la fenetre", vm.sh(PHOTOS + "; ls /home/user/*/Capt*"))

@@ -392,10 +392,10 @@ unsafe extern "C" fn bouge(m: *mut c_void, etat: *mut c_void, _: *mut c_void) ->
     0
 }
 
-/// Une appli s'en est allée.
+/// Une appli s'en est allée. On rend 1 : après un 0, le bus nous rappelle aussitôt, sans fin.
 unsafe extern "C" fn partie(_: *mut c_void, etat: *mut c_void) -> c_int {
     (*etat.cast::<Etat>()).demandes.push(Demande::Signets);
-    0
+    1
 }
 
 /// La réponse à une de nos questions.
