@@ -3,7 +3,11 @@
 //! (org.freedesktop.ScreenSaver) et la page « Écrans » de Paramètres, et ce que dit logind de la mise en veille.
 use std::{
     ffi::{c_char, c_int, c_void, CStr, CString},
-    os::fd::{BorrowedFd, OwnedFd, RawFd},
+    os::{
+        fd::{BorrowedFd, OwnedFd, RawFd},
+        unix::ffi::OsStrExt,
+    },
+    path::Path,
     ptr::{null, null_mut},
 };
 
@@ -26,6 +30,7 @@ extern "C" {
     fn sd_bus_track_add_sender(suivi: *mut c_void, m: *mut c_void) -> c_int;
     fn sd_bus_track_count(suivi: *mut c_void) -> u32;
     fn sd_bus_track_unref(suivi: *mut c_void) -> *mut c_void;
+    fn sd_bus_message_ref(m: *mut c_void) -> *mut c_void;
     fn sd_bus_message_unref(m: *mut c_void) -> *mut c_void;
     fn sd_bus_unref(bus: *mut c_void) -> *mut c_void;
     fn sd_bus_get_fd(bus: *mut c_void) -> c_int;
@@ -88,6 +93,8 @@ pub enum Demande {
     Present,
     /// Paramètres change les écrans, pour garder ce choix ou juste pour voir.
     Ecrans(Vec<Place>, bool),
+    /// Une appli veut une capture d'écran.
+    Capture,
 }
 
 #[derive(Default)]
@@ -100,6 +107,8 @@ struct Boite {
     serie: u32,
     dalles: Vec<Dalle>,
     places: Vec<Place>,
+    /// L'appli qui attend sa capture.
+    capture: Option<*mut c_void>,
 }
 
 pub struct Bus {
@@ -303,6 +312,33 @@ unsafe extern "C" fn affichage(m: *mut c_void, boite: *mut c_void, _: *mut c_voi
         return sd_bus_reply_method_return(m, c"v".as_ptr(), genre.as_ptr(), v as c_int);
     }
     0
+}
+
+const PORTAIL: &CStr = c"org.freedesktop.impl.portal.desktop.teraoctet";
+
+/// Une appli demande une capture (org.freedesktop.impl.portal.Screenshot). On se dit en version 1 : le portail ne pose pas de
+/// question, c'est notre écran de choix qui la pose. Réponse : 0 et l'image, 1 si on y renonce, 2 si on ne peut pas.
+unsafe extern "C" fn portail(m: *mut c_void, boite: *mut c_void, _: *mut c_void) -> c_int {
+    let boite = &mut *boite.cast::<Boite>();
+    let est = |interface: &CStr, nom: &CStr| sd_bus_message_is_method_call(m, interface.as_ptr(), nom.as_ptr()) > 0;
+    const CAPTURE: &CStr = c"org.freedesktop.impl.portal.Screenshot";
+    if est(CAPTURE, c"Screenshot") && boite.capture.is_none() {
+        boite.capture = Some(sd_bus_message_ref(m));
+        boite.demandes.push(Demande::Capture);
+        return 1;
+    }
+    if est(CAPTURE, c"Screenshot") || est(CAPTURE, c"PickColor") {
+        return sd_bus_reply_method_return(m, c"ua{sv}".as_ptr(), 2u32, 0 as c_int);
+    }
+    if est(PROPRIETES, c"GetAll") {
+        return sd_bus_reply_method_return(m, c"a{sv}".as_ptr(), 1 as c_int, c"version".as_ptr(), c"u".as_ptr(), 1u32);
+    }
+    0
+}
+
+/// L'adresse d'un fichier, comme les applis se la passent.
+fn adresse(f: &Path) -> String {
+    f.as_os_str().as_bytes().iter().fold(String::from("file://"), |t, b| if b.is_ascii_alphanumeric() || b"/-._~".contains(b) { t + &char::from(*b).to_string() } else { t + &format!("%{b:02X}") })
 }
 
 /// ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv}
@@ -601,8 +637,9 @@ impl Bus {
             }
             ok(sd_bus_request_name(b.bus, NOM.as_ptr(), 1))?; // SD_BUS_NAME_REPLACE_EXISTING
             ok(sd_bus_add_object(b.bus, null_mut(), CHEMIN_AFFICHAGE.as_ptr(), affichage, b.boite.cast()))?;
+            ok(sd_bus_add_object(b.bus, null_mut(), c"/org/freedesktop/portal/desktop".as_ptr(), portail, b.boite.cast()))?;
             // Dans une fenêtre d'un autre bureau, c'est lui qui s'en occupe.
-            for nom in [ECRAN, AFFICHAGE] {
+            for nom in [ECRAN, AFFICHAGE, PORTAIL] {
                 if let Err(e) = ok(sd_bus_request_name(b.bus, nom.as_ptr(), 1)) {
                     eprintln!("{} : {e}", nom.to_string_lossy());
                 }
@@ -645,6 +682,20 @@ impl Bus {
         unsafe { (*self.boite).tenus.iter().any(|(_, suivi)| sd_bus_track_count(*suivi) > 0) }
     }
 
+    /// La capture demandée par une appli. `None` : on y a renoncé.
+    pub fn capture_rendue(&self, fichier: Option<&Path>) {
+        // SAFETY : la demande a été gardée avec sd_bus_message_ref ; les arguments suivent les types « ua{sv} ».
+        unsafe {
+            let Some(m) = (*self.boite).capture.take() else { return };
+            match fichier.and_then(|f| CString::new(adresse(f)).ok()) {
+                Some(a) => sd_bus_reply_method_return(m, c"ua{sv}".as_ptr(), 0u32, 1 as c_int, c"uri".as_ptr(), c"s".as_ptr(), a.as_ptr()),
+                None => sd_bus_reply_method_return(m, c"ua{sv}".as_ptr(), 1u32, 0 as c_int),
+            };
+            sd_bus_message_unref(m);
+            sd_bus_flush(self.bus);
+        }
+    }
+
     /// L'utilisateur a choisi : l'appli l'apprend.
     pub fn choisi(&self, id: u32, cle: &str) {
         let Ok(cle) = CString::new(cle) else { return };
@@ -667,6 +718,9 @@ impl Drop for Bus {
         // SAFETY : le bus part en premier, plus personne ne lira « boite ».
         unsafe {
             (*self.boite).rends(|_, _| true);
+            if let Some(m) = (*self.boite).capture.take() {
+                sd_bus_message_unref(m);
+            }
             sd_bus_unref(self.bus);
             drop(Box::from_raw(self.boite));
         }
@@ -675,7 +729,12 @@ impl Drop for Bus {
 
 #[cfg(test)]
 mod essais {
-    use super::{chemin_seance, identifiant};
+    use super::{adresse, chemin_seance, identifiant};
+
+    #[test]
+    fn l_adresse_d_un_fichier() {
+        assert_eq!(adresse("/home/léa/a b.png".as_ref()), "file:///home/l%C3%A9a/a%20b.png");
+    }
 
     #[test]
     fn le_chemin_d_une_seance() {

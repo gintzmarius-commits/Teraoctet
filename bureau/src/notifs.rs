@@ -207,6 +207,7 @@ impl Bureau {
             Demande::Verrouille if verrou_permis() => return self.ferme_a_cle(false),
             Demande::Verrouille => return,
             Demande::Ecrans(places, a_garder) => return self.essaie_ecrans(places, a_garder),
+            Demande::Capture => return self.photo_pour_une_appli(),
             Demande::Present => {
                 self.allume();
                 return;

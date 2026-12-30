@@ -1,6 +1,11 @@
 //! La capture d'écran : une zone qu'on trace, tout l'écran, ou une fenêtre. L'image va dans Images, et dans le presse-papiers.
 //! La même zone peut devenir une vidéo (partage.rs).
-use std::{fmt::Write as _, fs, path::PathBuf, sync::Arc};
+use std::{
+    fmt::Write as _,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use resvg::tiny_skia::{IntRect, IntSize, Pixmap};
 use smithay::{
@@ -35,7 +40,8 @@ pub enum Quoi {
 
 /// Ce que rend le fil qui enregistre.
 pub enum Retour {
-    Photo(Result<(PathBuf, Vec<u8>), String>),
+    /// Vrai : une appli l'attend.
+    Photo(Result<(PathBuf, Vec<u8>), String>, bool),
     Film(Result<PathBuf, String>),
 }
 
@@ -57,6 +63,8 @@ pub struct Photo {
     /// On veut une vidéo, et la zone choisie : elle commence quand l'écran figé est parti.
     video: bool,
     a_filmer: Option<Cadre>,
+    /// Une appli attend la réponse (bus.rs).
+    pour_une_appli: bool,
     eclair: Ressort,
     bandeau: Option<Dessin>,
     retour: channel::Sender<Retour>,
@@ -112,6 +120,7 @@ impl Photo {
             appui: None,
             video: false,
             a_filmer: None,
+            pour_une_appli: false,
             eclair: Ressort::new(0.0),
             bandeau: None,
             retour,
@@ -138,6 +147,22 @@ impl Bureau {
         if !self.photo.ouverte() {
             self.photo.voulue = Some((quoi, apres_menu));
             self.sale = true;
+        }
+    }
+
+    /// Elle ne prend rien elle-même : c'est toi qui choisis ce qu'elle verra, ou qui refuses.
+    pub fn photo_pour_une_appli(&mut self) {
+        if self.verrouille() || self.photo.ouverte() || self.photo.voulue.is_some() {
+            return self.photo_repond(None);
+        }
+        self.photo.pour_une_appli = true;
+        self.photo_demande(Quoi::Choix, false);
+    }
+
+    fn photo_repond(&mut self, fichier: Option<&Path>) {
+        self.photo.pour_une_appli = false;
+        if let Some(b) = &self.rapides.notifs.bus {
+            b.capture_rendue(fichier);
         }
     }
 
@@ -182,21 +207,28 @@ impl Bureau {
         let (l, h, x, y) = (px(t.w), px(t.h), px(z.loc.x), px(z.loc.y));
         let (taille, z) = ((l as u32, h as u32), (x, y, px(z.size.w).min(l - x) as u32, px(z.size.h).min(h - y) as u32));
         let retour = self.photo.retour.clone();
-        std::thread::spawn(move || retour.send(Retour::Photo(range(octets, taille, z))));
+        let pour_une_appli = std::mem::take(&mut self.photo.pour_une_appli);
+        std::thread::spawn(move || retour.send(Retour::Photo(range(octets, taille, z), pour_une_appli)));
         self.photo.eclair = Ressort::new(0.7);
         self.photo.eclair.va(0.0, (0.5, 1.0));
         self.photo_ferme();
     }
 
     pub fn photo_ferme(&mut self) {
-        self.photo.depart = None;
+        if self.photo.pour_une_appli {
+            self.photo_repond(None);
+        }
+        (self.photo.voulue, self.photo.depart) = (None, None);
         self.photo.vue.va(0.0, ACCUEIL);
         self.sale = true;
     }
 
     pub fn photo_rangee(&mut self, r: Retour) {
         let (r, titre, corps) = match r {
-            Retour::Photo(r) => {
+            Retour::Photo(r, pour_une_appli) => {
+                if pour_une_appli {
+                    self.photo_repond(r.as_ref().ok().map(|(fichier, _)| fichier.as_path()));
+                }
                 let r = r.map(|(fichier, png)| {
                     (self.photo.copie, self.copie) = (Arc::new(png), None);
                     set_data_device_selection(&self.display_handle, &self.seat, vec!["image/png".into()], ());

@@ -22,7 +22,7 @@ def exige(titre, texte, mot):
 
 
 GREFFE = "greffe" in sys.argv  # l'ISO est plus vieille que le bureau : on le pose dedans
-POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py usr/share/teraoctet/applis/partage.py etc/xdg/xdg-desktop-portal-wlr/config usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite etc/pam.d/teraoctet-verrou"
+POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-sessions/teraoctet.desktop usr/share/xdg-desktop-portal/teraoctet-portals.conf usr/share/xdg-desktop-portal/portals/teraoctet.portal usr/lib/systemd/user/teraoctet.target usr/share/teraoctet/applis/parametres.py usr/share/teraoctet/applis/partage.py etc/xdg/xdg-desktop-portal-wlr/config usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite etc/pam.d/teraoctet-verrou"
 if GREFFE:
     subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
 DISQUE = ["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else []
@@ -152,6 +152,13 @@ def pose(nom, texte):
         vm.sh(f"echo '{base64.b64encode(texte.encode()[i:i + 1500]).decode()}' | base64 -d {'>>' if i else '>'} {nom}")
 
 
+DEMANDE = """from gi.repository import Gio, GLib
+b = Gio.bus_get_sync(Gio.BusType.SESSION); l = GLib.MainLoop()
+def recu(*a):
+    r, v = a[5].unpack(); print("REPONSE", r, v.get("uri", ""), file=open("/tmp/demande", "a")); l.quit()
+b.signal_subscribe(None, "org.freedesktop.portal.Request", "Response", None, None, 0, recu)
+b.call_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Screenshot", "Screenshot", GLib.Variant("(sa{sv})", ("", {})), None, 0, -1); l.run()
+"""
 CHAMP = """import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
@@ -294,6 +301,10 @@ vm.touches("esc"); time.sleep(1); exige("Echap y renonce", sombre("q0-ferme"), "
 vm.touches("print"); time.sleep(1.5); glisse(700, 300, 1100, 600, "q1-trace"); vm.capture("q1-prise"); time.sleep(3); vm.capture("q1-dit"); exige("la zone tracee", vm.sh(PHOTOS), "taille 400 300")
 vm.touches("shift", "print"); time.sleep(4); exige("tout l'ecran", vm.sh(PHOTOS), "taille 1920 1080"); vm.touches("alt", "print"); time.sleep(4); vm.capture("q2-fenetre"); note("la fenetre", vm.sh(PHOTOS + "; ls /home/user/*/Capt*"))
 vm.sh("pkill -x kgx"); time.sleep(2); pose("/tmp/colle.py", COLLE); vm.lancer("python3 /tmp/colle.py"); time.sleep(8); vm.capture("q3-collee"); exige("on peut la coller", vm.sh("cat /tmp/collee; pkill -f colle.py"), "collee "); time.sleep(2)
+# Une appli demande une capture : elle n'a que ce qu'on lui choisit, ou rien.
+pose("/tmp/demande.py", DEMANDE); vm.lancer("python3 /tmp/demande.py"); time.sleep(4); vm.capture("q6-demande"); exige("une appli qui demande une capture ouvre notre choix", sombre("q6-demande"), "voile True")
+vm.touches("ret"); time.sleep(4); exige("elle recoit l'image choisie", vm.sh("cat /tmp/demande; ls -d \"$(python3 -c 'import urllib.parse as u; print(u.unquote(open(\"/tmp/demande\").read().split()[2][7:]))')\""), "REPONSE 0 file:///home/user/"); vm.lancer("python3 /tmp/demande.py"); time.sleep(4)
+vm.touches("esc"); time.sleep(2); exige("ou un refus", vm.sh("cat /tmp/demande"), "REPONSE 1"); vm.capture("q6-fin")
 # Le partage : personne ne voit l'ecran sans notre accord, et une pastille le dit tant que cela dure.
 
 
