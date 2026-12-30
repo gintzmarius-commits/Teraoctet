@@ -284,7 +284,7 @@ impl Bureau {
             m.push(p.tuile(ecran, &Tuile::unie([1.0; 4], 0.0), f.eclair.v));
         }
         let Some(i) = &f.figee else { return false };
-        let (v, voile) = (f.vue.v.clamp(0.0, 1.0), Tuile::unie([0.02, 0.05, 0.12, 1.0], 0.0));
+        let (v, voile) = (f.vue.v.clamp(0.0, 1.0), Tuile::unie([0.031, 0.063, 0.157, 1.0], 0.0));
         let (l, h) = (ecran.size.w, ecran.size.h);
         let trace = f.depart.map(|d| zone(d, f.ou, (l, h), self.agrandi)).filter(|z| z.size.w > 0.0 && z.size.h > 0.0);
         if let Some(z) = trace {
@@ -294,7 +294,7 @@ impl Bureau {
                 m.push(p.tuile(q, &trait_, 1.0));
             }
             for q in [cadre(0.0, 0.0, l, t), cadre(0.0, b, l, h - b), cadre(0.0, t, g, b - t), cadre(d, t, l - d, b - t)].into_iter().filter(|q| q.size.w > 0.0 && q.size.h > 0.0) {
-                m.push(p.tuile(q, &voile, 0.4 * v));
+                m.push(p.tuile(q, &voile, 0.5 * v));
             }
         } else {
             if let Some(d) = &f.bandeau {
@@ -302,7 +302,7 @@ impl Bureau {
                 m.push(p.image(d, z.loc, z.size, v));
                 m.push(p.tuile(z, &Tuile { haut: blanc, bas: blanc, rayon: 28.0, marge: 30.0, ombre: 0.22, lisere: 0.0 }, v));
             }
-            m.push(p.tuile(ecran, &voile, 0.4 * v));
+            m.push(p.tuile(ecran, &voile, 0.5 * v));
         }
         m.push(p.image(&i.dessin, (0.0, 0.0).into(), ecran.size, 1.0));
         true
