@@ -121,6 +121,8 @@ struct Valeurs {
     delais: Delais,
     /// Combien de fois la loupe grossit, si elle est allumée, et la taille de la flèche.
     loupe: (bool, f64),
+    /// Le lecteur d'écran (lecteur.rs) est voulu.
+    lecteur: bool,
     fleche: f64,
     pointeurs: Pointeurs,
     /// Ce que fait le bouton du PC : « suspend », « interactive » ou « nothing ».
@@ -142,6 +144,7 @@ enum Ordre {
     Nuit(bool),
     Fixe(bool),
     Loupe(bool, f64),
+    Lecteur(bool),
 }
 
 impl Ordre {
@@ -247,7 +250,9 @@ impl Valeurs {
             a: heure("night-light-schedule-to", 6.0),
         };
         self.fixe = dit("gsettings", &["get", TOURNE, "orientation-lock"]).trim() == "true";
-        let loupe = dit("gsettings", &["get", "org.gnome.desktop.a11y.applications", "screen-magnifier-enabled"]).trim() == "true";
+        let aides = dit("gsettings", &["list-recursively", "org.gnome.desktop.a11y.applications"]);
+        self.lecteur = dans(&aides, "screen-reader-enabled") == "true";
+        let loupe = dans(&aides, "screen-magnifier-enabled") == "true";
         self.loupe = (loupe, dit("gsettings", &["get", "org.gnome.desktop.a11y.magnifier", "mag-factor"]).trim().parse().unwrap_or(2.0_f64).clamp(1.0, 10.0));
         self.fleche = curseur(nombre(&dit("gsettings", &["get", "org.gnome.desktop.interface", "cursor-size"])));
         let [souris, pave, touches] = ["mouse", "touchpad", "keyboard"].map(|quoi| dit("gsettings", &["list-recursively", &format!("org.gnome.desktop.peripherals.{quoi}")]));
@@ -356,6 +361,10 @@ fn travaille(ordres: mpsc::Receiver<Ordre>, retour: channel::Sender<Valeurs>) {
                     dit("gsettings", &["set", "org.gnome.desktop.a11y.magnifier", "mag-factor", &fois.to_string()]);
                     dit("gsettings", &["set", "org.gnome.desktop.a11y.applications", "screen-magnifier-enabled", if oui { "true" } else { "false" }]);
                     v.loupe = (oui, fois);
+                }
+                Ordre::Lecteur(oui) => {
+                    dit("gsettings", &["set", "org.gnome.desktop.a11y.applications", "screen-reader-enabled", if oui { "true" } else { "false" }]);
+                    v.lecteur = oui;
                 }
                 Ordre::Muet => {
                     dit("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
@@ -514,13 +523,17 @@ impl Rapides {
             .insert_source(retours, |evenement, _, bureau| {
                 if let channel::Event::Msg(v) = evenement {
                     bureau.clavier(&v.clavier);
-                    let (delais, sombre) = (bureau.rapides.v.delais, bureau.rapides.v.sombre);
+                    let (delais, sombre, lecteur) = (bureau.rapides.v.delais, bureau.rapides.v.sombre, bureau.rapides.v.lecteur);
                     if bureau.rapides.recois(v) {
                         bureau.suit_le_capteur();
                         bureau.loupe_suit();
                         bureau.accorde();
                         if bureau.rapides.v.delais != delais {
                             bureau.surveille();
+                        }
+                        if bureau.rapides.v.lecteur != lecteur {
+                            // Le nom du programme est « orca » : c'est un script.
+                            bureau.lance(if lecteur { "pkill -u $(id -u) -x orca" } else { "orca --replace" });
                         }
                         if bureau.rapides.v.sombre != sombre {
                             bureau.oublie_barre();
@@ -594,6 +607,10 @@ impl Rapides {
             c => (true, (fois + 0.5 * c as f64).clamp(1.0, 10.0)),
         };
         self.dis(Ordre::Loupe(self.v.loupe.0, self.v.loupe.1));
+    }
+
+    pub fn lecteur_touche(&mut self) {
+        self.dis(Ordre::Lecteur(!self.v.lecteur));
     }
 
     fn dis(&self, o: Ordre) {

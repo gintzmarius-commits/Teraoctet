@@ -49,6 +49,8 @@ enum Raccourci {
     Choisit(Keysym),
     /// Super+Alt+8, puis + et -.
     Loupe(i32),
+    /// Super+Alt+S
+    Lecteur,
     /// Super et une flèche, Super+H, Super+D, Alt+F4 (bords.rs).
     Fenetre(Keysym),
     /// Alt+Tab. Avec Maj, dans l'autre sens : -1.
@@ -234,6 +236,10 @@ impl Bureau {
                 let (seul, appui) = (self.session.is_some(), event.state() == KeyState::Pressed);
                 let (mut panneau, mut lache) = (false, false);
                 self.frappe_cesse(event.key_code(), appui);
+                if self.lecteur_touche(event.key_code(), appui, event.time_msec()) {
+                    self.super_seul = false;
+                    return;
+                }
                 let raccourci = clavier.input(self, event.key_code(), event.state(), serial, event.time_msec(), |bureau, touches, touche| {
                     let sym = touche.modified_sym().raw();
                     // Super, pressée puis relâchée seule : toutes les applis. L'appli la voit passer aussi, sinon elle la croirait encore enfoncée.
@@ -277,6 +283,7 @@ impl Bureau {
                         return FilterResult::Intercept(Raccourci::Loupe(cran));
                     }
                     match sym {
+                        keysyms::KEY_s | keysyms::KEY_S if appui && touches.logo && touches.alt => FilterResult::Intercept(Raccourci::Lecteur),
                         keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 if seul && appui => FilterResult::Intercept(Raccourci::Session((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)),
                         keysyms::KEY_Delete if seul && appui && touches.ctrl && touches.alt => FilterResult::Intercept(Raccourci::Quitte),
                         keysyms::KEY_l | keysyms::KEY_L if appui && touches.logo && bureau.rapides.cle() => FilterResult::Intercept(Raccourci::Verrouille),
@@ -316,6 +323,7 @@ impl Bureau {
                         self.rapides.loupe_touche(cran);
                         self.loupe_suit();
                     }
+                    Some(Raccourci::Lecteur) => self.rapides.lecteur_touche(),
                     Some(Raccourci::Fenetre(sym)) => self.fenetre_touche(sym),
                     Some(Raccourci::Photo(quoi)) => self.photo_demande(quoi, false),
                     Some(Raccourci::Choisit(sym)) => self.photo_tape(sym),

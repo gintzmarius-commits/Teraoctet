@@ -26,7 +26,7 @@ POSES = "usr/bin/teraoctet-bureau usr/bin/teraoctet-session usr/share/wayland-se
 if GREFFE:
     subprocess.run(f"cd config/includes.chroot && chmod 755 usr/bin/teraoctet-* usr/libexec/teraoctet-ecran usr/libexec/xwayland-satellite && tar cf /tmp/seul.tar --owner=0 --group=0 {POSES}", shell=True, check=True)
 DISQUE = ["-drive", "file=/tmp/seul.tar,format=raw,if=virtio,readonly=on"] if GREFFE else []
-POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 xwayland libxcb-cursor0 xdg-desktop-portal-wlr wf-recorder wayland-utils libinput-tools gstreamer1.0-tools gstreamer1.0-pipewire gstreamer1.0-plugins-base-apps 2>&1 | tail -2"
+POSER = "tar xf /dev/vda -C / --no-same-permissions; apt-get update -qq; apt-get install -y -qq --no-install-recommends libseat1 xwayland libxcb-cursor0 xdg-desktop-portal-wlr wf-recorder wayland-utils libinput-tools orca speech-dispatcher speech-dispatcher-espeak-ng gstreamer1.0-tools gstreamer1.0-pipewire gstreamer1.0-plugins-base-apps 2>&1 | tail -2"
 SON = ["-audiodev", "none,id=son", "-device", "intel-hda", "-device", "hda-duplex,audiodev=son"]
 vm = VM("seul", ram="8G", options=DISQUE + SON)
 vm.pret(); time.sleep(60)
@@ -166,6 +166,18 @@ def recu(*a):
     r, v = a[5].unpack(); print("REPONSE", r, v.get("uri", ""), file=open("/tmp/demande", "a")); l.quit()
 b.signal_subscribe(None, "org.freedesktop.portal.Request", "Response", None, None, 0, recu)
 b.call_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Screenshot", "Screenshot", GLib.Variant("(sa{sv})", ("", {})), None, 0, -1); l.run()
+"""
+OREILLE = """from gi.repository import Gio, GLib
+b = Gio.bus_get_sync(Gio.BusType.SESSION)
+def dit(t): print(t, file=open("/tmp/oreille.log", "a"))
+def entend(*a): leve, etat, touche, lettre, code = a[5]; dit(f"TOUCHE {'leve' if leve else 'pose'} {chr(lettre) if lettre > 31 else hex(touche)}")
+def appelle(quoi, v=None): b.call_sync("org.freedesktop.a11y.Manager", "/org/freedesktop/a11y/Manager", "org.freedesktop.a11y.KeyboardMonitor", quoi, v, None, 0, 5000, None)
+b.signal_subscribe(None, "org.freedesktop.a11y.KeyboardMonitor", "KeyEvent", None, None, 0, entend)
+try: appelle("WatchKeyboard"); dit("OUVERT A TOUS")
+except GLib.Error as e: dit("REFUSE" if "AccessDenied" in e.message else e.message)
+Gio.bus_own_name_on_connection(b, "org.gnome.Orca.KeyboardMonitor", 0, None, None)
+def orca(): appelle("WatchKeyboard"); appelle("SetKeyGrabs", GLib.Variant("(aua(uu))", ([0xff63], []))); dit("ECOUTE")
+GLib.timeout_add(500, orca); GLib.MainLoop().run()
 """
 CHAMP = """import gi
 gi.require_version("Gtk", "4.0")
@@ -428,6 +440,9 @@ def ecart(net, grossi):
 
 e = ecart("w0-normal", "w0-loupe"); exige("la loupe grossit autour de la souris", f"ecart {e:.1f} {'JUSTE' if e < 5 else 'FAUX'}", "JUSTE")
 vm.touches("meta_l", "alt", "8"); time.sleep(2); vm.capture("w0-eteinte"); exige("Super+Alt+8 l'eteint", vm.user("gsettings get org.gnome.desktop.a11y.applications screen-magnifier-enabled"), "false")
+if GREFFE:  # il n'est pas encore dans l'ISO
+    vm.touches("meta_l", "alt", "s"); time.sleep(20); exige("Super+Alt+S allume le lecteur d'ecran", vm.sh("pgrep -u user -x orca >/dev/null && echo ALLU''ME; pgrep -a speech; journalctl -b --no-pager -o cat | grep -i -E 'orca|speech' | tail -12; ps -C orca -o rss="), "ALLUME")
+    vm.touches("meta_l", "alt", "s"); time.sleep(5); exige("et l'eteint", vm.sh("pgrep -u user -x orca || echo ETE''INT"), "ETEINT")
 vm.user("gsettings set org.gnome.desktop.interface cursor-size 64"); vm.souris(960, 1); vm.souris(300, 750); time.sleep(3); vm.capture("w1-fleche"); noir = Image.open(SORTIE / "w1-fleche.png").convert("RGB").getpixel((305, 776)); exige("la fleche est plus grande", f"{noir} {'GRANDE' if max(noir) < 60 else 'PETITE'}", "GRANDE")
 vm.user("gsettings reset org.gnome.desktop.interface cursor-size"); vm.sh("pkill -f gnome-text-editor"); time.sleep(2)
 clic("applis"); time.sleep(1.5); vm.clic(766, 618); vm.souris(300, 600); time.sleep(15); vm.capture("b1-calculatrice")
@@ -636,6 +651,11 @@ def change_(a, b):
 vm.capture("k0-avant"); vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.capture("k1-menu"); vm.clic(120, 400); time.sleep(1); vm.capture("k2-ferme")
 exige("un clic a cote ferme le menu", f"ouvert {change_('k0-avant', 'k1-menu')}, puis {change_('k0-avant', 'k2-ferme')}", "ouvert True, puis False")
 vm.touches("s"); time.sleep(.5); exige("le clavier revient au champ", vm.sh("echo MOTS=$(cat /tmp/mots)"), "MOTS=s"); vm.touches("backspace")
+# Le lecteur d'ecran ecoute le clavier. Ici un faux : d'abord un curieux qu'on refuse, puis sous le nom d'Orca. Inser + h n'est que pour lui, et un mot de passe pour personne.
+pose("/tmp/oreille.py", OREILLE); vm.lancer("python3 /tmp/oreille.py"); time.sleep(4); vm.touches("t"); vm.touches("insert", "h"); vm.touches("b"); time.sleep(1); entendu = vm.sh("cat /tmp/oreille.log; echo MOTS=$(cat /tmp/mots)")
+exige("personne d'autre n'ecoute le clavier", entendu, "REFUSE"); exige("le lecteur d'ecran l'entend", entendu, "TOUCHE pose t"); exige("sa touche et une lettre", entendu, "TOUCHE pose h"); exige("l'appli ne les voit pas", entendu, "MOTS=tb")
+vm.sh("loginctl lock-sessions"); time.sleep(3); vm.touches("g"); time.sleep(1); vm.sh("loginctl unlock-sessions"); time.sleep(3); vm.touches("backspace"); vm.touches("backspace"); time.sleep(.5)
+exige("verrouille, il n'entend rien", vm.sh("grep -c 'pose [g]' /tmp/oreille.log || echo RI''EN; cat /tmp/oreille.log; echo MOTS=$(cat /tmp/mots)=; pkill -f oreille.p[y]"), "RIEN")
 vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.capture("k3-menu"); doigt(96, 320); time.sleep(1); vm.capture("k4-ferme")
 exige("un doigt a cote aussi", f"ouvert {change_('k0-avant', 'k3-menu')}, puis {change_('k0-avant', 'k4-ferme')}", "ouvert True, puis False")
 vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.clic(713, 1140); time.sleep(3); vm.souris(960, champ * E); time.sleep(1); vm.capture("k5-dock")

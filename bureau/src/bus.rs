@@ -13,6 +13,7 @@ use std::{
 
 use crate::{
     affichage::{echelles, mode_de, numero_de_mode, valide, Dalle, Place},
+    lecteur::Lecteur,
     signets::{Entree, Signets},
 };
 
@@ -56,6 +57,7 @@ extern "C" {
     pub fn sd_bus_flush(bus: *mut c_void) -> c_int;
     pub fn sd_bus_request_name(bus: *mut c_void, nom: Texte, options: u64) -> c_int;
     pub fn sd_bus_add_object(bus: *mut c_void, slot: *mut *mut c_void, chemin: Texte, f: Recoit, a_nous: *mut c_void) -> c_int;
+    pub fn sd_bus_emit_signal_to(bus: *mut c_void, a: Texte, chemin: Texte, interface: Texte, nom: Texte, types: Texte, ...) -> c_int;
     pub fn sd_bus_emit_signal(bus: *mut c_void, chemin: Texte, interface: Texte, nom: Texte, types: Texte, ...) -> c_int;
     pub fn sd_bus_reply_method_return(m: *mut c_void, types: Texte, ...) -> c_int;
     pub fn sd_bus_message_new_method_return(m: *mut c_void, reponse: *mut *mut c_void) -> c_int;
@@ -136,6 +138,7 @@ pub struct Bus {
     bus: *mut c_void,
     boite: *mut Boite,
     pub signets: Signets,
+    pub lecteur: Lecteur,
 }
 
 /// Une appli peut envoyer n'importe quoi : on coupe.
@@ -864,7 +867,7 @@ impl Bus {
         unsafe {
             let mut bus = null_mut();
             ok(sd_bus_open_user(&mut bus))?;
-            let b = Bus { bus, boite: Box::into_raw(Box::default()), signets: Signets::branche(bus)? };
+            let b = Bus { bus, boite: Box::into_raw(Box::default()), signets: Signets::branche(bus)?, lecteur: Lecteur::branche(bus)? };
             ok(sd_bus_add_object(b.bus, null_mut(), CHEMIN.as_ptr(), recoit, b.boite.cast()))?;
             for chemin in [c"/org/freedesktop/ScreenSaver", c"/ScreenSaver"] {
                 ok(sd_bus_add_object(b.bus, null_mut(), chemin.as_ptr(), ecran, b.boite.cast()))?;
@@ -955,6 +958,7 @@ impl Drop for Bus {
         unsafe {
             (*self.boite).rends(|_, _| true);
             self.signets.vide();
+            self.lecteur.vide();
             if let Some(m) = (*self.boite).capture.take() {
                 sd_bus_message_unref(m);
             }

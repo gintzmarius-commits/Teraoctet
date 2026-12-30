@@ -18,6 +18,7 @@ mod entree;
 mod etat;
 mod frappe;
 mod gestes;
+mod lecteur;
 mod loupe;
 mod menus;
 mod notifs;
