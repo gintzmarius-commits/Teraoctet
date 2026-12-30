@@ -37,6 +37,7 @@ use smithay::{
         renderer::{damage::OutputDamageTracker, gles::GlesRenderer},
         winit::{self, WinitEvent},
     },
+    desktop::utils::send_frames_surface_tree,
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
         calloop::{
@@ -132,6 +133,9 @@ impl Peintre {
         // Écran verrouillé : personne ne les voit, elles n'ont rien à dessiner.
         for w in bureau.space.elements().filter(|_| !bureau.verrouille()) {
             w.send_frame(sortie, bureau.depart.elapsed(), Some(Duration::ZERO), |_, _| Some(sortie.clone()));
+        }
+        if let Some(g) = &bureau.glissee {
+            send_frames_surface_tree(&g.surface, sortie, bureau.depart.elapsed(), Some(Duration::ZERO), |_, _| Some(sortie.clone()));
         }
         bureau.space.refresh();
         bureau.suit_les_ecrans();

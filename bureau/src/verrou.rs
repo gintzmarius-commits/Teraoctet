@@ -116,6 +116,9 @@ impl Bureau {
         self.menus_ferme();
         self.clavier_ouvre(false);
         self.dock.survole(None);
+        if let Some(k) = self.dock.appuyee.take() {
+            self.dock.lache(k);
+        }
         self.numero_verrou = self.numero_verrou.wrapping_add(1);
         let mut vue = Ressort::new(self.verrou.take().map_or(0.0, |v| v.vue.v));
         vue.va(1.0, ACCUEIL);

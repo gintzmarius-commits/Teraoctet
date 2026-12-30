@@ -82,7 +82,12 @@ impl Bureau {
             self.menus_survole(pos);
             self.rapides_glisse(pos);
             self.tiroir_glisse(pos);
+            self.dock.tire(pos.x);
+            self.sale |= self.dock.tiree().is_some();
             return;
+        }
+        if let Some(g) = &mut self.glissee {
+            (g.doigt, self.sale) = (Some(pos), true);
         }
         let Some(ecran) = self.seat.get_touch() else { return };
         let sous = self.sous(pos);

@@ -299,6 +299,7 @@ impl Bureau {
         };
         self.noir_morceau(p, tout.size, &mut m);
         self.souris(r, p, coin, &mut m);
+        self.glissee_morceaux(r, p, coin, &mut m);
         // Verrouillé, il ne montre que le fond.
         let vue = self.verrou_vue();
         if vue > 0.0 {

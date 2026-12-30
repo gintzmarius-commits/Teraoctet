@@ -187,6 +187,18 @@ gardees = vm.user(FAVORIS); gardees = re.findall(r"\['.*?'\]", gardees)[-1]
 vm.clic(X["notes"], 1024, "right"); time.sleep(1); exige("le bouton droit ouvre le menu d'une icone", menu_blanc("j2-icone", X["notes"] + 105, 940), "menu True")
 vm.touches("up"); time.sleep(.3); vm.capture("j2-choix"); vm.touches("ret"); time.sleep(2); vm.capture("j2-retiree"); exige("retirer du dock", "avant " + gardees + " apres " + ("ENCORE" if "TextEditor" in re.findall(r"\['.*?'\]", vm.user(FAVORIS))[-1] else "RETIREE"), "RETIREE")
 vm.user(f'gsettings set org.gnome.shell favorite-apps "{gardees}"'); time.sleep(3); vm.capture("j2-remise")
+# Deplacer une icone : les autres lui font de la place, et le bureau d'avant la retrouve au meme endroit.
+def glisse(x1, y1, x2, y2, nom):
+    vm.souris(x1, y1); time.sleep(.3); bouton(True); time.sleep(.2)
+    for i in range(1, 25):
+        vm.souris(x1 + (x2 - x1) * i / 24, y1 + (y2 - y1) * i / 24); time.sleep(.016)
+    time.sleep(.8); vm.capture(nom); bouton(False); time.sleep(1.5)
+
+
+glisse(X["calculatrice"], 1024, X["photos"], 1010, "j2-tiree"); vm.capture("j2-deplacee")
+rangs = [i for i, n in enumerate(re.findall(r"\[.*?\]", vm.user(FAVORIS))[-1].split(", ")) if "alcul" in n]
+exige("une icone deplacee garde sa place", f"rang {rangs}", "rang [3]"); exige("sans ouvrir l'appli", vm.sh("pgrep -f gnome-calculato[r] || echo FER''MEE"), "FERMEE")
+vm.user(f'gsettings set org.gnome.shell favorite-apps "{gardees}"'); time.sleep(3)
 vm.clic(300, 600, "right"); time.sleep(1); exige("le menu du fond d'ecran", menu_blanc("j3-fond", 300 + 222, 660), "menu True")
 vm.clic(1500, 500); time.sleep(1); exige("un clic a cote le ferme", menu_blanc("j3-ferme", 300 + 222, 660), "menu False")
 clic("notes"); time.sleep(8); clic("console"); time.sleep(8); vm.capture("j4-deux"); exige("deux fenetres", sombre("j4-deux"), "voile False")
@@ -381,6 +393,16 @@ def ouvre(a):
     [note(q) for q in ("down", "motion", "up")]; z.set_draw_func(dessine); z.add_controller(g); f.set_child(z); f.present()
 a = Gtk.Application(application_id="org.teraoctet.Dessin"); a.connect("activate", ouvre); a.run()
 """
+GLISSE = """import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, GObject, Gtk
+def ouvre(a):
+    f = Gtk.ApplicationWindow(application=a, title="Glisse", default_width=700, default_height=400); b = Gtk.Box(homogeneous=True); c = Gtk.CssProvider(); c.load_from_string(".pris{background:#ff00c8}.la{background:#00c8ff}")
+    Gtk.StyleContext.add_provider_for_display(f.get_display(), c, 800); pris = Gtk.Label(label="Prends", halign=3, valign=3, width_request=90, height_request=90, css_classes=["pris"]); la = Gtk.Label(label="Pose", css_classes=["la"])
+    s = Gtk.DragSource(); s.connect("prepare", lambda s, x, y: (s.set_icon(Gtk.WidgetPaintable(widget=pris), int(x), int(y)), Gdk.ContentProvider.new_for_value(GObject.Value(str, "bonjour")))[1]); pris.add_controller(s)
+    d = Gtk.DropTarget.new(str, Gdk.DragAction.COPY); d.connect("drop", lambda d, v, x, y: print(v, file=open("/tmp/pose", "w")) or True); la.add_controller(d); b.append(pris); b.append(la); f.set_child(b); f.present()
+a = Gtk.Application(application_id="org.teraoctet.Glisse"); a.connect("activate", ouvre); a.run()
+"""
 RANGEES = ["1234567890<", "azertyuiopé", "qsdfghjklmè", "^wxcvbnàç'^"]
 
 
@@ -425,6 +447,11 @@ exige("l'appli recoit sa pression", f"{len(forces)} points, de {min(forces)} a {
 stylet("trait 1000 241 1200 341 .5 .5"); p = point("s2-deplacee", 753, 341); exige("il deplace la fenetre par sa barre", f"rouge {p[0] - p[2] > 100}", "rouge True")
 stylet("trait 1850 20 1850 21 .5 .5"); vm.capture("s3-reglages"); exige("il ouvre les reglages rapides", f"ouverts {change_('s2-deplacee', 's3-reglages')}", "ouverts True"); stylet("trait 1850 20 1850 21 .5 .5")
 note("il s'en va", vm.sh("pkill -f dessin.py; systemctl stop stylet; journalctl -u stylet --no-pager -o cat | tail -8")); time.sleep(2)
+# Glisser-deposer entre les deux moities d'une fenetre, a la souris puis au doigt.
+pose("/tmp/glisse.py", GLISSE); vm.lancer("python3 /tmp/glisse.py"); time.sleep(8); vm.capture("d0-glisse"); i = Image.open(SORTIE / "d0-glisse.png").convert("RGB"); rose = lambda p: p[0] > 200 and p[1] < 60 and p[2] > 150
+ou = [(x, y) for y in range(100, 1100, 6) for x in range(100, 1820, 6) if rose(i.getpixel((x, y)))] or [(960, 600)]; x, y = (sum(p[k] for p in ou) // len(ou) for k in (0, 1)); la = (x + 350 * E, y + 60)
+glisse(x, y, *la, "d1-tenue"); exige("on voit ce qu'on fait glisser", f"rose {rose(Image.open(SORTIE / 'd1-tenue.png').convert('RGB').getpixel((int(la[0]) - 40, int(la[1]) - 35)))}", "rose True"); exige("on le pose", vm.sh("cat /tmp/pose; rm -f /tmp/pose"), "bonjour")
+doigt(x / E, y / E, (la[0] / E, la[1] / E), .3); time.sleep(1.5); vm.capture("d2-doigt"); exige("au doigt aussi", vm.sh("cat /tmp/pose; pkill -f glisse.py"), "bonjour"); time.sleep(2)
 vm.sh("echo replie > /tmp/charniere"); time.sleep(1.5); vm.capture("t1-replie")
 doigt(768, champ); time.sleep(1.5); vm.capture("t2-clavier"); exige("le clavier monte", dit("tablette|" + CLAVIER), "clavier ouvert")
 touche("^"); touche("t"); touche("é"); touche("␣"); touche("e", True); touche("o"); touche("k"); touche("<"); time.sleep(.5); vm.capture("t3-ecrit"); touche("⏎"); time.sleep(.5)

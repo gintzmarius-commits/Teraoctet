@@ -56,7 +56,7 @@ impl Bureau {
     pub fn souris_va(&mut self, pos: Point<f64, Logical>, time: u32) {
         let dock = self.dock.sous(pos);
         // Le bas de l'écran rappelle le dock ; il repart quand la souris le quitte.
-        let rappele = pos.y >= self.ecran.h as f64 - 2.0 && pos.x < self.ecran.w as f64 || self.dock.rappele && dock.is_some();
+        let rappele = pos.y >= self.ecran.h as f64 - 2.0 && pos.x < self.ecran.w as f64 || self.dock.rappele && (dock.is_some() || self.dock.tiree().is_some());
         if rappele != self.dock.rappele {
             self.dock.rappele = rappele;
             self.sale = true;
@@ -65,6 +65,8 @@ impl Bureau {
         self.au_doigt = false;
         self.rapides_glisse(pos);
         self.clavier_glisse(None, pos);
+        self.dock.tire(pos.x);
+        self.sale |= self.dock.tiree().is_some();
         self.menus_survole(pos);
         self.recents_survole(pos);
         let (souris, a_nous) = (self.seat.get_pointer().unwrap(), self.a_nous(pos));
@@ -73,7 +75,8 @@ impl Bureau {
             self.tiroir_survole(pos);
         }
         // Une fenêtre qu'on déplace passe au-dessus du dock sans rien soulever.
-        self.sale |= self.dock.survole(dock.flatten().filter(|_| !menu && !souris.is_grabbed()));
+        let sur = self.dock.tiree().or(dock.flatten().filter(|_| !menu && !souris.is_grabbed()));
+        self.sale |= self.dock.survole(sur);
         let sous = if self.stylet_direct() || a_nous { None } else { self.sous(pos) };
         if sous.is_none() && !souris.is_grabbed() {
             self.curseur = smithay::input::pointer::CursorImageStatus::default_named();
@@ -112,9 +115,8 @@ impl Bureau {
             return true;
         }
         if let Some(place) = self.dock.sous(pos) {
-            self.dock.appuyee = place;
             if let Some(k) = place {
-                self.dock.applis[k].appui.va(0.86, crate::anim::ACCUEIL);
+                self.dock.prend(k, pos.x);
             }
             return true;
         }
@@ -136,11 +138,12 @@ impl Bureau {
             }
             return true;
         }
+        let tiree = self.dock.tiree().is_some();
         let Some(k) = self.dock.appuyee.take() else { return false };
-        if self.dock.sous(pos) == Some(Some(k)) {
+        if !tiree && self.dock.sous(pos) == Some(Some(k)) {
             self.clic_dock(k);
-        } else {
-            self.dock.applis[k].appui.va(1.0, crate::anim::UI);
+        } else if self.dock.lache(k) {
+            self.dock.retiens();
         }
         true
     }

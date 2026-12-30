@@ -51,6 +51,7 @@ use crate::{
     doigt::Doigt,
     ecrans::Autre,
     menus::Menus,
+    protocole::Glissee,
     recents::Recents,
     reglages::Rapides,
     repos::Repos,
@@ -224,6 +225,7 @@ pub struct Bureau {
     pub au_doigt: bool,
     pub stylet: Option<Stylet>,
     pub curseur: CursorImageStatus,
+    pub glissee: Option<Glissee>,
     pub dmabuf_state: DmabufState,
     pub verrou: Option<Verrou>,
     pub numero_verrou: u32,
@@ -314,6 +316,7 @@ impl Bureau {
             au_doigt: false,
             stylet: None,
             curseur: CursorImageStatus::default_named(),
+            glissee: None,
             dmabuf_state: DmabufState::new(),
             verrou: None,
             numero_verrou: 0,
@@ -786,6 +789,7 @@ impl Bureau {
         let mut m = Vec::new();
         self.noir_morceau(p, self.ecran.to_f64(), &mut m);
         self.souris(r, p, Point::default(), &mut m);
+        self.glissee_morceaux(r, p, Point::default(), &mut m);
         self.tourne_morceau(p, &mut m);
         self.menu_morceaux(p, &mut m);
         self.clavier_morceaux(p, &mut m);
@@ -853,6 +857,15 @@ impl Bureau {
             }
             _ => m.push(pinceau.image(fleche, (p.x.round() - 2.0, p.y.round() - 2.0).into(), fleche.taille, 1.0)),
         }
+    }
+
+    /// Ce qu'on fait glisser suit la souris, ou le doigt.
+    pub fn glissee_morceaux(&self, r: &mut GlesRenderer, pinceau: &Pinceau, ecran: Point<f64, Logical>, m: &mut Vec<Morceau>) {
+        let Some(g) = self.glissee.as_ref().filter(|g| g.surface.alive()) else { return };
+        let souris = self.seat.get_pointer().expect("souris").current_location();
+        let Some(ou) = (if self.au_doigt { g.doigt } else { Some(souris) }) else { return };
+        let dessin = render_elements_from_surface_tree::<_, WaylandSurfaceRenderElement<GlesRenderer>>(r, &g.surface, (0, 0), 1.0, 1.0, Kind::Unspecified);
+        m.extend(dessin.into_iter().map(|e| pinceau.pose(e, ou - ecran + g.coin.to_f64(), Scale::from(1.0))));
     }
 
     /// Une fenêtre à sa place. Sans ombre à elle, on lui en donne une.

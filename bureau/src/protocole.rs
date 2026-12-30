@@ -18,7 +18,7 @@ use smithay::{
     utils::{Logical, Point, Rectangle, Serial},
     wayland::{
         buffer::BufferHandler,
-        compositor::{get_parent, is_sync_subsurface, with_states, CompositorClientState, CompositorHandler, CompositorState},
+        compositor::{get_parent, is_sync_subsurface, with_states, CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes},
         dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
         fractional_scale::{with_fractional_scale, FractionalScaleHandler},
         output::OutputHandler,
@@ -65,6 +65,9 @@ impl CompositorHandler for Bureau {
                 t.send_configure();
             }
             self.nouvelle_image(surface);
+        }
+        if let Some(g) = self.glissee.as_mut().filter(|g| g.surface == *surface) {
+            g.coin += with_states(surface, |e| e.cached_state.get::<SurfaceAttributes>().current().buffer_delta.take()).unwrap_or_default();
         }
         self.popups.commit(surface);
         if let Some(PopupKind::Xdg(p)) = self.popups.find_popup(surface) {
@@ -138,9 +141,22 @@ impl DataDeviceHandler for Bureau {
     }
 }
 
+/// Le dessin de ce qu'on fait glisser d'une appli à l'autre.
+pub struct Glissee {
+    pub surface: WlSurface,
+    /// Son coin, depuis la souris.
+    pub coin: Point<i32, Logical>,
+    pub doigt: Option<Point<f64, Logical>>,
+}
+
 impl ClientDndGrabHandler for Bureau {
-    fn started(&mut self, _: Option<WlDataSource>, _: Option<WlSurface>, _: Seat<Self>) {
+    fn started(&mut self, _: Option<WlDataSource>, dessin: Option<WlSurface>, _: Seat<Self>) {
         self.glisse_au_stylet();
+        self.glissee = dessin.map(|surface| Glissee { surface, coin: Point::default(), doigt: None });
+    }
+
+    fn dropped(&mut self, _: Option<WlSurface>, _: bool, _: Seat<Self>) {
+        (self.glissee, self.sale) = (None, true);
     }
 }
 impl ServerDndGrabHandler for Bureau {}

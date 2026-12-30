@@ -99,6 +99,8 @@ pub struct Dock {
     /// Secondes pendant lesquelles il attend encore, après avoir reçu une fenêtre.
     pub reste: f64,
     pub appuyee: Option<usize>,
+    /// D'où part la souris qui la tient, l'écart entre elle et l'icône, et si on la déplace déjà.
+    tenue: Option<(f64, f64, bool)>,
     /// La souris l'a rappelé depuis le bas de l'écran.
     pub rappele: bool,
     /// L'icône sous la souris, et son nom au-dessus.
@@ -123,6 +125,7 @@ impl Dock {
             barre: (Ressort::new(0.0), Ressort::new(0.0)),
             reste: 0.0,
             appuyee: None,
+            tenue: None,
             rappele: false,
             survolee: None,
             bulle: (0, Ressort::new(0.0), None),
@@ -180,6 +183,61 @@ impl Dock {
         }
     }
 
+    /// La souris ou le doigt se pose sur une icône : de là, on peut la déplacer.
+    pub fn prend(&mut self, k: usize, x: f64) {
+        self.appuyee = Some(k);
+        self.applis[k].appui.va(0.86, ACCUEIL);
+        self.tenue = (k > ORDINAIRE).then(|| (x, self.applis[k].x.v - x, false));
+    }
+
+    /// L'icône qu'on est en train de déplacer.
+    pub fn tiree(&self) -> Option<usize> {
+        self.appuyee.filter(|_| self.tenue.is_some_and(|t| t.2))
+    }
+
+    /// Elle suit la souris, et les autres lui font de la place.
+    pub fn tire(&mut self, x: f64) {
+        let (Some(k), Some((depart, ecart, tiree))) = (self.appuyee, self.tenue) else { return };
+        if !tiree {
+            if (x - depart).abs() < 9.0 {
+                return;
+            }
+            self.tenue = Some((depart, ecart, true));
+            self.applis[k].appui.va(1.0, UI);
+            self.tais();
+        }
+        let Some(ici) = self.ordre.iter().position(|o| *o == k) else { return };
+        let (n, u) = (self.ordre.len(), self.u);
+        let (premiere, derniere, bord) = (self.abscisse(0, n), self.abscisse(n - 3, n), COTE * u / 2.0);
+        let x = (x + ecart).clamp(premiere - bord, derniere + bord);
+        self.applis[k].x = Ressort::new(x);
+        let vers = ((x - premiere) / ((IC + ECART) * u)).round().max(0.0) as usize;
+        if ici == vers {
+            return;
+        }
+        self.ordre.remove(ici);
+        self.ordre.insert(vers, k);
+        for (i, o) in self.ordre[..n - 2].iter().copied().enumerate().filter(|(_, o)| *o != k) {
+            let x = self.abscisse(i, n);
+            self.applis[o].x.va(x, UI);
+        }
+    }
+
+    /// On la lâche sans l'ouvrir. Dit si les applis qu'on garde ont changé : mise parmi elles, on la garde aussi.
+    pub fn lache(&mut self, k: usize) -> bool {
+        self.applis[k].appui.va(1.0, UI);
+        let tiree = self.tenue.take().is_some_and(|t| t.2);
+        let Some(i) = self.ordre.iter().position(|o| *o == k).filter(|_| tiree) else { return false };
+        let x = self.abscisse(i, self.ordre.len());
+        self.applis[k].x.va(x, UI);
+        let (avant, rang) = (self.favoris.clone(), self.ordre[..i].iter().filter(|o| self.favoris.contains(o)).count());
+        if self.gardee(k) || rang < self.favoris.len() {
+            self.favoris.retain(|f| *f != k);
+            self.favoris.insert(rang, k);
+        }
+        avant != self.favoris
+    }
+
     /// Écrit ce choix là où le bureau actuel le lit aussi.
     pub fn retiens(&self) {
         let id = |k: usize| self.applis[k].fiche.id.clone();
@@ -221,12 +279,17 @@ impl Dock {
     // --- Les places ---
 
     pub fn mesure(&mut self, ecran: Size<i32, Logical>) {
-        (self.ecran, self.u) = (ecran, 0.0);
+        (self.ecran, self.u, self.tenue) = (ecran, 0.0, None);
+    }
+
+    /// La place de la i-ème icône sur n, depuis le bord gauche du dock.
+    fn abscisse(&self, i: usize, n: usize) -> f64 {
+        (COTE + i as f64 * (IC + ECART) + if i + 2 >= n { SEP + ECART } else { 0.0 }) * self.u
     }
 
     /// Qui est dans le dock, et où. Les applis ouvertes restent dans l'ordre où elles sont arrivées.
     pub fn range(&mut self, ouvertes: &[usize]) {
-        if !self.pret {
+        if !self.pret || self.tiree().is_some() {
             return;
         }
         let autre = |k: &usize| !self.favoris.contains(k) && *k > ORDINAIRE && (ouvertes.contains(k) || self.applis[*k].attend > 0.0);
@@ -254,7 +317,7 @@ impl Dock {
             a.en.va(0.0, ACCUEIL);
         }
         for (i, &k) in ordre.iter().enumerate() {
-            let x = (COTE + i as f64 * (IC + ECART) + if i + 2 >= n { SEP + ECART } else { 0.0 }) * u;
+            let x = self.abscisse(i, n);
             let a = &mut self.applis[k];
             if neuf || a.en.v < 0.01 {
                 a.x = Ressort::new(x);
@@ -397,7 +460,9 @@ impl Dock {
             let l = (20.0 + (x.vitesse.abs() * 0.035).min(34.0)) * vue * u;
             m.push(p.tuile(cadre(z.loc.x + x.v - l / 2.0, z.loc.y + 70.0 * u, l, 6.0 * u), &TEMOIN, vue));
         }
-        for (k, a) in self.applis.iter().enumerate().filter(|(_, a)| a.en.v > 0.01) {
+        // Celle qu'on déplace passe devant les autres.
+        let tiree = self.tiree();
+        for (k, a) in tiree.into_iter().chain((0..self.applis.len()).filter(|k| Some(*k) != tiree)).map(|k| (k, &self.applis[k])).filter(|(_, a)| a.en.v > 0.01) {
             let i = self.icone_en(l, a.x.v, self.y.v);
             if a.temoin.v > 0.01 {
                 let d = 6.0 * u * a.temoin.v.min(1.4) * a.en.v.min(1.0);
@@ -445,6 +510,34 @@ mod essais {
         assert_eq!((milieu(3), milieu(APPLIS), milieu(CORBEILLE)), (626.75, 1228.25, 1293.25));
         assert_eq!(d.sous((1230.0, 1020.0).into()), Some(Some(APPLIS)));
         assert_eq!(d.sous((300.0, 1020.0).into()), None);
+    }
+
+    #[test]
+    fn on_deplace_une_icone() {
+        let mut d = Dock::new();
+        d.mesure((1920, 1080).into());
+        d.recoit(liste(&["a", "b", "c", "d"], &["a", "b", "c"]));
+        d.range(&[6]);
+        assert_eq!(d.ordre, [3, 4, 5, 6, APPLIS, CORBEILLE]);
+        d.prend(5, 800.0);
+        d.tire(805.0);
+        assert!(d.tiree().is_none() && !d.lache(5), "un clic qui tremble reste un clic");
+        d.prend(5, 800.0);
+        d.tire(740.0);
+        assert_eq!((d.tiree(), &d.ordre[..4]), (Some(5), &[3, 5, 4, 6][..]));
+        d.range(&[]);
+        assert_eq!(d.ordre.len(), 6, "rien ne bouge tant qu'on la tient");
+        d.appuyee = None;
+        assert!(d.lache(5));
+        assert_eq!((&d.favoris[..], d.applis[5].x.but), (&[3, 5, 4][..], d.abscisse(1, 6)));
+        // Une appli ouverte posée tout à gauche : on la garde.
+        d.prend(6, 800.0);
+        d.tire(-900.0);
+        assert!(d.lache(6) && d.favoris == [6, 3, 5, 4]);
+        // Le panneau des applis et la corbeille ne bougent pas.
+        d.prend(APPLIS, 800.0);
+        d.tire(500.0);
+        assert!(d.tiree().is_none());
     }
 
     #[test]
