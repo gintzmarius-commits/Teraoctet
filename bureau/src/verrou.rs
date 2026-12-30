@@ -63,6 +63,16 @@ fn jour(t: &libc::tm) -> String {
 }
 
 impl Verrou {
+    /// Pour le lecteur d'écran. Jamais ce qu'on tape.
+    pub fn dit(&self) -> Option<String> {
+        match self.etat {
+            Etat::Repos => Some("Écran verrouillé".into()),
+            Etat::Demande if self.message.is_empty() => Some("Mot de passe".into()),
+            Etat::Demande => Some(self.message.clone()),
+            Etat::Verifie | Etat::Ouvert => None,
+        }
+    }
+
     /// Où est le champ, une fois arrivé : toujours au-dessus du clavier à l'écran.
     fn zone(&self, ecran: Size<i32, Logical>, clavier: f64) -> Cadre {
         cadre((ecran.w as f64 - CHAMP.0) / 2.0, (ecran.h as f64 * 0.64).min(clavier - 110.0).round(), CHAMP.0, CHAMP.1)

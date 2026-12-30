@@ -51,6 +51,13 @@ enum Raccourci {
     Loupe(i32),
     /// Super+Alt+S
     Lecteur,
+    /// Super+S : les réglages rapides, puis une touche pendant qu'ils sont ouverts.
+    Rapides,
+    Regle(Keysym),
+    /// Une touche dans le menu « Éteindre ».
+    Eteindre(Keysym),
+    /// Super+1 à 9 : une appli du dock.
+    Dock(usize),
     /// Super et une flèche, Super+H, Super+D, Alt+F4 (bords.rs).
     Fenetre(Keysym),
     /// Alt+Tab. Avec Maj, dans l'autre sens : -1.
@@ -265,7 +272,7 @@ impl Bureau {
                         keysyms::KEY_XF86PowerOff if seul => Some(Raccourci::Bouton),
                         keysyms::KEY_Escape if bureau.rapides.ouvert() || bureau.repos.menu_ouvert() => Some(Raccourci::Referme),
                         // Le menu « Éteindre » est devant : l'appli ne reçoit rien.
-                        _ if bureau.repos.menu_ouvert() => Some(Raccourci::Lache),
+                        _ if bureau.repos.menu_ouvert() => Some(Raccourci::Eteindre(touche.modified_sym())),
                         _ => None,
                     };
                     if let Some(r) = a_nous {
@@ -293,6 +300,10 @@ impl Bureau {
                         _ if appui && !logo && bureau.menus.ouvert() => FilterResult::Intercept(Raccourci::Menu(touche.modified_sym())),
                         _ if appui && !logo && bureau.recents.ouvert() => FilterResult::Intercept(Raccourci::Fenetres(touche.modified_sym())),
                         keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab if appui && (touches.alt || touches.logo) && !touches.ctrl => FilterResult::Intercept(Raccourci::AltTab(if sym == keysyms::KEY_Tab { 1 } else { -1 })),
+                        _ if appui && !logo && !touches.logo && bureau.rapides.ouvert() => FilterResult::Intercept(Raccourci::Regle(touche.modified_sym())),
+                        keysyms::KEY_s if appui && touches.logo && !touches.ctrl => FilterResult::Intercept(Raccourci::Rapides),
+                        // La rangée des chiffres, quel que soit le clavier.
+                        _ if appui && touches.logo && !touches.ctrl && !touches.alt && !touches.shift && (10..=18).contains(&touche.raw_code().raw()) => FilterResult::Intercept(Raccourci::Dock(touche.raw_code().raw() as usize - 10)),
                         _ if appui && !logo && bureau.tiroir.ouvert() => FilterResult::Intercept(Raccourci::Tape(touche.modified_sym(), touches.ctrl || touches.alt || touches.logo)),
                         keysyms::KEY_F4 if appui && touches.alt && !touches.ctrl => FilterResult::Intercept(Raccourci::Fenetre(touche.modified_sym())),
                         keysyms::KEY_Up | keysyms::KEY_Down | keysyms::KEY_Left | keysyms::KEY_Right | keysyms::KEY_h | keysyms::KEY_H | keysyms::KEY_d | keysyms::KEY_D if appui && touches.logo && !touches.ctrl && !touches.alt && !touches.shift => {
@@ -308,6 +319,14 @@ impl Bureau {
                     Some(Raccourci::Lache) => self.rapides.lache(),
                     Some(Raccourci::Referme) if self.repos.menu_ouvert() => self.menu_eteindre(false),
                     Some(Raccourci::Referme) => self.rapides.ouvre(false),
+                    Some(Raccourci::Rapides) => self.rapides.ouvre_au_clavier(),
+                    Some(Raccourci::Regle(sym)) => self.rapides_tape(sym),
+                    Some(Raccourci::Eteindre(sym)) => self.menu_tape(sym),
+                    Some(Raccourci::Dock(n)) => {
+                        if let Some(k) = self.dock.rang(n) {
+                            self.clic_dock(k);
+                        }
+                    }
                     Some(Raccourci::Bouton) => self.bouton_du_pc(),
                     Some(Raccourci::Session(n)) => {
                         if let Err(e) = self.session.as_mut().unwrap().change_vt(n) {

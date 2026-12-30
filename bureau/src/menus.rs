@@ -122,6 +122,12 @@ impl Menus {
         self.vue.v > 0.01
     }
 
+    /// Pour le lecteur d'écran.
+    pub fn dit(&self) -> Option<String> {
+        let ligne = |i: usize| self.lignes.get(i)?.as_ref().map(|(mots, _)| if let Some(m) = mots.strip_prefix('✓') { format!("{m}, choisi") } else { mots.clone() });
+        self.ouvert().then(|| self.choix.and_then(ligne).unwrap_or("Menu".into()))
+    }
+
     /// Ce qu'on voit du menu du T, de 0 à 1.
     pub fn vue_du_t(&self) -> f64 {
         if self.du_t { self.vue.v } else { 0.0 }

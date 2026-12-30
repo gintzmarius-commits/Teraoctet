@@ -16,6 +16,7 @@ use std::{
 
 use smithay::{
     backend::renderer::gles::GlesRenderer,
+    input::keyboard::{keysyms, Keysym},
     reexports::calloop::{channel, generic::{Generic, NoIoDrop}, Interest, LoopHandle, Mode, PostAction},
     utils::{Logical, Point, Rectangle, Size},
 };
@@ -431,6 +432,17 @@ enum Genre {
     Eteindre,
 }
 
+/// Là où le clavier s'arrête dans le panneau.
+struct Arret {
+    z: Cadre,
+    rayon: f64,
+    /// L'endroit qu'« Entrée » touche.
+    ou: Point<f64, Logical>,
+    /// Ce qu'en dit le lecteur d'écran.
+    mots: String,
+    curseur: Option<Quoi>,
+}
+
 /// Ce que la souris ou le doigt tient.
 #[derive(Clone, PartialEq)]
 enum Appui {
@@ -473,6 +485,8 @@ pub struct Rapides {
     ordres: mpsc::Sender<Ordre>,
     ouvre: Ressort,
     appui: Option<Appui>,
+    /// L'arrêt où est le clavier.
+    choix: Option<usize>,
     /// L'indicateur : ce qu'il montre, s'il est là, et les secondes qu'il lui reste.
     montre: Quoi,
     vu: Ressort,
@@ -508,6 +522,23 @@ pub fn trait_(d: &str, x: f64, y: f64, cote: f64, couleur: &str, opacite: f64) -
 fn sort(z: Cadre, v: f64) -> (impl Fn(Cadre) -> Cadre, f64, f64) {
     let (e, x, y) = (0.7 + 0.3 * v, z.loc.x + z.size.w * 0.88, z.loc.y);
     (move |q: Cadre| cadre(x + (q.loc.x - x) * e, y + (q.loc.y - y) * e - 26.0 * (1.0 - v), q.size.w * e, q.size.h * e), e, lisse(v, 0.0, 0.55))
+}
+
+/// Le tour bleu de ce que le clavier a choisi.
+pub fn anneau(z: Cadre, rayon: f64) -> String {
+    format!(r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{}" fill="none" stroke="{}" stroke-width="2.500"/>"#, z.loc.x - 3.5, z.loc.y - 3.5, z.size.w + 7.0, z.size.h + 7.0, rayon + 3.5, hex(BLEU))
+}
+
+/// L'arrêt suivant dans cette direction : le plus proche, d'abord en face.
+fn voisin(z: &[Cadre], ici: usize, (dx, dy): (f64, f64)) -> usize {
+    let milieu = |c: &Cadre| (c.loc.x + c.size.w / 2.0, c.loc.y + c.size.h / 2.0);
+    let (x, y) = milieu(&z[ici]);
+    let loin = |c: &Cadre| {
+        let (a, b) = (milieu(c).0 - x, milieu(c).1 - y);
+        let devant = a * dx + b * dy;
+        (devant > 4.0).then(|| devant + 2.0 * (a * dy + b * dx).abs())
+    };
+    z.iter().enumerate().filter_map(|(i, c)| Some((i, loin(c)?))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(ici, |(i, _)| i)
 }
 
 fn coupe(mots: &str, n: usize) -> String {
@@ -570,6 +601,7 @@ impl Rapides {
             ordres,
             ouvre: Ressort::new(0.0),
             appui: None,
+            choix: None,
             montre: Quoi::Son,
             vu: Ressort::new(0.0),
             reste: 0.0,
@@ -607,6 +639,10 @@ impl Rapides {
             c => (true, (fois + 0.5 * c as f64).clamp(1.0, 10.0)),
         };
         self.dis(Ordre::Loupe(self.v.loupe.0, self.v.loupe.1));
+    }
+
+    pub fn lecteur(&self) -> bool {
+        self.v.lecteur
     }
 
     pub fn lecteur_touche(&mut self) {
@@ -711,7 +747,15 @@ impl Rapides {
         self.ouvre.va(oui as u8 as f64, if oui { OUVRE } else { ACCUEIL });
         self.dis(Ordre::Ouvert(oui));
         self.reste = 0.0;
+        (self.choix, self.panneau) = (None, None);
         self.notifs.range();
+    }
+
+    /// Super+S.
+    pub fn ouvre_au_clavier(&mut self) {
+        let oui = !self.ouvert();
+        self.ouvre(oui);
+        self.choix = oui.then_some(0);
     }
 
     fn valeur(&self, quoi: Quoi) -> Option<f64> {
@@ -834,31 +878,81 @@ impl Rapides {
         (format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{l}" height="24">{s}</svg>"#), l)
     }
 
+    /// L'icône d'une tuile, son nom, un détail, et si elle est allumée.
+    fn tuile(&self, genre: Genre) -> (&'static str, &'static str, String, bool) {
+        let v = &self.v;
+        match genre {
+            Genre::Reseau if v.wifi.is_none() => (FIL, "Filaire", "Connecté".into(), true),
+            Genre::Reseau => {
+                let detail = if v.wifi == Some(false) {
+                    "Désactivé".into()
+                } else if v.sans_fil && !v.nom.is_empty() {
+                    v.nom.clone()
+                } else {
+                    "Non connecté".into()
+                };
+                (WIFI, "Wi-Fi", detail, v.wifi == Some(true))
+            }
+            Genre::Bluetooth => (BLUETOOTH, "Bluetooth", if v.bluetooth == Some(true) { "Activé" } else { "Désactivé" }.into(), v.bluetooth == Some(true)),
+            Genre::Silence => (SILENCE, "Silence", String::new(), v.silence),
+            Genre::Nuit => (LUNE, "Confort", "des yeux".into(), v.nuit.voulue),
+            Genre::Rotation => (ROTATION, "Rotation", if v.fixe { "Bloquée" } else { "Automatique" }.into(), !v.fixe),
+            Genre::Verrou => (CADENAS, "Verrouiller", String::new(), false),
+            Genre::Parametres => (REGLAGES, "Paramètres", String::new(), false),
+            Genre::Eteindre => (MARCHE, "Éteindre", String::new(), false),
+        }
+    }
+
+    /// De haut en bas. Le Wi-Fi et le Bluetooth en ont deux : le rond, puis la page.
+    fn arrets(&self, plan: &Plan) -> Vec<Arret> {
+        let mut tous = Vec::new();
+        for &(genre, z) in &plan.tuiles {
+            let (_, titre, detail, actif) = self.tuile(genre);
+            let (etat, milieu) = (if actif { "activé" } else { "désactivé" }, z.loc.y + TUILE / 2.0);
+            let a_un_rond = genre == Genre::Bluetooth || genre == Genre::Reseau && self.v.wifi.is_some();
+            if a_un_rond {
+                tous.push(Arret { z: cadre(z.loc.x + 9.0, milieu - 21.0, 42.0, 42.0), rayon: 21.0, ou: (z.loc.x + 30.0, milieu).into(), mots: format!("{titre}, {etat}"), curseur: None });
+            }
+            let mots = match genre {
+                _ if a_un_rond => format!("Page {titre}, {detail}"),
+                Genre::Silence => format!("{titre}, {etat}"),
+                Genre::Nuit => format!("{titre} {detail}, {etat}"),
+                _ if detail.is_empty() => titre.into(),
+                _ => format!("{titre}, {detail}"),
+            };
+            tous.push(Arret { z, rayon: 30.0, ou: (z.loc.x + z.size.w - 20.0, milieu).into(), mots, curseur: None });
+        }
+        for &(quoi, z) in &plan.curseurs {
+            let (nom, muet) = if quoi == Quoi::Son { ("Volume", self.v.muet) } else { ("Luminosité", false) };
+            let mots = format!("{nom}, {} %{}", (self.valeur(quoi).unwrap_or(0.0) * 100.0).round(), if muet { ", coupé" } else { "" });
+            tous.push(Arret { z, rayon: 22.0, ou: (z.loc.x + 8.0, z.loc.y + BARRE / 2.0).into(), mots, curseur: Some(quoi) });
+        }
+        if !plan.rangees.is_empty() {
+            let e = plan.entete;
+            let z = cadre(e.loc.x + e.size.w - 92.0, e.loc.y + 6.0, 92.0, 28.0);
+            tous.push(Arret { z, rayon: 14.0, ou: (z.loc.x + 40.0, z.loc.y + 14.0).into(), mots: "Tout effacer".into(), curseur: None });
+        }
+        for (id, z) in &plan.rangees {
+            let mots = self.notifs.liste.iter().find(|a| a.id == *id).map(|a| a.mots()).unwrap_or_default();
+            tous.push(Arret { z: *z, rayon: 22.0, ou: (z.loc.x + 100.0, z.loc.y + 30.0).into(), mots, curseur: None });
+        }
+        tous
+    }
+
+    /// Ce que le clavier a choisi, pour le lecteur d'écran.
+    pub fn dit(&self, ecran: Size<i32, Logical>) -> Option<String> {
+        if !self.ouvert() {
+            return None;
+        }
+        Some(self.choix.and_then(|i| self.arrets(&self.plan(ecran)).into_iter().nth(i)).map_or("Réglages rapides".into(), |a| a.mots))
+    }
+
     fn svg_panneau(&self, p: &Pinceau, plan: &Plan) -> String {
-        let (k, v) = (self.couleurs(), &self.v);
+        let k = self.couleurs();
         let mut s = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}">"#, plan.panneau.size.w, plan.panneau.size.h);
         for (genre, z) in &plan.tuiles {
             let coin = z.loc - plan.panneau.loc;
-            let (icone, titre, detail, actif) = match genre {
-                Genre::Reseau if v.wifi.is_none() => (FIL, "Filaire", "Connecté".to_string(), true),
-                Genre::Reseau => {
-                    let detail = if v.wifi == Some(false) {
-                        "Désactivé".to_string()
-                    } else if v.sans_fil && !v.nom.is_empty() {
-                        v.nom.clone()
-                    } else {
-                        "Non connecté".to_string()
-                    };
-                    (WIFI, "Wi-Fi", detail, v.wifi == Some(true))
-                }
-                Genre::Bluetooth => (BLUETOOTH, "Bluetooth", (if v.bluetooth == Some(true) { "Activé" } else { "Désactivé" }).to_string(), v.bluetooth == Some(true)),
-                Genre::Silence => (SILENCE, "Silence", String::new(), v.silence),
-                Genre::Nuit => (LUNE, "Confort", "des yeux".into(), v.nuit.voulue),
-                Genre::Rotation => (ROTATION, "Rotation", if v.fixe { "Bloquée" } else { "Automatique" }.into(), !v.fixe),
-                Genre::Verrou => (CADENAS, "Verrouiller", String::new(), false),
-                Genre::Parametres => (REGLAGES, "Paramètres", String::new(), false),
-                Genre::Eteindre => (MARCHE, "Éteindre", String::new(), false),
-            };
+            let (icone, titre, detail, actif) = self.tuile(*genre);
             let appuyee = matches!(&self.appui, Some(Appui::Tuile(g, _)) if g == genre);
             let _ = write!(
                 s,
@@ -907,6 +1001,9 @@ impl Rapides {
                 hex(k.encre2),
                 xml(&corps),
             );
+        }
+        if let Some(a) = self.choix.and_then(|i| self.arrets(plan).into_iter().nth(i)) {
+            s += &anneau(Rectangle::new(a.z.loc - plan.panneau.loc, a.z.size), a.rayon);
         }
         s + "</svg>"
     }
@@ -976,6 +1073,9 @@ impl Bureau {
         if !dessus && !ouvert {
             return false;
         }
+        if self.rapides.choix.take().is_some() {
+            self.rapides.panneau = None;
+        }
         let plan = self.rapides.plan(self.ecran);
         let mut appui = Appui::Rien;
         if dessus || !plan.panneau.contains(pos) {
@@ -994,6 +1094,40 @@ impl Bureau {
         self.rapides.appui = Some(appui);
         self.rapides_glisse(pos);
         true
+    }
+
+    /// Une touche, pendant que le panneau est ouvert.
+    pub fn rapides_tape(&mut self, sym: Keysym) {
+        let tous = self.rapides.arrets(&self.rapides.plan(self.ecran));
+        let (n, ici) = (tous.len(), self.rapides.choix.filter(|&i| i < tous.len()));
+        let cadres: Vec<Cadre> = tous.iter().map(|a| a.z).collect();
+        let va = |d| ici.map_or(0, |i| voisin(&cadres, i, d));
+        let choix = match (sym.raw(), ici) {
+            (keysyms::KEY_Tab, _) => ici.map_or(0, |i| (i + 1) % n),
+            (keysyms::KEY_ISO_Left_Tab, _) => ici.map_or(n - 1, |i| (i + n - 1) % n),
+            (keysyms::KEY_Up, _) => va((0.0, -1.0)),
+            (keysyms::KEY_Down, _) => va((0.0, 1.0)),
+            (cote @ (keysyms::KEY_Left | keysyms::KEY_Right), _) => {
+                let sens = if cote == keysyms::KEY_Left { -1.0 } else { 1.0 };
+                match ici.and_then(|i| Some((i, tous[i].curseur?))) {
+                    Some((i, quoi)) => {
+                        self.rapides.dis(Ordre::Pas(quoi, 0.05 * sens));
+                        i
+                    }
+                    None => va((sens, 0.0)),
+                }
+            }
+            (keysyms::KEY_Return | keysyms::KEY_KP_Enter | keysyms::KEY_space, Some(i)) => {
+                self.rapides_appuie(tous[i].ou);
+                self.rapides_relache(tous[i].ou);
+                if !self.rapides.ouvert() {
+                    return;
+                }
+                i
+            }
+            _ => return,
+        };
+        (self.rapides.choix, self.rapides.panneau, self.sale) = (Some(choix), None, true);
     }
 
     /// Le curseur suit la souris ou le doigt.
@@ -1156,6 +1290,15 @@ mod essais {
         assert_eq!(teinte(6500), [1.0; 3]);
         let [r, v, b] = teinte(2700);
         assert!(r == 1.0 && (0.6..0.7).contains(&v) && (0.3..0.4).contains(&b));
+    }
+
+    #[test]
+    fn les_fleches_vont_en_face() {
+        // Deux tuiles côte à côte (la première avec son rond), un curseur dessous, puis une rangée.
+        let z = [cadre(9.0, 9.0, 42.0, 42.0), cadre(0.0, 0.0, 160.0, 60.0), cadre(170.0, 0.0, 160.0, 60.0), cadre(0.0, 74.0, 330.0, 44.0), cadre(0.0, 130.0, 330.0, 60.0)];
+        assert_eq!((voisin(&z, 0, (1.0, 0.0)), voisin(&z, 1, (1.0, 0.0)), voisin(&z, 2, (1.0, 0.0))), (1, 2, 2));
+        assert_eq!((voisin(&z, 2, (-1.0, 0.0)), voisin(&z, 1, (-1.0, 0.0))), (1, 0));
+        assert_eq!((voisin(&z, 2, (0.0, 1.0)), voisin(&z, 3, (0.0, 1.0)), voisin(&z, 4, (0.0, -1.0))), (3, 4, 3));
     }
 
     #[test]

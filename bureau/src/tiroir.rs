@@ -157,6 +157,16 @@ impl Tiroir {
         }
     }
 
+    /// Pour le lecteur d'écran.
+    pub fn dit(&self, dock: &Dock) -> Option<String> {
+        let nom = |i: usize| self.montrees.get(i).map(|&k| dock.applis[k].fiche.nom.clone());
+        let mots = || match self.choix {
+            None if self.mots.is_empty() => "Applications".into(),
+            choix => nom(choix.unwrap_or(0)).unwrap_or("Aucune appli".into()),
+        };
+        self.ouvert().then(mots)
+    }
+
     pub fn ouvert(&self) -> bool {
         self.vue.but == 1.0
     }

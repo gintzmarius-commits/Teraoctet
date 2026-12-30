@@ -105,6 +105,12 @@ pub struct Annonce {
     pub passagere: bool,
 }
 
+impl Annonce {
+    pub fn mots(&self) -> String {
+        [&*self.titre, &*self.corps].join(". ")
+    }
+}
+
 pub enum Demande {
     Montre(Annonce),
     Retire(u32),

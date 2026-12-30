@@ -38,6 +38,7 @@ mod taille;
 mod tiroir;
 mod tourne;
 mod verrou;
+mod voix;
 mod x11;
 
 use std::{cell::RefCell, rc::Rc, time::{Duration, Instant}};

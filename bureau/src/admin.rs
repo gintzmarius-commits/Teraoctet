@@ -59,6 +59,12 @@ impl Admin {
         !self.questions.is_empty()
     }
 
+    /// Pour le lecteur d'écran. Jamais ce qu'on tape.
+    pub fn dit(&self) -> Option<String> {
+        let q = self.questions.first()?;
+        Some(if self.message.is_empty() { format!("Mot de passe demandé. {}", q.pourquoi) } else { self.message.clone() })
+    }
+
     fn vide(&mut self) {
         (self.mots, self.verifie, self.message, self.dessin) = (String::new(), false, String::new(), None);
     }

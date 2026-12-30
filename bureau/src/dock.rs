@@ -171,6 +171,11 @@ impl Dock {
         k
     }
 
+    /// Super+1 à 9 : les applis du dock, de gauche à droite.
+    pub fn rang(&self, n: usize) -> Option<usize> {
+        self.ordre[..self.ordre.len().saturating_sub(2)].get(n).copied()
+    }
+
     /// Elle reste dans le dock, même fermée.
     pub fn gardee(&self, k: usize) -> bool {
         self.favoris.contains(&k)

@@ -232,6 +232,17 @@ impl Bureau {
         }
     }
 
+    /// Pour le lecteur d'écran.
+    pub fn recents_dit(&self) -> Option<String> {
+        let r = &self.recents;
+        let titre = |i: usize| self.fens.iter().position(|f| f.window == r.vues[i].window).map(|f| self.titre(f));
+        let mots = || match r.choix {
+            _ if r.vues.is_empty() => "Aucune fenêtre ouverte".into(),
+            choix => choix.filter(|&i| i < r.vues.len()).and_then(titre).unwrap_or("Fenêtres ouvertes".into()),
+        };
+        r.ouvert.then(mots)
+    }
+
     pub fn recents_tape(&mut self, sym: Keysym) {
         match sym.raw() {
             keysyms::KEY_Escape => self.recents_ferme(None),

@@ -203,6 +203,7 @@ pub struct Bureau {
     pub fens: Vec<Fen>,
     /// Les applis .arc cachées, et le « arc pause » qui s'occupe de chacune.
     pub pauses: HashMap<i32, Child>,
+    pub voix: crate::voix::Voix,
     /// Celle qui tient le dernier « copier » : en pause, elle bloquerait le « coller » des autres.
     pub copie: Option<i32>,
     pub dock: Dock,
@@ -323,6 +324,7 @@ impl Bureau {
             affichage: Affichage::default(),
             fens: Vec::new(),
             pauses: HashMap::new(),
+            voix: Default::default(),
             copie: None,
             dock: Dock::new(),
             tiroir: Tiroir::new(),
@@ -825,6 +827,7 @@ impl Bureau {
         self.pauses();
         let agrandie = !self.recents.ouvert() && self.dessus_du_premier().is_some_and(|i| self.fens[i].agrandie && !self.fens[i].plein);
         bouge |= self.barre_avance(dt, active, agrandie) | self.menus_avance(dt) | self.photo_avance(dt) | self.recents_avance(dt);
+        self.voix_avance();
         bouge | self.tiroir_avance(dt) | self.rapides.avance(dt) | self.verrou_avance(dt) | self.repos_avance(dt) | self.admin_avance(dt)
     }
 

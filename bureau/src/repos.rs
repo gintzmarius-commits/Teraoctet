@@ -11,6 +11,7 @@ use smithay::{
         renderer::gles::GlesRenderer,
     },
     delegate_idle_inhibit,
+    input::keyboard::{keysyms, Keysym},
     reexports::{
         calloop::{
             timer::{TimeoutAction, Timer},
@@ -27,7 +28,7 @@ use crate::{
     bus::{Annonce, Bus, Demande, Systeme},
     dessin::{Dessin, Morceau, Pinceau, Tuile},
     etat::{Bureau, Etat},
-    reglages::{cadre, hex, trait_, Cadre, Couleurs, BLEU},
+    reglages::{anneau, cadre, hex, trait_, Cadre, Couleurs, BLEU},
 };
 
 /// L'écran devient noir en une seconde : on a le temps de bouger la souris.
@@ -62,6 +63,9 @@ pub enum Choix {
     Annule,
 }
 
+/// Dans l'ordre du menu.
+const CHOIX: [(Choix, &str); 4] = [(Choix::Veille, "Veille"), (Choix::Redemarre, "Redémarrer"), (Choix::Eteint, "Éteindre"), (Choix::Annule, "Annuler")];
+
 pub struct Repos {
     touche: Instant,
     reveil: Option<Instant>,
@@ -74,16 +78,24 @@ pub struct Repos {
     compte: Option<RegistrationToken>,
     menu: Ressort,
     appui: Option<Option<Choix>>,
+    /// Celui que le clavier a choisi.
+    choix: Option<Choix>,
     dessin: Option<Dessin>,
 }
 
 impl Repos {
     pub fn new() -> Self {
-        Self { touche: Instant::now(), reveil: None, noir: Ressort::new(0.0), eteint: false, avale: false, tenus: Vec::new(), compte: None, menu: Ressort::new(0.0), appui: None, dessin: None }
+        Self { touche: Instant::now(), reveil: None, noir: Ressort::new(0.0), eteint: false, avale: false, tenus: Vec::new(), compte: None, menu: Ressort::new(0.0), appui: None, choix: None, dessin: None }
     }
 
     pub fn menu_ouvert(&self) -> bool {
         self.menu.but == 1.0
+    }
+
+    /// Pour le lecteur d'écran.
+    pub fn dit(&self) -> Option<String> {
+        let nom = |c: Choix| CHOIX.iter().find(|q| q.0 == c).map(|q| q.1);
+        self.menu_ouvert().then(|| self.choix.and_then(nom).unwrap_or("Menu Éteindre").into())
     }
 
     /// Le noir est complet : l'écran peut s'éteindre.
@@ -198,8 +210,24 @@ impl Bureau {
         self.recents_ferme(None);
         self.menus_ferme();
         self.repos.menu.va(oui as u8 as f64, if oui { OUVRE } else { ACCUEIL });
-        self.repos.appui = None;
+        (self.repos.appui, self.repos.choix, self.repos.dessin) = (None, None, None);
         self.sale = true;
+    }
+
+    /// Une touche, pendant que le menu est ouvert. « Entrée » ne fait rien tant qu'on n'a rien choisi.
+    pub fn menu_tape(&mut self, sym: Keysym) {
+        let ici = CHOIX.iter().position(|(c, _)| Some(*c) == self.repos.choix);
+        let n = CHOIX.len();
+        let choix = match (sym.raw(), ici) {
+            (keysyms::KEY_Right | keysyms::KEY_Down | keysyms::KEY_Tab, _) => ici.map_or(0, |i| (i + 1) % n),
+            (keysyms::KEY_Left | keysyms::KEY_Up | keysyms::KEY_ISO_Left_Tab, _) => ici.map_or(n - 1, |i| (i + n - 1) % n),
+            (keysyms::KEY_Return | keysyms::KEY_KP_Enter | keysyms::KEY_space, Some(i)) => {
+                self.menu_eteindre(false);
+                return self.ordonne(CHOIX[i].0);
+            }
+            _ => return,
+        };
+        (self.repos.choix, self.repos.dessin, self.sale) = (Some(CHOIX[choix].0), None, true);
     }
 
     /// Le PC vient de se réveiller.
@@ -278,7 +306,7 @@ impl Bureau {
             return;
         }
         let k = self.rapides.couleurs();
-        self.repos.dessin = p.svg(r, svg(&k, self.repos.appui.flatten()).as_bytes(), (MENU.0 as u32, MENU.1 as u32));
+        self.repos.dessin = p.svg(r, svg(&k, self.repos.appui.flatten(), self.repos.choix).as_bytes(), (MENU.0 as u32, MENU.1 as u32));
     }
 
     pub fn oublie_menu(&mut self) {
@@ -305,12 +333,15 @@ impl Bureau {
     }
 }
 
-fn svg(k: &Couleurs, appui: Option<Choix>) -> String {
+fn svg(k: &Couleurs, appui: Option<Choix>, choisi: Option<Choix>) -> String {
     let (_, choix) = places(MENU);
     let mut s = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}">"#, MENU.0, MENU.1);
     for (c, z) in choix {
         let tenu = appui == Some(c);
         let milieu = z.loc.x + z.size.w / 2.0;
+        if choisi == Some(c) {
+            s += &if c == Choix::Annule { anneau(z, 22.0) } else { anneau(cadre(milieu - 38.0, z.loc.y + 4.0, 76.0, 76.0), 38.0) };
+        }
         let mut mots = |y: f64, t: &str| {
             let _ = write!(s, r#"<text x="{milieu}" y="{y}" text-anchor="middle" font-size="15" font-weight="600" fill="{}">{t}</text>"#, hex(k.encre));
         };
