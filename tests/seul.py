@@ -597,10 +597,25 @@ vm.user("gsettings set org.gnome.settings-daemon.plugins.power power-button-acti
 vm.user("gsettings set org.gnome.settings-daemon.plugins.power power-button-action interactive"); time.sleep(1); vm.qmp("system_powerdown"); time.sleep(3); exige("le bouton du PC demande", menu("g3-demande"), "menu True")
 vm.touches("a"); vm.touches("esc"); time.sleep(1); exige("Echap ferme le menu", menu("g4-ferme"), "menu False")
 note("journal du bureau", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | tail -60; echo; journalctl -b --no-pager -o short-monotonic _UID=1000 -p warning | tail -50"))
-vm.clic(960, 16); time.sleep(15); vm.capture("b6-sorti")
-exige("sortie", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI; cat /var/lib/AccountsService/users/user"), "PARTI")
-vm.touches("ret"); time.sleep(25); vm.capture("b7-gnome")
+# Fermer la session, depuis le menu du T. La cle USB la rouvre seule au bout de 5 secondes : on compare le numero du programme.
+numero = lambda: (re.findall(r"BUREAU=(\d+)", vm.sh("echo BUREAU=$(pgrep -u user -x teraoctet-burea)")) or ["0"])[-1]
+
+
+def ferme_session(nom, ouvre):
+    avant = numero(); ouvre(); time.sleep(1); vm.capture(f"{nom}-menu"); vm.touches("up"); vm.touches("ret"); time.sleep(1); vm.capture(f"{nom}-sur"); vm.touches("up"); vm.touches("ret"); time.sleep(8); vm.capture(f"{nom}-sorti")
+    return f"partie {avant != '0' and numero() != avant}"
+
+
+exige("fermer la session", ferme_session("b6", lambda: vm.clic(26, 17)), "partie True"); time.sleep(20); reconnecte(); vivant("session refermee puis rouverte")
+# Parametres > A propos > Ancien bureau : le bouton est a la place de « Nouveau bureau ».
+vm.lancer("teraoctet-parametres infos"); time.sleep(6); vm.touches("meta_l", "up"); time.sleep(3); vm.capture("b7-propos"); vm.clic(*bleus[-1]); time.sleep(2); vm.capture("b7-demande"); vm.touches("ret"); time.sleep(15)
+if "OUI" not in vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo O''UI"):
+    vm.touches("ret")
+time.sleep(25); vm.capture("b7-gnome")
 exige("GNOME revenu", vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo REVE''NU"), "REVENU")
+# Deux pannes de suite des l'ouverture : la session d'apres est celle de GNOME.
+reconnecte(); vm.sh("pkill -KILL -x teraoctet-burea"); time.sleep(20); exige("une panne : on retrouve le meme bureau", f"revenu {numero() != '0'}", "revenu True")
+vm.sh("pkill -KILL -x teraoctet-burea"); time.sleep(45); vm.capture("b8-panne"); exige("deux pannes de suite : GNOME", vm.sh("pgrep -u user -x gnome-shell >/dev/null && echo REVE''NU; ls -A /home/user/.local/state/teraoctet; journalctl -b --no-pager -o cat -t teraoctet-session | tail -5"), "REVENU")
 # Eteindre, pour de vrai.
 reconnecte(); vm.clic(1870, 16); time.sleep(1.5); vm.clic(1640, 230); time.sleep(1.5); vm.capture("g5-menu"); vm.clic(1085, 455)
 depart = time.time()
@@ -704,6 +719,9 @@ verrou(True); vm.sh("loginctl lock-sessions"); time.sleep(3); vm.touches("g"); t
 exige("verrouille, il n'entend rien", vm.sh("grep -c 'pose [g]' /tmp/oreille.log || echo RI''EN; cat /tmp/oreille.log; echo MOTS=$(cat /tmp/mots)=; pkill -f oreille.p[y]"), "RIEN")
 vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.capture("k3-menu"); doigt(96, 320); time.sleep(1); vm.capture("k4-ferme")
 exige("un doigt a cote aussi", f"ouvert {change_('k0-avant', 'k3-menu')}, puis {change_('k0-avant', 'k4-ferme')}", "ouvert True, puis False")
+if "un doigt a cote aussi" in rates:  # vu une fois : plus aucun clic n'arrive. La souris de QEMU, ou nous ?
+    vm.sh("(timeout 6 libinput debug-events > /tmp/li 2>&1 &); sleep 2"); vm.clic(300, 600); vm.clic(1200, 700); time.sleep(5)
+    note("la souris", vm.sh("grep -v KEYBOARD /tmp/li | tail -40; dmesg | grep -iE 'usb|input|hid' | tail -20; grep -E 'Name|Handlers' /proc/bus/input/devices"))
 vm.clic(960, champ * E, "right"); time.sleep(3); vm.capture("k5-menu"); exige("le menu est la avant le clic", f"ouvert {change_('k0-avant', 'k5-menu')}", "ouvert True"); vm.clic(713, 1140); time.sleep(3); vm.souris(960, champ * E); time.sleep(1); vm.capture("k5-dock")
 exige("un clic sur le dock ferme le menu, sans rien ouvrir", f"change {change_('k0-avant', 'k5-dock')}", "change False"); vm.souris(300, 600)
 # Le stylet, faux lui aussi : une appli qui le connait recoit sa pression, et partout ailleurs il joue la souris.
@@ -799,8 +817,7 @@ regle(1, "0 0 1 0 true Virtual-2:1024x768", "1024 0 1.25 0 false Virtual-1:1920x
 exige("la barre et le dock passent sur l'autre", dit("affichage", 1), "affichage : Virtual-2")
 regle(1, "0 0 1.25 0 true Virtual-1", "1536 0 1 0 false Virtual-2"); time.sleep(3); vm.capture("e6-revenu"); cable("off"); vm.capture("e6-seul")
 note("les ecrans", dit("cran|affichage", 30))
-doigt(500, 500); time.sleep(1); doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
-exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
+doigt(500, 500); time.sleep(1); exige("fermer la session au doigt", ferme_session("c8", lambda: doigt(21, 14)), "partie True")
 # Le bureau tombe en panne pendant que l'ecran est verrouille : la session se ferme avec lui, et rien ne s'ouvre.
 # La cle USB de Debian reconnecte seule au bout de 5 secondes (TimedLogin) ; pas un PC installe, verifie dans mesures.py.
 vm.sh("sed -i '/^TimedLogin/d' /etc/gdm3/daemon.conf"); reconnecte(); verrou(True)

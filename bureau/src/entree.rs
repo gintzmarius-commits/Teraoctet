@@ -27,8 +27,8 @@ pub const MILIEU: u32 = 0x112;
 enum Raccourci {
     /// Ctrl+Alt+F1 à F12 : une autre session.
     Session(i32),
-    /// Ctrl+Alt+Suppr : retour à l'écran de connexion.
-    Quitte,
+    /// Ctrl+Alt+Suppr : le menu « Éteindre ».
+    Eteindre,
     /// Super+L
     Verrouille,
     /// Le volume ou la luminosité, d'un cran, et tant que la touche est tenue.
@@ -282,7 +282,7 @@ impl Bureau {
                     match sym {
                         keysyms::KEY_s | keysyms::KEY_S if appui && touches.logo && touches.alt => FilterResult::Intercept(Raccourci::Lecteur),
                         keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 if seul && appui => FilterResult::Intercept(Raccourci::Session((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)),
-                        keysyms::KEY_Delete if seul && appui && touches.ctrl && touches.alt => FilterResult::Intercept(Raccourci::Quitte),
+                        keysyms::KEY_Delete if seul && appui && touches.ctrl && touches.alt => FilterResult::Intercept(Raccourci::Eteindre),
                         keysyms::KEY_l | keysyms::KEY_L if appui && touches.logo && bureau.rapides.cle() => FilterResult::Intercept(Raccourci::Verrouille),
                         _ if appui && !logo && bureau.photo.ouverte() => FilterResult::Intercept(Raccourci::Choisit(touche.modified_sym())),
                         keysyms::KEY_S if appui && touches.logo => FilterResult::Intercept(Raccourci::Photo(photo::Quoi::Choix)),
@@ -323,7 +323,7 @@ impl Bureau {
                             eprintln!("session {n} : {e}");
                         }
                     }
-                    Some(Raccourci::Quitte) => self.loop_signal.stop(),
+                    Some(Raccourci::Eteindre) => self.menu_eteindre(true),
                     Some(Raccourci::Verrouille) => self.ferme_a_cle(false),
                     Some(Raccourci::Tape(sym, tenue)) => self.frappe(event.key_code(), sym, tenue),
                     Some(Raccourci::Menu(sym)) => self.menus_tape(sym),
