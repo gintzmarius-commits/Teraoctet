@@ -460,7 +460,7 @@ def jusqu_a(mot, *touches):
 
 vm.touches("meta_l", "s"); note("la premiere case", dit()); vm.capture("w8-rapides")
 exige("Tab va jusqu'a Silence", jusqu_a("Silence, d", "tab"), "Silence"); vm.capture("w8-silence"); vm.touches("ret"); exige("Entree l'active", dit(), "Silence, activ"); vm.touches("spc"); exige("Espace le coupe", dit(), "Silence, d")
-exige("on remonte avec les fleches", jusqu_a("Filaire", "up"), "Filaire"); vm.capture("w8-fleches")
+vm.touches("down"); bas = dit(); vm.touches("up"); haut = dit(); exige("les fleches descendent et remontent", f"{bas} {haut} {'Silence' not in bas and 'Silence' in haut}", "True"); vm.capture("w8-fleches")
 exige("le volume", jusqu_a("Volume", "tab"), "Volume"); vm.touches("left"); note("un cran de moins", dit()); vm.capture("w8-volume")
 exige("Eteindre", jusqu_a("teindre", "tab"), "teindre"); vm.touches("ret"); exige("son menu", dit(), "Menu"); vm.touches("ret"); time.sleep(1); exige("Entree sans choix ne fait rien", dit(), "Menu")
 exige("jusqu'a Annuler", jusqu_a("Annuler", "right"), "Annuler"); vm.capture("w8-eteindre"); vm.touches("ret"); time.sleep(1)
@@ -690,7 +690,8 @@ vm.touches("s"); time.sleep(.5); exige("le clavier revient au champ", vm.sh("ech
 # Le lecteur d'ecran ecoute le clavier. Ici un faux : d'abord un curieux qu'on refuse, puis sous le nom d'Orca. Inser + h n'est que pour lui, et un mot de passe pour personne.
 pose("/tmp/oreille.py", OREILLE); vm.lancer("python3 /tmp/oreille.py"); time.sleep(4); vm.touches("t"); vm.touches("insert", "h"); vm.touches("b"); time.sleep(1); entendu = vm.sh("cat /tmp/oreille.log; echo MOTS=$(cat /tmp/mots)")
 exige("personne d'autre n'ecoute le clavier", entendu, "REFUSE"); exige("le lecteur d'ecran l'entend", entendu, "TOUCHE pose t"); exige("sa touche et une lettre", entendu, "TOUCHE pose h"); exige("l'appli ne les voit pas", entendu, "MOTS=tb")
-vm.sh("loginctl lock-sessions"); time.sleep(3); vm.touches("g"); time.sleep(1); vm.sh("loginctl unlock-sessions"); time.sleep(3); vm.touches("backspace"); vm.touches("backspace"); time.sleep(.5)
+verrou = lambda oui: (vm.user(f"gsettings set org.gnome.desktop.lockdown disable-lock-screen {'false' if oui else 'true'}"), vm.user(f"gsettings set org.gnome.desktop.screensaver lock-enabled {'true' if oui else 'false'}"), vm.sh("echo user:soleil | chpasswd"), time.sleep(3))
+verrou(True); vm.sh("loginctl lock-sessions"); time.sleep(3); vm.touches("g"); time.sleep(1); vm.capture("k3-verrou"); vm.sh("loginctl unlock-sessions"); time.sleep(3); verrou(False); vm.touches("backspace"); vm.touches("backspace"); time.sleep(.5)
 exige("verrouille, il n'entend rien", vm.sh("grep -c 'pose [g]' /tmp/oreille.log || echo RI''EN; cat /tmp/oreille.log; echo MOTS=$(cat /tmp/mots)=; pkill -f oreille.p[y]"), "RIEN")
 vm.clic(960, champ * E, "right"); time.sleep(1.5); vm.capture("k3-menu"); doigt(96, 320); time.sleep(1); vm.capture("k4-ferme")
 exige("un doigt a cote aussi", f"ouvert {change_('k0-avant', 'k3-menu')}, puis {change_('k0-avant', 'k4-ferme')}", "ouvert True, puis False")
@@ -792,7 +793,7 @@ note("les ecrans", dit("cran|affichage", 30))
 doigt(500, 500); time.sleep(1); doigt(768, 16); time.sleep(12); vm.capture("c8-sorti")
 exige("quitter au doigt", vm.sh("pgrep -u user -x teraoctet-burea || echo PAR''TI"), "PARTI")
 reconnecte()
-vm.user("gsettings set org.gnome.desktop.lockdown disable-lock-screen false"); vm.user("gsettings set org.gnome.desktop.screensaver lock-enabled true"); vm.sh("echo user:soleil | chpasswd")
+verrou(True)
 # Le bureau tombe en panne pendant que l'ecran est verrouille : la session se ferme avec lui, et rien ne s'ouvre.
 vm.lancer("nautilus"); time.sleep(6); vm.sh("loginctl lock-sessions"); time.sleep(2); note("verrouille", vm.sh("journalctl -b --no-pager -o cat -t teraoctet-bureau | grep 'cran verr' | tail -1; pgrep -u user -x nautilus && echo LA")); vm.sh("pkill -KILL -x teraoctet-burea"); time.sleep(20); vm.capture("s9-panne")
 exige("une panne sous le verrou n'ouvre rien", vm.sh("pgrep -u user -x 'teraoctet-burea|gnome-shell|nautilus' || echo TOUT FER''ME"), "TOUT FERME"); reconnecte()
