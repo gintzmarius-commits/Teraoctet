@@ -3,7 +3,7 @@ name: Bureau 5.0
 # Fabrique notre bureau, puis l'essaie sur la derniere ISO : seul a l'ecran, et dans une fenetre de GNOME.
 on:
   push:
-    branches: ["5.0", "arc-2", "essai", "essai-2", "essai-3"]
+    branches: ["5.0", "arc-2", "essai", "essai-2", "essai-3", "essai-4"]
     paths: ["bureau/**", "outils/bureau.sh", "outils/licences.sh", "tests/bureau.py", "tests/seul.py", "tests/charniere.py", "tests/stylet.py", "tests/pave.py", ".github/workflows/bureau.yml"]
 
 concurrency:
@@ -37,8 +37,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: teraoctet-bureau
-          path: bureau/target/release/teraoctet-bureau
+          path: |
+            config/includes.chroot/usr/bin/teraoctet-bureau
+            config/includes.chroot/usr/libexec/xwayland-satellite
           retention-days: 7
+  essais:
+    needs: bureau
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: teraoctet-bureau
+          path: config/includes.chroot/usr
       - uses: actions/download-artifact@v4
         with:
           name: teraoctet-iso
@@ -48,8 +67,8 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf python3-pil dosfstools
           mkdir -p /tmp/iso && sudo mount -o loop,ro teraoctet-amd64.hybrid.iso /tmp/iso
-          sudo python3 tests/seul.py teraoctet-amd64.hybrid.iso /tmp/iso captures/seul greffe
-          sudo python3 tests/bureau.py teraoctet-amd64.hybrid.iso /tmp/iso captures/fenetre
+          ls -l config/includes.chroot/usr/bin/teraoctet-bureau config/includes.chroot/usr/libexec/xwayland-satellite
+          sudo python3 tests/diag.py teraoctet-amd64.hybrid.iso /tmp/iso captures/seul greffe
       - name: Alléger les captures
         if: always()
         run: |
@@ -59,6 +78,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: captures-bureau
+          name: captures-bureau-${{ matrix.n }}
           path: captures
           retention-days: 7

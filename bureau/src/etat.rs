@@ -621,7 +621,8 @@ impl Bureau {
             }
         });
         if t.is_initial_configure_sent() {
-            t.send_configure();
+            let n = t.send_configure();
+            eprintln!("DIAG etend agrandie {agrandie} but {but:?} envoi {n:?}");
         }
         if let Some(b) = but.filter(|_| self.fens[i].etat == Etat::Posee) {
             let window = self.fens[i].window.clone();
